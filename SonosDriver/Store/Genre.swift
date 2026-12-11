@@ -70,7 +70,8 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
 
     /// Words that suggest each genre, checked against a listen's title and description.
     private static let keywords: [(Genre, [String])] = [
-        (.talk, ["news", "talk", "npr", "podcast", "sports", "espn", "bbc world", "c-span"]),
+        // Not "podcast": plenty of podcasts on SoundCloud and Mixcloud are DJ mixes (Dean, 0.68).
+        (.talk, ["news", "talk", "npr", "sports", "espn", "bbc world", "c-span"]),
         (.classical, ["classical", "symphony", "orchestra", "baroque", "opera", "piano sonata", "wqxr"]),
         (.jazz, ["jazz", "bebop", "swing", "blue note", "bossa", "blues"]),
         (.electronic, ["electronic", "edm", "house", "techno", "trance", "dubstep", "drum and bass", "dnb",

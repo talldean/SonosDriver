@@ -31,6 +31,11 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.guess(from: "Jazz Talk Podcast"), .talk)
     }
 
+    func testPodcastAloneIsNotTalk() {
+        XCTAssertNotEqual(Genre.guess(from: "Rinse FM Podcast"), .talk)
+        XCTAssertEqual(Genre.guess(from: "Deep House Podcast"), .electronic)
+    }
+
     func testRapNeedsToBeAWord() {
         XCTAssertNotEqual(Genre.guess(from: "Rapture Radio"), .hipHop)
     }

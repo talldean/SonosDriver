@@ -29,7 +29,18 @@ struct LibraryStore {
             listens = decoded
             // "Google Play Music Station" → "Google Play Music (discontinued)".
             for i in listens.indices { listens[i].service = Listen.cleanService(listens[i].service) }
-            if mergeDuplicates() > 0 { save() }
+            var changed = mergeDuplicates() > 0
+            // 0.68: "podcast" no longer means News & Talk. TuneIn genres saved as News & Talk
+            // before then may have come from that word, so those stations ask TuneIn again.
+            if !UserDefaults.standard.bool(forKey: "relookedTalkGenres") {
+                for i in listens.indices where listens[i].tuneInGenre == .talk {
+                    listens[i].tuneInGenre = nil
+                    listens[i].tuneInLookedUp = nil
+                    changed = true
+                }
+                UserDefaults.standard.set(true, forKey: "relookedTalkGenres")
+            }
+            if changed { save() }
         }
     }
 
