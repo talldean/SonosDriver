@@ -276,4 +276,44 @@ final class LibraryStoreTests: SandboxedTestCase {
         store.replaceFavorites(with: [])
         XCTAssertTrue(store.listens.isEmpty)
     }
+
+    // MARK: Other accounts for the same service
+
+    func testQueryValue() {
+        let uri = "x-rincon-cpcontainer:1004004cABC?sid=284&flags=76&sn=21"
+        XCTAssertEqual(LibraryStore.queryValue("sn", in: uri), "21")
+        XCTAssertEqual(LibraryStore.queryValue("sid", in: uri), "284")
+        XCTAssertNil(LibraryStore.queryValue("sn", in: "x-rincon-queue:RINCON_1#0"))
+    }
+
+    func testAccountVariantsUseTheHouseholdsOtherAccountsMostUsedFirst() {
+        let store = store([
+            Fixture.playlist("a", "A"), Fixture.playlist("b", "B"),                       // sn=32
+            Listen(title: "C", uri: "x-rincon-cpcontainer:1006004cC?sid=284&flags=76&sn=40", metadata: "", artURL: nil),
+            Fixture.station("s1111", "Station"),                                          // other service
+        ])
+        let stale = Listen(title: "101 Christmas Songs", uri: "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=21",
+                           metadata: "", artURL: nil)
+        XCTAssertEqual(store.accountVariants(of: stale).map(\.uri), [
+            "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=32",
+            "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=40",
+        ])
+    }
+
+    func testReplaceURIKeepsFavoriteGenreAndHistory() {
+        var store = store([])
+        let stale = Listen(title: "Xmas", uri: "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=21", metadata: "", artURL: nil)
+        store.upsert(stale, favorite: true)
+        store.setGenre(.jazz, for: stale)
+        store.recordPlay(stale)
+        var fixed = stale
+        fixed.uri = "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=32"
+        store.replaceURI(of: stale, with: fixed)
+        XCTAssertEqual(store.listens.count, 1)
+        let entry = store.listens.first
+        XCTAssertEqual(entry?.uri, fixed.uri)
+        XCTAssertEqual(entry?.isFavorite, true)
+        XCTAssertEqual(entry?.genre, .jazz)
+        XCTAssertEqual(entry?.plays.count, 1)
+    }
 }

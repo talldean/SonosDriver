@@ -372,17 +372,28 @@ final class AppModel: ObservableObject {
     @Published var lastPlayFailure = ""
 
     /// Plays, and if the speaker refuses a playlist (YouTube Music answers some with UPnP error
-    /// 800), tries again with a fresh copy from Sonos Favorites in case ours is out of date, then
-    /// by handing the playlist straight to the speaker. Throws the first error if nothing works.
+    /// 800), tries in turn: a fresh copy from Sonos Favorites in case ours is out of date; the same
+    /// playlist under the household's other accounts for that service (a favorite saved under an
+    /// old account link, sn=21, while the working one is sn=32), remembering whichever plays; and
+    /// handing the playlist straight to the speaker. Throws the first error if nothing works.
     private func playWithRecovery(_ listen: Listen, on group: SonosGroup) async throws {
         do {
             try await SonosController.play(listen, on: group)
         } catch let firstError where listen.needsQueue {
-            if let host = anyHost, let favorites = try? await SonosController.sonosFavorites(via: host),
-               let fresh = favorites.first(where: { $0.title == listen.title && $0.service == listen.service }),
+            var favorites: [Listen] = []
+            if let host = anyHost { favorites = (try? await SonosController.sonosFavorites(via: host)) ?? [] }
+
+            if let fresh = favorites.first(where: { $0.title == listen.title && $0.service == listen.service }),
                fresh.uri != listen.uri || fresh.metadata != listen.metadata,
                (try? await SonosController.play(fresh, on: group)) != nil {
                 return
+            }
+            for variant in library.accountVariants(of: listen, also: favorites) {
+                if (try? await SonosController.play(variant, on: group)) != nil {
+                    library.replaceURI(of: listen, with: variant)
+                    lastStartedListen = variant
+                    return
+                }
             }
             if (try? await SonosController.playDirectly(listen, on: group)) != nil { return }
             throw firstError

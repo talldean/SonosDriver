@@ -137,6 +137,45 @@ struct LibraryStore {
         return listens.filter(\.isFavorite).count
     }
 
+    // MARK: Music service accounts
+
+    /// A value from a Sonos URI's query, such as "sn" (which linked account) or "sid" (which service).
+    static func queryValue(_ name: String, in uri: String) -> String? {
+        guard let query = uri.split(separator: "?", maxSplits: 1).dropFirst().first else { return nil }
+        for pair in query.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2, parts[0] == name { return String(parts[1]) }
+        }
+        return nil
+    }
+
+    /// Copies of `listen` pointed at the other accounts of the same service that this household
+    /// uses (learned from the library and `others`, most used first). A favorite saved under an
+    /// old or other account link (YouTube Music "sn=21" vs "sn=32") plays under one of these.
+    func accountVariants(of listen: Listen, also others: [Listen] = [], limit: Int = 3) -> [Listen] {
+        guard let sid = Self.queryValue("sid", in: listen.uri),
+              let sn = Self.queryValue("sn", in: listen.uri) else { return [] }
+        var counts: [String: Int] = [:]
+        for other in listens + others where Self.queryValue("sid", in: other.uri) == sid {
+            if let otherSN = Self.queryValue("sn", in: other.uri), otherSN != sn { counts[otherSN, default: 0] += 1 }
+        }
+        let ranked = counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(limit)
+        return ranked.map { candidate in
+            var variant = listen
+            variant.uri = listen.uri.replacingOccurrences(of: "sn=\(sn)", with: "sn=\(candidate.key)")
+            return variant
+        }
+    }
+
+    /// After a variant plays, remember it so next time plays first try. Keeps history, favorite and genre.
+    mutating func replaceURI(of old: Listen, with new: Listen) {
+        guard let i = listens.firstIndex(where: { $0.uri == old.uri }),
+              !listens.contains(where: { $0.uri == new.uri }) else { return }
+        listens[i].uri = new.uri
+        listens[i].metadata = new.metadata
+        save()
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(listens) {
             try? data.write(to: Self.fileURL, options: .atomic)
