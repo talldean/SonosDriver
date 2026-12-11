@@ -24,10 +24,12 @@ struct ContentView: View {
                             .buttonStyle(.borderedProminent)
                     }
                 case .connected:
-                    HomeView()
+                    // HomeView draws the room name itself, as a big tappable header that opens Rooms.
+                    HomeView(showRooms: $showRooms)
                 }
             }
-            .navigationTitle(model.selectedGroup?.displayName ?? "Sonos")
+            .navigationTitle(model.connection == .connected ? "" : "Sonos")
+            .navigationBarTitleDisplayMode(model.connection == .connected ? .inline : .large)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showRooms = true } label: {

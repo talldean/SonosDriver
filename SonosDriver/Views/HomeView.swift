@@ -3,6 +3,8 @@ import SwiftUI
 /// Main screen: Suggested, Recent, and Favorites (stations and playlists together, by genre).
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
+    /// Opens the Rooms sheet owned by ContentView (same as the speaker button).
+    @Binding var showRooms: Bool
     @State private var showTuneInSearch = false
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
@@ -13,6 +15,9 @@ struct HomeView: View {
         let library = bySource.filtered(by: genre)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                roomHeader
+                    .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
+
                 if model.library.listens.isEmpty {
                     emptyState
                 } else {
@@ -59,6 +64,27 @@ struct HomeView: View {
             }
         }
         .animation(.default, value: toast)
+    }
+
+    /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.
+    private var roomHeader: some View {
+        Button { showRooms = true } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(model.selectedGroup?.displayName ?? "Sonos")
+                    .font(.largeTitle.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Image(systemName: "chevron.down")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
+        .accessibilityLabel("Room: \(model.selectedGroup?.displayName ?? "none")")
+        .accessibilityHint("Opens Rooms")
     }
 
     private var addMenu: some View {
