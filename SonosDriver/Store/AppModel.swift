@@ -119,6 +119,7 @@ final class AppModel: ObservableObject {
         selectedRoomName = group.coordinator.name
         nowPlaying = NowPlaying()
         lastStartedListen = nil
+        playContext = nil
         Task { await refreshNowPlaying() }
     }
 
@@ -135,14 +136,52 @@ final class AppModel: ObservableObject {
     /// now-playing bar's favorite buttons can follow the same filter.
     @Published var genreFilter: Genre?
 
-    /// Favorites in the order shown on the home screen, honoring the Source and genre filters.
-    /// The favorite buttons on the now-playing bar step through this list.
-    var favoritesInView: [Listen] {
-        let source = SourceFilter(rawValue: UserDefaults.standard.string(forKey: "sourceFilter") ?? "") ?? .all
-        return library.filtered(by: source).filtered(by: genreFilter).favoritesByGenre.flatMap(\.1)
+    /// The Source and genre filters at a moment in time.
+    struct PlayContext: Equatable {
+        var source: SourceFilter
+        var genre: Genre?
     }
 
-    /// "2 of 7" when what's playing is one of the favorites in view.
+    /// The filters that were on when the current channel was started from the app. Next and
+    /// Previous channel stay inside these, even if the filters on the home screen change later.
+    /// nil when nothing has been started from the app for this room yet.
+    @Published private(set) var playContext: PlayContext?
+
+    /// The filters on the home screen right now.
+    var currentFilters: PlayContext {
+        let source = SourceFilter(rawValue: UserDefaults.standard.string(forKey: "sourceFilter") ?? "") ?? .all
+        return PlayContext(source: source, genre: genreFilter)
+    }
+
+    /// Favorites in home screen order for the given filters.
+    func favorites(in context: PlayContext) -> [Listen] {
+        library.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+    }
+
+    /// Favorites in the order shown on the home screen, honoring the current Source and genre filters.
+    var favoritesInView: [Listen] { favorites(in: currentFilters) }
+
+    /// The favorites Next and Previous channel step through: the filters from when the current
+    /// channel started, or the current filters if nothing was started from the app.
+    var favoritesToStep: [Listen] { favorites(in: playContext ?? currentFilters) }
+
+    /// Index of what's playing in `favorites`. If the speaker reports a source the app can't
+    /// match to any channel (a rewritten URI, a queue), falls back to the channel the app
+    /// last started, so stepping carries on from there instead of jumping to the start.
+    private func currentIndex(in favorites: [Listen]) -> Int? {
+        if let index = favorites.firstIndex(where: isCurrent) { return index }
+        let recognized = library.listens.contains(where: isCurrent)
+        guard !recognized, let last = lastStartedListen else { return nil }
+        return favorites.firstIndex { $0.uri == last.uri }
+    }
+
+    /// "2 of 7" when what's playing is one of the favorites Next and Previous step through.
+    var favoritePosition: String? {
+        let favorites = favoritesToStep
+        guard let index = currentIndex(in: favorites) else { return nil }
+        return "\(index + 1) of \(favorites.count)"
+    }
+
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
     var nowPlayingSource: String {
         guard !nowPlaying.sourceURI.isEmpty else { return "" }
@@ -183,16 +222,16 @@ final class AppModel: ObservableObject {
     }
 
     private func stepFavorite(by step: Int) {
-        let favorites = favoritesInView
+        let favorites = favoritesToStep
         guard !favorites.isEmpty else { return }
-        let current = favorites.firstIndex(where: isCurrent)
+        let current = currentIndex(in: favorites)
         let next: Int
         if let current {
             next = (current + step + favorites.count) % favorites.count
         } else {
             next = step > 0 ? 0 : favorites.count - 1
         }
-        play(favorites[next])
+        play(favorites[next], keepContext: true)
     }
 
     func setVolume(_ volume: Int) {
@@ -214,9 +253,12 @@ final class AppModel: ObservableObject {
         perform { try await SonosController.setGroupMute(group, muted) }
     }
 
-    func play(_ listen: Listen, on target: SonosGroup? = nil) {
+    /// Starts a channel. Remembers the current Source and genre filters so Next and Previous
+    /// channel stay inside them; stepping itself passes keepContext so the original filters stick.
+    func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false) {
         guard let group = target ?? selectedGroup else { return }
         if let target { select(target) }
+        if !keepContext || playContext == nil { playContext = currentFilters }
         recordWhenListenedTo(listen)
         pendingBind = (listen, nowPlaying.sourceURI)
         lastStartedListen = listen

@@ -114,5 +114,81 @@ final class FavoriteStepTests: SandboxedTestCase {
             XCTAssertNil(model.favoritePosition)
         }
     }
+
+    // MARK: Filters are remembered from when the channel started
+
+    @MainActor
+    func testNextKeepsTheGenreFromWhenPlaybackStarted() {
+        withModel([jazzA, jazzB, rockC]) { model in
+            model.genreFilter = .jazz
+            model.play(jazzA)
+            model.genreFilter = nil   // filter cleared after the channel started
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzB.uri)
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzA.uri, "still wraps without visiting Rock C")
+        }
+    }
+
+    @MainActor
+    func testChangingGenreAfterStartDoesNotChangeTheCycle() {
+        withModel([jazzA, jazzB, rockC]) { model in
+            model.genreFilter = .jazz
+            model.play(jazzB)
+            model.genreFilter = .rock
+            model.previousFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzA.uri)
+        }
+    }
+
+    @MainActor
+    func testNoGenreAtStartCyclesAllFavoritesEvenIfAFilterIsAddedLater() {
+        withModel([rockC, jazzB, jazzA]) { model in
+            model.play(jazzA)
+            model.genreFilter = .jazz
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzB.uri)
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, rockC.uri)
+        }
+    }
+
+    @MainActor
+    func testSourceIsRememberedFromWhenPlaybackStarted() {
+        withModel([jazzA, jazzB, jazzMix]) { model in
+            UserDefaults.standard.set(SourceFilter.tuneIn.rawValue, forKey: "sourceFilter")
+            model.play(jazzA)
+            UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzB.uri)
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzA.uri, "skips the YouTube Music playlist")
+        }
+    }
+
+    @MainActor
+    func testANewChannelFromHomeTakesTheNewFilters() {
+        withModel([jazzA, jazzB, rockC]) { model in
+            model.genreFilter = .jazz
+            model.play(jazzA)
+            model.genreFilter = nil
+            model.play(jazzB)   // started again from the home screen, now with no filter
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, rockC.uri)
+        }
+    }
+
+    @MainActor
+    func testUnrecognizedSpeakerSourceContinuesFromTheLastStartedChannel() {
+        withModel([jazzA, jazzB, rockC]) { model in
+            model.genreFilter = .jazz
+            model.play(jazzB)
+            // The speaker reports something the app can't match to any channel.
+            model.nowPlaying.sourceURI = "x-sonosapi-hls:unknown-stream?sid=999"
+            XCTAssertEqual(model.favoritePosition, "2 of 2")
+            model.nextFavorite()
+            XCTAssertEqual(model.nowPlaying.sourceURI, jazzA.uri, "continues from Jazz B, not from the start")
+        }
+    }
 }
 #endif

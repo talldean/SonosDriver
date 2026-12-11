@@ -69,12 +69,11 @@ Kept current with every change: done items come off, new ones go on.
 4. Lock screen controls
 5. Handle an unusually large number of genres
 6. Explain and improve how Suggested picks
-7. Next/previous channel respects the genre filter
-8. CarPlay
-9. Handle 500 errors for missing YouTube Music playlists
-10. Decide what happens when a removed channel is still a Sonos Favorite
-11. Make Mute easier to see
-12. Move the Now Playing skip buttons to their own row so titles aren't truncated
+7. CarPlay
+8. Handle 500 errors for missing YouTube Music playlists
+9. Decide what happens when a removed channel is still a Sonos Favorite
+10. Make Mute easier to see
+11. Move the Now Playing skip buttons to their own row so titles aren't truncated
 
 ## Ideas for next versions
 
