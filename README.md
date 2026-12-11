@@ -78,6 +78,12 @@ Kept current with every change: done items come off, new ones go on.
 11. Youtube Music: can I import favorites from there somehow?
 12. Widgets: see if paid dev account can do better for play/lag/widget start.
 13. Larger widget that enables room selection?
+14. Siri and Shortcuts: "Hey Siri, play jazz in the kitchen," plus a Shortcut for a morning routine.
+15. Alarms and sleep timer: wake up to a Channel and fade out at night.
+16. Grouping presets: save room groups like "Downstairs" or "Whole house" and pick one with a single tap.
+17. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
+18. Backup and sync: Favorites in iCloud so they survive a reinstall and show up on the iPad.
+19. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
 
 ## How Audible is different
 
