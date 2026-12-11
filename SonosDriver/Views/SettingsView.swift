@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var confirmReload = false
     @State private var confirmSonosReload = false
+    @State private var confirmClearHistory = false
     @State private var reloading = false
     @State private var reloadResult: String?
 
@@ -41,6 +42,10 @@ struct SettingsView: View {
                         confirmReload = true
                     }
                     .disabled(reloading || model.connection != .connected)
+                    Button("Clear Play History") {
+                        confirmClearHistory = true
+                    }
+                    .disabled(reloading)
                 }
 
                 Section("Diagnostics") {
@@ -76,6 +81,15 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
+        }
+        .alert("Clear Play History?", isPresented: $confirmClearHistory) {
+            Button("Clear", role: .destructive) {
+                model.clearPlayHistory()
+                reloadResult = "Play history cleared."
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This clears Recent and all play counts, so Suggested and the order of sources and genres start over.\n\nChannels you played but never made a favorite will be removed.\n\nYour favorites and their genres will be kept.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },

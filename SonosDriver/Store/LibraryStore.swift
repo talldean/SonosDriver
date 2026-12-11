@@ -129,6 +129,17 @@ struct LibraryStore {
         save()
     }
 
+    /// "Clear Play History": forgets every play and Recent. Channels that are only here because
+    /// you played them (not a favorite, no genre you set) go too. Favorites and genres stay.
+    mutating func clearPlayHistory() {
+        listens.removeAll { !$0.isFavorite && $0.genre == nil }
+        for i in listens.indices {
+            listens[i].plays = []
+            listens[i].lastStarted = nil
+        }
+        save()
+    }
+
     mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)

@@ -350,4 +350,18 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertNil(entry?.tuneInLookedUp, "looked up again after the reload")
         XCTAssertEqual(entry?.plays.count, 1, "history kept")
     }
+
+    func testClearPlayHistoryKeepsFavoritesAndGenres() {
+        var store = store([])
+        let fav = Fixture.playlist("f", "Fav", favorite: true)
+        let tagged = Fixture.playlist("t", "Tagged")
+        let passing = Fixture.playlist("p", "Played once")
+        for l in [fav, tagged, passing] { store.upsert(l); store.recordPlay(l); store.markStarted(l) }
+        store.setGenre(.jazz, for: tagged)
+        store.clearPlayHistory()
+        XCTAssertEqual(Set(store.listens.map(\.title)), ["Fav", "Tagged"])
+        XCTAssertTrue(store.recent.isEmpty)
+        XCTAssertTrue(store.listens.allSatisfy { $0.plays.isEmpty && $0.lastStarted == nil })
+        XCTAssertEqual(store.listen(tagged.uri)?.genre, .jazz)
+    }
 }

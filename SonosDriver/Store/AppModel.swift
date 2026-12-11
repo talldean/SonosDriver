@@ -132,6 +132,11 @@ final class AppModel: ObservableObject {
         library.setArtistGenre(genre, for: saved.uri)
     }
 
+    func clearPlayHistory() {
+        library.clearPlayHistory()
+        refreshOrdering()   // back to A–Z, since nothing has been listened to
+    }
+
     // MARK: Ordering
 
     /// Re-ranks genres and sources by how much you've listened. Called on launch and when the
