@@ -155,7 +155,7 @@ struct HomeView: View {
     private func addNewFromSonos() async {
         let result = await model.importSonosFavorites()
         show(result.added == 0 ? "No new channels in Sonos Favorites."
-                               : "Added \(result.added) new channels from Sonos Favorites." + result.genreNote)
+                               : "Added \(result.added) new \(result.added == 1 ? "channel" : "channels") from Sonos Favorites." + result.genreNote)
     }
 
     private var emptyState: some View {
@@ -170,7 +170,7 @@ struct HomeView: View {
                 Task {
                     let result = await model.importSonosFavorites()
                     show(result.added == 0 ? "No channels found in Sonos Favorites."
-                                           : "Added \(result.added) channels." + result.genreNote)
+                                           : "Added \(result.addedChannels)." + result.genreNote)
                 }
             }
         }

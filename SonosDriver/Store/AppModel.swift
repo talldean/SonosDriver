@@ -630,7 +630,10 @@ final class AppModel: ObservableObject {
         var awaitingGenre = 0
 
         /// The note to add after "Added N channels." when it applies.
-        var genreNote: String { awaitingGenre == 0 ? "" : " " + ImportResult.genreImprovesNote }
+        var genreNote: String { awaitingGenre == 0 ? "" : "\n\n" + ImportResult.genreImprovesNote }
+
+        /// "1 channel" / "3 channels".
+        var addedChannels: String { added == 1 ? "1 channel" : "\(added) channels" }
 
         static let genreImprovesNote = "Mixed genres get more accurate over time. Once you play a Channel the first time, genres may improve based on what it's streaming."
     }
