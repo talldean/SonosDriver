@@ -73,7 +73,7 @@ struct SettingsView: View {
                     LabeledContent("Build", value: AppInfo.build)
                     if !SonosController.lastSkippedFavorites.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Sonos Favorites not imported").font(.caption).foregroundStyle(.secondary)
+                            Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
                             Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
                                 .font(.caption.monospaced()).textSelection(.enabled)
                         }

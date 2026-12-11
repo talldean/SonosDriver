@@ -635,13 +635,22 @@ final class AppModel: ObservableObject {
         var result = ImportResult()
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return result }
-        for listen in LibraryStore.withoutDuplicates(favorites)
-        where listen.kind != .other && !listen.isDiscontinued && !library.contains(listen.uri)
-            && !library.hasFavorite(titled: listen) {
-            library.upsert(listen, favorite: true, fromSonos: true)
+        var notes: [String] = []
+        for listen in LibraryStore.withoutDuplicates(favorites) where listen.kind != .other && !listen.isDiscontinued {
+            if library.hasFavorite(titled: listen) { continue }
+            if let existing = library.listen(listen.uri) {
+                if existing.isFavorite { continue }
+                // Already here from playing it (Recent), but not a favorite yet: make it one,
+                // keeping its history. Before 0.84 these were skipped as "not new".
+                library.upsert(existing, favorite: true, fromSonos: true)
+                notes.append("\(listen.title) — was in SonosDriver from playing it; now a favorite (\(existing.service))")
+            } else {
+                library.upsert(listen, favorite: true, fromSonos: true)
+            }
             result.added += 1
             if listen.learnsGenreFromArtists && listen.kind == .playlist { result.awaitingGenre += 1 }
         }
+        SonosController.lastSkippedFavorites += notes
         return result
     }
 

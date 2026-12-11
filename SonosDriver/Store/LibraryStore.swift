@@ -31,7 +31,8 @@ struct LibraryStore {
             listens = decoded
             // "Google Play Music Station" → "Google Play Music (discontinued)".
             for i in listens.indices { listens[i].service = Listen.cleanService(listens[i].service) }
-            var changed = mergeDuplicates() > 0
+            var changed = relabelSources()
+            changed = mergeDuplicates() > 0 || changed
             // 0.68: "podcast" no longer means News & Talk. TuneIn genres saved as News & Talk
             // before then may have come from that word, so those stations ask TuneIn again.
             if !UserDefaults.standard.bool(forKey: "relookedTalkGenres") {
@@ -47,6 +48,25 @@ struct LibraryStore {
     }
 
     private init(listens: [Listen]) { self.listens = listens }
+
+    /// Re-works out each channel's source and kind with the app's current knowledge. A channel
+    /// saved before a source was known (an Audible book saved as "Other" before 0.81) moves to
+    /// its real source, so it shows up in the picker and gets that source's genre. The old name
+    /// is kept as a hint. Returns whether anything changed.
+    mutating func relabelSources() -> Bool {
+        var changed = false
+        for i in listens.indices {
+            let l = listens[i]
+            let service = Listen.service(uri: l.uri, metadata: l.metadata, hint: l.service)
+            let kind = l.kind == .other ? Listen.kind(for: l.uri) : l.kind
+            if service != l.service || kind != l.kind {
+                listens[i].service = service
+                listens[i].kind = kind
+                changed = true
+            }
+        }
+        return changed
+    }
 
     /// A read-only view of the library limited to one source. Every home section is computed
     /// from `listens`, so filtering here filters them all. Never saved.

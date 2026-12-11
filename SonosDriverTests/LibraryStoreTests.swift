@@ -174,6 +174,17 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.sourcesWithChannels(in: order), [.tuneIn])
     }
 
+    func testBookSavedBeforeAudibleWasKnownMovesToAudible() throws {
+        var book = Listen(title: "Guns, Germs, and Steel", uri: "x-rincon-cpcontainer:101340c8reftitle%3aB004G7VN04_com?sid=239&flags=16584&sn=13",
+                          metadata: "", artURL: nil)
+        book.service = "Other"
+        try JSONEncoder().encode([book]).write(to: SandboxedState.libraryURL)
+        let store = LibraryStore()
+        XCTAssertEqual(store.listens.first?.service, "Audible")
+        XCTAssertEqual(store.listens.first?.effectiveGenre, .audiobooks)
+        XCTAssertEqual(store.sourcesWithChannels(in: SourceFilter.ranked(by: [:])), [.audible])
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0
