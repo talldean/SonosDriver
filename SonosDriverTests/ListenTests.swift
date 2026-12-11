@@ -31,6 +31,9 @@ final class ListenKindAndServiceTests: XCTestCase {
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:abc?sid=303&sn=1", metadata: "", hint: ""), "Sonos Radio")
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s24861?sid=303&flags=8300&sn=4", metadata: "", hint: ""), "TuneIn",
                        "a TuneIn station the speaker rewrote to sid 303")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-hls:station%3as24861?sid=303&flags=8300&sn=4", metadata: "", hint: ""), "TuneIn",
+                       "the HLS form of a rewritten TuneIn station")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-hls:sonos%3aRADIO%3ahiphop?sid=303&flags=8300&sn=4", metadata: "", hint: ""), "Sonos Radio")
     }
 
     func testServiceFromTextWhenNoKnownSid() {
@@ -111,6 +114,15 @@ final class TuneInTests: SandboxedTestCase {
     func testOneVoteIsEnoughForASingleTrack() {
         XCTAssertNil(ArtistGenres.winner(of: [.electronic: 1]))
         XCTAssertEqual(ArtistGenres.winner(of: [.electronic: 1], minimumVotes: 1), .electronic)
+    }
+
+    func testSonosRadioIsAStationSource() {
+        let station = Listen(title: "Sonos Presents: Hip-Hop", uri: "x-sonosapi-radio:sonos%3aRADIO%3ahiphop?sid=303&flags=8300&sn=4", metadata: "", artURL: nil)
+        XCTAssertEqual(station.kind, .station, "station-style controls")
+        XCTAssertEqual(station.service, SourceFilter.sonosRadio.rawValue)
+        XCTAssertFalse(station.learnsGenreFromArtists, "its name already says Hip-Hop")
+        let vague = Listen(title: "Sonos Sound System", uri: "x-sonosapi-radio:sonos%3aRADIO%3asss?sid=303&flags=8300&sn=4", metadata: "", artURL: nil)
+        XCTAssertTrue(vague.learnsGenreFromArtists, "learns from the artist on air the first time")
     }
 
     func testSoundCloudTrackIsAPlayableChannel() {

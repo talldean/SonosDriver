@@ -55,8 +55,15 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Whether this channel's genre is learned from its artists (see ArtistGenres). Playlists and
     /// single tracks from any service without genres of its own: YouTube Music, SoundCloud, and
     /// future ones automatically.
+    /// Radio stations from such services (Sonos Radio) only do this when their name doesn't
+    /// already suggest a genre, and then use the artist playing when they start.
     var learnsGenreFromArtists: Bool {
-        kind == .playlist && !Self.servicesWithGenres.contains(service) && !isDiscontinued
+        guard !Self.servicesWithGenres.contains(service), !isDiscontinued else { return false }
+        switch kind {
+        case .playlist: return true
+        case .station: return Genre.guess(from: title + " " + subtitle) == .mixed
+        case .other: return false
+        }
     }
 
     var isSingleTrack: Bool { Self.trackPrefixes.contains(where: uri.hasPrefix) }
@@ -102,7 +109,9 @@ struct Listen: Codable, Identifiable, Hashable {
         let described = (hint + " " + metadata).lowercased()
         for (key, label) in discontinuedServices where described.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
-        if uri.hasPrefix("x-sonosapi-stream:"), TuneIn.guideID(in: uri) != nil { return "TuneIn" }
+        // Both the stream and HLS forms carry it ("x-sonosapi-hls:station%3as24861?sid=303").
+        if uri.hasPrefix("x-sonosapi-stream:") || uri.hasPrefix("x-sonosapi-hls:"),
+           TuneIn.guideID(in: uri) != nil { return "TuneIn" }
         if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
             .queryItems?.first(where: { $0.name == "sid" })?.value,
            let name = knownServiceIDs[sid] {

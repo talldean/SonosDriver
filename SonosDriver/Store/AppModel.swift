@@ -141,16 +141,22 @@ final class AppModel: ObservableObject {
     // MARK: Genres from artists
 
     /// The first time a channel from a service with no genres of its own plays (YouTube Music,
-    /// SoundCloud, ...), reads the artists in the queue it loaded, plus for a single track the
+    /// SoundCloud, Sonos Radio, ...), reads the artists in the queue it loaded, plus for a single track the
     /// artist in its title, and asks Apple which genre they're in. The majority becomes the
     /// channel's genre unless you set one.
     private func learnArtistGenre(of listen: Listen, on group: SonosGroup) async {
         guard let saved = library.listen(listen.uri), saved.learnsGenreFromArtists,
               saved.artistGenreChecked == nil else { return }
-        var artists = (try? await SonosController.queueArtists(group)) ?? []
-        if saved.isSingleTrack { artists = Listen.artists(inTitle: saved.title) + artists }
+        var artists: [String]
+        if saved.kind == .station {
+            // Radio has no queue: use the artist on air right now (refreshed just before this).
+            artists = isCurrent(saved) && !nowPlaying.artist.isEmpty ? [nowPlaying.artist] : []
+        } else {
+            artists = (try? await SonosController.queueArtists(group)) ?? []
+            if saved.isSingleTrack { artists = Listen.artists(inTitle: saved.title) + artists }
+        }
         guard !artists.isEmpty else { return }
-        let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.isSingleTrack ? 1 : 2)
+        let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.kind == .playlist && !saved.isSingleTrack ? 2 : 1)
         library.setArtistGenre(genre, for: saved.uri)
     }
 
