@@ -73,7 +73,6 @@ Kept current with every change: done items come off, new ones go on.
 8. Handle 500 errors for missing YouTube Music playlists
 9. Decide what happens when a removed channel is still a Sonos Favorite
 10. Make Mute easier to see
-11. Move the Now Playing skip buttons to their own row so titles aren't truncated
 
 ## Ideas for next versions
 

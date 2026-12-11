@@ -9,61 +9,73 @@ struct NowPlayingBar: View {
     var body: some View {
         let np = model.nowPlaying
         VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                ArtworkView(url: np.albumArtURL)
-                    .frame(width: 52, height: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(np.title.isEmpty ? "Nothing playing" : np.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(model.nowPlayingSource)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            VStack(spacing: 8) {
+                // Row 1: what's playing, full width so the title has room.
+                HStack(spacing: 12) {
+                    ArtworkView(url: np.albumArtURL)
+                        .frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(np.title.isEmpty ? "Nothing playing" : np.title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(2)
+                        Text(model.nowPlayingSource)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+
+                // Row 2: transport controls.
                 // Outer pair: previous/next favorite (playlists and stations, in home-screen order).
                 // Inner pair: previous/next track, shown only for playlists.
-                Button { model.previousFavorite() } label: {
-                    Image(systemName: "backward.end.fill")
-                        .frame(width: 30, height: 36)
-                        .contentShape(Rectangle())
-                }
-                if model.canSkipTracks {
-                    Button { model.previous() } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.footnote)
-                            .frame(width: 26, height: 36)
+                HStack(spacing: 28) {
+                    Button { model.previousFavorite() } label: {
+                        Image(systemName: "backward.end.fill")
+                            .font(.title3)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    if model.canSkipTracks {
+                        Button { model.previous() } label: {
+                            Image(systemName: "backward.fill")
+                                .font(.body)
+                                .frame(width: 36, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                    Button { model.togglePlay() } label: {
+                        Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.title)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    if model.canSkipTracks {
+                        Button { model.next() } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.body)
+                                .frame(width: 36, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                    Button { model.nextFavorite() } label: {
+                        Image(systemName: "forward.end.fill")
+                            .font(.title3)
+                            .frame(width: 40, height: 40)
                             .contentShape(Rectangle())
                     }
                 }
-                Button { model.togglePlay() } label: {
-                    Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title2)
-                        .frame(width: 36)
-                }
-                if model.canSkipTracks {
-                    Button { model.next() } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.footnote)
-                            .frame(width: 26, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                }
-                Button { model.nextFavorite() } label: {
-                    Image(systemName: "forward.end.fill")
-                        .frame(width: 30, height: 36)
-                        .contentShape(Rectangle())
-                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
             .contentShape(Rectangle())
-            // Swipe left/right anywhere on the bar for next/previous favorite.
+            // Swipe left/right on the top two rows for next/previous favorite.
             .gesture(DragGesture(minimumDistance: 30).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 if value.translation.width < 0 { model.nextFavorite() } else { model.previousFavorite() }
             })
 
+            // Row 3: volume.
             HStack(spacing: 10) {
                 Button { model.toggleMute() } label: {
                     Image(systemName: np.isMuted ? "speaker.slash.fill" : "speaker.fill")
