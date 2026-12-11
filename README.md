@@ -98,7 +98,7 @@ It updates while the app is open, after you press one of its buttons (iOS wakes 
 
 ## Home Screen widget
 
-A Now Playing widget in small and medium sizes: cover art, what's playing, the room, play/pause, track skip and repeat for playlists, and (medium) next/previous Channel. Long-press it and choose Edit Widget to pin it to a room; left empty, it shows whichever room is playing.
+A Now Playing widget in small and medium sizes: cover art, what's playing, the room, play/pause, track skip and repeat for playlists, and (medium) next/previous Channel. Long-press it and choose Edit Widget to pin it to a room. Left empty, it sticks to the group it showed last, even when paused, and only switches when another group starts playing (for example, when you start something in another room from the app). It can't see which room the app has selected, so picking a different room in the app without playing anything there doesn't move it.
 
 There's no App Group on a free Personal Team, so the widget can't read the app's data. It finds the speakers itself and asks them what's playing, and its play/pause, skip and repeat buttons go straight to the speaker. Next/previous Channel need your library, so those wake the app like the Lock Screen buttons do. iOS refreshes the widget after you tap a button, when the app sees something new playing, and otherwise about every 15 minutes or more.
 

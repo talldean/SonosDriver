@@ -8,6 +8,9 @@ import WidgetKit
 // and its buttons talk to the speaker directly. Next/previous Channel need the app's library,
 // so those two buttons hand off to the app like the Lock Screen ones do.
 
+// Which room: the one pinned with Edit Widget; otherwise the one it showed last time (it stays
+// there when paused), switching only when another group starts playing. See WidgetRoomChoice.
+
 // MARK: Configuration
 
 struct NowPlayingWidgetConfiguration: WidgetConfigurationIntent {
@@ -44,27 +47,26 @@ enum WidgetSonos {
             return WidgetNowPlaying(problem: "Couldn't reach Sonos")
         }
         // (coordinator host, room name) for every group with a visible speaker.
-        let groups: [(host: String, name: String, members: [String])] = ZoneGroupParser.parse(zones["ZoneGroupState"] ?? "")
+        let groups: [(host: String, coord: String, name: String, members: [String])] = ZoneGroupParser.parse(zones["ZoneGroupState"] ?? "")
             .compactMap { group in
                 let visible = group.members.filter { !$0.invisible }
                 guard let coord = group.members.first(where: { $0.uuid == group.coordinator }), !visible.isEmpty else { return nil }
                 let others = Set(visible.map(\.name)).subtracting([coord.name]).count
-                return (coord.host, others == 0 ? coord.name : "\(coord.name) + \(others)", visible.map(\.name))
+                return (coord.host, coord.name, others == 0 ? coord.name : "\(coord.name) + \(others)", visible.map(\.name))
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard !groups.isEmpty else { return WidgetNowPlaying(problem: "No Sonos rooms found") }
 
-        var chosen = groups[0]
-        let wantedName = wanted?.trimmingCharacters(in: .whitespaces) ?? ""
-        if !wantedName.isEmpty, let match = groups.first(where: { g in
-            g.members.contains { $0.localizedCaseInsensitiveCompare(wantedName) == .orderedSame }
-        }) {
-            chosen = match
-        } else {
-            for g in groups {
-                if await state(g.host) == "PLAYING" { chosen = g; break }
-            }
-        }
+        var playing: [Bool] = []
+        for g in groups { playing.append(await state(g.host) == "PLAYING") }
+        let choices = zip(groups, playing).map { WidgetRoomChoice.Group(id: $0.0.coord, members: $0.0.members, isPlaying: $0.1) }
+        let defaults = UserDefaults.standard   // the widget's own storage; the app can't see it
+        let index = WidgetRoomChoice.choose(choices, pinned: wanted,
+                                            lastShown: defaults.string(forKey: "widgetLastShown"),
+                                            lastPlaying: defaults.stringArray(forKey: "widgetLastPlaying") ?? []) ?? 0
+        let chosen = groups[index]
+        defaults.set(chosen.coord, forKey: "widgetLastShown")
+        defaults.set(choices.filter(\.isPlaying).map(\.id), forKey: "widgetLastPlaying")
         var np = await nowPlaying(host: chosen.host)
         np.room = chosen.name
         return np

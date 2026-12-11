@@ -155,3 +155,34 @@ final class PlayModeTests: XCTestCase {
         XCTAssertFalse(np.isQueue)
     }
 }
+
+final class WidgetRoomChoiceTests: XCTestCase {
+    private func g(_ id: String, playing: Bool, members: [String]? = nil) -> WidgetRoomChoice.Group {
+        .init(id: id, members: members ?? [id], isPlaying: playing)
+    }
+
+    func testStaysOnTheLastGroupWhenItPauses() {
+        let groups = [g("Bedroom", playing: false), g("Office", playing: false)]
+        XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: nil, lastShown: "Office", lastPlaying: ["Office"]), 1)
+    }
+
+    func testStaysPutWhileAnotherGroupKeepsPlaying() {
+        let groups = [g("Bedroom", playing: true), g("Office", playing: false)]
+        XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: nil, lastShown: "Office", lastPlaying: ["Bedroom", "Office"]), 1)
+    }
+
+    func testMovesToAGroupThatJustStartedPlaying() {
+        let groups = [g("Bedroom", playing: true), g("Office", playing: true)]
+        XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: nil, lastShown: "Bedroom", lastPlaying: ["Bedroom"]), 1)
+    }
+
+    func testPinnedRoomWinsAndMatchesAnyMember() {
+        let groups = [g("Bedroom", playing: true), g("Kitchen", playing: false, members: ["Kitchen", "Patio"])]
+        XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: "patio", lastShown: "Bedroom", lastPlaying: []), 1)
+    }
+
+    func testFirstTimeShowsAPlayingGroup() {
+        let groups = [g("Bedroom", playing: false), g("Office", playing: true)]
+        XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: nil, lastShown: nil, lastPlaying: []), 1)
+    }
+}
