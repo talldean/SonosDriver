@@ -573,14 +573,24 @@ final class AppModel: ObservableObject {
     func clearFavoritesAndReload() async -> Int? {
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return nil }
-        return library.replaceFavorites(with: favorites)
+        let count = library.replaceFavorites(with: favorites)
+        await relearnAfterReload()
+        return count
+    }
+
+    /// After a reload, look stations up on TuneIn again (their learned genres were cleared).
+    private func relearnAfterReload() async {
+        lookedUpLogos = false
+        await lookUpStationsOnTuneIn()
     }
 
     /// Same, but keeps favorites that were added in this app (and their genres).
     func clearSonosFavoritesAndReload() async -> Int? {
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return nil }
-        return library.replaceSonosFavorites(with: favorites)
+        let count = library.replaceSonosFavorites(with: favorites)
+        await relearnAfterReload()
+        return count
     }
 
     // MARK: Grouping

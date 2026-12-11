@@ -170,7 +170,13 @@ struct LibraryStore {
         listens.removeAll { $0.isFavorite && !keep($0) && $0.plays.isEmpty && $0.lastStarted == nil }
         for i in listens.indices where listens[i].isFavorite && !keep(listens[i]) {
             listens[i].isFavorite = false
+            // Start fresh: drop the genre you set and the ones learned later (TuneIn, artists),
+            // so they're learned again after the reload.
             listens[i].genre = nil
+            listens[i].tuneInGenre = nil
+            listens[i].tuneInLookedUp = nil
+            listens[i].artistGenre = nil
+            listens[i].artistGenreChecked = nil
         }
         for incoming in sonosFavorites where incoming.kind != .other && !incoming.isDiscontinued {
             // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.

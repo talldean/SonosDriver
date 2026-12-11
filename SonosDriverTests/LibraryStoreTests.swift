@@ -335,4 +335,19 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(importFavorites([sonosCopy], into: &store), 0)
         XCTAssertEqual(store.listens.count, 1)
     }
+
+    func testReloadDropsLearnedGenresOnClearedChannels() {
+        var store = store([])
+        let played = Fixture.station("s4444", "Learned")
+        store.upsert(played, favorite: true, fromSonos: true)
+        store.recordPlay(played)
+        let uri = store.listens[0].uri
+        store.setTuneInDetails(genre: .jazz, logo: nil, for: uri)
+        store.replaceSonosFavorites(with: [played])
+        let entry = store.listen(uri)
+        XCTAssertEqual(entry?.isFavorite, true)
+        XCTAssertNil(entry?.tuneInGenre)
+        XCTAssertNil(entry?.tuneInLookedUp, "looked up again after the reload")
+        XCTAssertEqual(entry?.plays.count, 1, "history kept")
+    }
 }

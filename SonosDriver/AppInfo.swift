@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "0.57 · Dec 11 · Genre note on reload"
+    static let build = "0.58 · Dec 11 · Reload starts genres fresh"
 }
