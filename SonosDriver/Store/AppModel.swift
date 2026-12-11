@@ -270,6 +270,8 @@ final class AppModel: ObservableObject {
             room: selectedGroup?.displayName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
+            canRepeat: canRepeat,
+            isRepeating: np.isRepeating,
             volume: np.volume,
             isMuted: np.isMuted,
             artwork: nil
@@ -301,6 +303,8 @@ final class AppModel: ObservableObject {
                 try await SonosController.setGroupVolume(group, min(100, max(0, nowPlaying.volume + step)))
             case .toggleMute:
                 try await SonosController.setGroupMute(group, !nowPlaying.isMuted)
+            case .toggleRepeat:
+                if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingRepeat(nowPlaying.playMode)) }
             case .refresh:
                 break   // the refresh below is the whole job
             }

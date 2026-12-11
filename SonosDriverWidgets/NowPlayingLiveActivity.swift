@@ -25,7 +25,7 @@ struct NowPlayingLiveActivity: Widget {
                     TitleBlock(state: state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    TopRightButtons()
+                    TopRightButtons(state: state)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
@@ -54,7 +54,7 @@ private struct LockScreenNowPlaying: View {
                 Artwork(data: state.artwork).frame(width: 44, height: 44)
                 TitleBlock(state: state)
                 Spacer(minLength: 0)
-                TopRightButtons()
+                TopRightButtons(state: state)
             }
             TransportRow(state: state)
             VolumeRow(state: state)
@@ -80,10 +80,22 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top right: refresh from the speakers now, and open the app.
+/// Top right: repeat (playlists only), refresh from the speakers now, and open the app.
 private struct TopRightButtons: View {
+    let state: NowPlayingAttributes.ContentState
+
     var body: some View {
         HStack(spacing: 4) {
+            if state.canRepeat {
+                Button(intent: PlaybackIntent(.toggleRepeat)) {
+                    Image(systemName: "repeat")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(state.isRepeating ? Color.black : Color.white)
+                        .frame(width: 30, height: 30)
+                        .background(state.isRepeating ? Color.orange : Color.clear, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
             Button(intent: PlaybackIntent(.refresh)) {
                 Image(systemName: "arrow.clockwise")
                     .font(.body.weight(.semibold))

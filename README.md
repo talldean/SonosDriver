@@ -18,7 +18,7 @@ The app is built around **listens**: a radio station or a playlist, treated the 
 - Long-press any tile for **Add/Remove Favorite**, **Play in…** another room, or **Remove**.
 - **Finds your system automatically** with Bonjour (`_sonos._tcp`), or you can type a speaker IP in Settings.
 - **Now playing bar** with art, title/artist (radio shows the current song plus station), previous/play/pause/next, and group volume with mute.
-- **Repeat**: while a playlist is playing, a repeat button sits at the top right of the now playing bar. Tap it to have Sonos play the whole playlist again when it ends (it lights up); tap again to stop. Shuffle is left as it was. It's hidden for radio and Audible books, and shows the speaker's current setting, even one set in the Sonos app.
+- **Repeat**: while a playlist is playing, a repeat button sits at the top right of the now playing bar. Tap it to have Sonos play the whole playlist again when it ends (it lights up); tap again to stop. Shuffle is left as it was. It's hidden for radio and Audible books, and shows the speaker's current setting, even one set in the Sonos app. The Lock Screen and Dynamic Island have the same button.
 - **Rooms**: pick which room or group you control, and toggle other rooms into or out of the group.
 
 Your library and play history live on the phone (`library.json` in the app's Documents folder).
@@ -91,7 +91,7 @@ In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn'
 
 ## Lock Screen and Dynamic Island
 
-While something plays, the app shows a Live Activity with the same controls as the Now Playing bar: channel and track skip, play/pause, mute, and volume - / +, plus two buttons at the top right: refresh (re-reads the speakers now) and open the app. It's built by the SonosDriverWidgets extension (code shared with the app is in `Shared/`).
+While something plays, the app shows a Live Activity with the same controls as the Now Playing bar: channel and track skip, play/pause, mute, and volume - / +, plus buttons at the top right: repeat (playlists only, lit when on), refresh (re-reads the speakers now) and open the app. It's built by the SonosDriverWidgets extension (code shared with the app is in `Shared/`).
 
 It updates while the app is open, after you press one of its buttons (iOS wakes the app briefly to run it), and whenever iOS gives the app background refresh time (iOS picks when; often every 15 minutes to a few hours). Changes made elsewhere, such as a new track in a playlist or the Sonos app, show up at the next of those, or when you tap refresh. Live updates while the app is asleep would need a push server. It works with a free Personal Team; no App Group or paid account is needed.
 
