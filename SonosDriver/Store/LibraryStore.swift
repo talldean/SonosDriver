@@ -84,6 +84,13 @@ struct LibraryStore {
         upsert(listen, favorite: !(self.listen(listen.uri)?.isFavorite ?? false))
     }
 
+    /// Fills in a picture for a channel that has none. Never replaces one it already has.
+    mutating func setArtworkIfMissing(_ url: URL, for uri: String) {
+        guard let i = listens.firstIndex(where: { $0.uri == uri }), listens[i].artURL == nil else { return }
+        listens[i].artURL = url
+        save()
+    }
+
     mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)

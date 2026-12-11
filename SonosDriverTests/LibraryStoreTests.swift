@@ -316,4 +316,13 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(entry?.genre, .jazz)
         XCTAssertEqual(entry?.plays.count, 1)
     }
+
+    func testSetArtworkIfMissingNeverReplaces() {
+        var store = store([])
+        let station = Fixture.station("s1111", "No Logo")
+        store.upsert(station)
+        store.setArtworkIfMissing(URL(string: "https://example.com/a.png")!, for: station.uri)
+        store.setArtworkIfMissing(URL(string: "https://example.com/b.png")!, for: station.uri)
+        XCTAssertEqual(store.listen(station.uri)?.artURL?.lastPathComponent, "a.png")
+    }
 }

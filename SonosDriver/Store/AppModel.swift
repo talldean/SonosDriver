@@ -66,6 +66,7 @@ final class AppModel: ObservableObject {
         }
         connection = .connected
         startPolling()
+        Task { await fillMissingStationLogos() }
         return true
     }
 
@@ -115,7 +116,30 @@ final class AppModel: ObservableObject {
         // Don't let a poll yank the slider while the user is dragging it.
         if Date() < pendingVolumeUntil { np.volume = nowPlaying.volume }
         if np != nowPlaying { nowPlaying = np }
+        rememberPlaylistArtwork(np)
         await syncLiveActivity()
+    }
+
+    // MARK: Pictures for channels saved without one
+
+    /// A playlist saved without a picture borrows the cover of the first song we see it play.
+    private func rememberPlaylistArtwork(_ np: NowPlaying) {
+        guard let art = np.albumArtURL, let playing = lastStartedListen, playing.needsQueue,
+              isCurrent(playing), library.listen(playing.uri)?.artURL == nil else { return }
+        library.setArtworkIfMissing(art, for: playing.uri)
+    }
+
+    private var lookedUpLogos = false
+
+    /// Once per launch, asks TuneIn for the logos of stations saved without one.
+    func fillMissingStationLogos() async {
+        guard !lookedUpLogos else { return }
+        lookedUpLogos = true
+        let missing = library.listens.filter { $0.kind == .station && $0.artURL == nil }.prefix(40)
+        for station in missing {
+            guard let id = TuneIn.guideID(in: station.uri), let logo = await TuneIn.logo(guideID: id) else { continue }
+            library.setArtworkIfMissing(logo, for: station.uri)
+        }
     }
 
     // MARK: Live Activity (Lock Screen and Dynamic Island)

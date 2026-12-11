@@ -136,6 +136,20 @@ enum TuneIn {
     }
 
     /// TuneIn's public directory search (no account needed).
+    /// The station's logo from TuneIn's directory, for stations saved without a picture.
+    static func logo(guideID: String) async -> URL? {
+        var comps = URLComponents(string: "https://opml.radiotime.com/Describe.ashx")!
+        comps.queryItems = [URLQueryItem(name: "id", value: guideID), URLQueryItem(name: "render", value: "json")]
+        struct Response: Decodable {
+            struct Item: Decodable { let logo: String? }
+            let body: [Item]
+        }
+        guard let data = try? await URLSession.shared.data(from: comps.url!).0,
+              let response = try? JSONDecoder().decode(Response.self, from: data),
+              let logo = response.body.first?.logo, !logo.isEmpty else { return nil }
+        return URL(string: logo)
+    }
+
     static func search(_ query: String) async throws -> [SearchResult] {
         var comps = URLComponents(string: "https://opml.radiotime.com/Search.ashx")!
         comps.queryItems = [

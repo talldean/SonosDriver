@@ -53,4 +53,19 @@ final class SonosModelsTests: XCTestCase {
         np.state = .paused
         XCTAssertFalse(np.isPlaying)
     }
+
+    // MARK: Generated artwork
+
+    func testGeneratedArtworkInitials() {
+        XCTAssertEqual(GeneratedArtwork.initials(of: "BBC Radio 1"), "BR")
+        XCTAssertEqual(GeneratedArtwork.initials(of: "KEXP-FM"), "KF")
+        XCTAssertEqual(GeneratedArtwork.initials(of: "dublab"), "DU")
+        XCTAssertEqual(GeneratedArtwork.initials(of: "!!!"), "♪")
+    }
+
+    func testGeneratedArtworkColorIsStable() {
+        XCTAssertEqual(GeneratedArtwork.hue(for: "WBGO"), GeneratedArtwork.hue(for: "wbgo"))
+        XCTAssertTrue((0..<1).contains(GeneratedArtwork.hue(for: "Soul Jazz")))
+    }
+
 }

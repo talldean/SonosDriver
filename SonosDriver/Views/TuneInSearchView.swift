@@ -16,7 +16,7 @@ struct TuneInSearchView: View {
                     let listen = TuneIn.station(guideID: result.id, title: result.title,
                                                 subtitle: result.subtitle, artURL: result.artURL)
                     HStack(spacing: 12) {
-                        ArtworkView(url: result.artURL).frame(width: 48, height: 48)
+                        ArtworkView(url: result.artURL, title: result.title).frame(width: 48, height: 48)
                         VStack(alignment: .leading) {
                             Text(result.title).lineLimit(1)
                             Text(result.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)

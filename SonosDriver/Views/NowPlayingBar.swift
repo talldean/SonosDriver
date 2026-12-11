@@ -12,7 +12,7 @@ struct NowPlayingBar: View {
             VStack(spacing: 8) {
                 // Row 1: what's playing, full width so the title has room.
                 HStack(spacing: 12) {
-                    ArtworkView(url: np.albumArtURL)
+                    ArtworkView(url: np.albumArtURL, title: np.title)
                         .frame(width: 52, height: 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)

@@ -65,10 +65,9 @@ Kept current with every change: done items come off, new ones go on.
 
 1. Support Spotify and Apple Music
 2. Make it work on other people's Sonos systems
-3. A smoother placeholder when a channel has no image
-4. Handle an unusually large number of genres
-5. Explain and improve how Suggested picks things
-6. Consider a push server to keep the Lock Screen controls up to date
+3. Handle an unusually large number of genres
+4. Explain and improve how Suggested picks things
+5. Consider a push server to keep the Lock Screen controls up to date
 
 ## Lock Screen and Dynamic Island
 
