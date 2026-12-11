@@ -74,6 +74,7 @@ Kept current with every change: done items come off, new ones go on.
 19. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
 20. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly.
 21. Feedback: Report a bug functionality/feedback somewhere.
+22. YouTube Music: Add a shuffle for YouTube playlists.
 
 ## How genres are picked
 
