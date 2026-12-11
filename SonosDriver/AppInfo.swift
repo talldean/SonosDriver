@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "1.13 · Dec 11 · Fix widget play"
+    static let build = "1.14 · Dec 11 · Widget play goes direct"
 }

@@ -226,9 +226,9 @@ struct WidgetControlIntent: AppIntent {
         case .refresh:
             return .result()   // the widget re-reads the speakers after any button
         case .playPause:
-            // Act on what the button showed, so a tap always does what its icon said.
-            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
-            if shown?.isPlaying ?? (state == "PLAYING" || state == "TRANSITIONING") {
+            // Go by what the speaker is really doing; the widget's memory only if it can't be read.
+            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"]
+            if state.map({ $0 == "PLAYING" || $0 == "TRANSITIONING" }) ?? shown?.isPlaying ?? false {
                 try await client.call(.avTransport, "Pause", args)
             } else {
                 try await client.call(.avTransport, "Play", args + [("Speed", "1")])
@@ -286,18 +286,6 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
 }
 
 // MARK: Views
-
-/// Shows play or pause from the toggle's state, which iOS flips the instant it's tapped.
-private struct PlayPauseToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            Image(systemName: configuration.isOn ? "pause.fill" : "play.fill")
-                .font(.title2)
-                .frame(minWidth: 30, minHeight: 30)
-        }
-        .buttonStyle(.plain)
-    }
-}
 
 struct NowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
@@ -399,10 +387,11 @@ private struct NowPlayingWidgetView: View {
                     Spacer()
                 }
             }
-            // A toggle, so iOS flips the icon as soon as it's tapped; it runs in the app,
-            // which also brings up the Lock Screen controls when it starts playback.
-            Toggle(isOn: state.isPlaying, intent: WidgetPlayPauseIntent(host: state.host)) { EmptyView() }
-                .toggleStyle(PlayPauseToggleStyle())
+            // Straight to the speaker from the widget (no waiting on the app); the icon flips at once
+            // from the widget's cache. The Lock Screen catches up the next time the app runs.
+            Button(intent: WidgetControlIntent(.playPause, host: state.host)) {
+                icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
+            }
             Spacer()
             if state.isQueue {
                 Button(intent: WidgetControlIntent(.nextTrack, host: state.host)) { icon("forward.fill", .body) }
