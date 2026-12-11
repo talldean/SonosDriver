@@ -2,6 +2,7 @@ import Foundation
 
 /// High-level genres used to slice Suggested and Favorite Playlists.
 enum Genre: String, Codable, CaseIterable, Identifiable {
+    case audiobooks = "Audiobooks"
     case jazz = "Jazz"
     case rock = "Rock"
     case electronic = "Electronic"
@@ -40,6 +41,7 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
             (.hipHop, ["hip-hop/rap", "rap"]),
             (.rnb, ["r&b/soul"]),
             (.country, ["singer/songwriter"]),
+            (.audiobooks, ["audiobook", "spoken word", "books"]),
             (.talk, ["public radio", "news", "talk", "sports", "comedy", "religion", "spoken"]),
             (.rock, ["adult alternative", "aaa", "college"]),
             (.pop, ["adult contemporary", "top 40", "classic hits", "oldies", "adult hits", "contemporary hit"]),
@@ -74,6 +76,7 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     /// Words that suggest each genre, checked against a listen's title and description.
     private static let keywords: [(Genre, [String])] = [
         // Not "podcast": plenty of podcasts on SoundCloud and Mixcloud are DJ mixes (Dean, 0.68).
+        (.audiobooks, ["audiobook", "audio book", "audible", "chapter", "narrated", "unabridged", "abridged"]),
         (.talk, ["news", "talk", "npr", "sports", "espn", "bbc world", "c-span"]),
         (.classical, ["classical", "symphony", "orchestra", "baroque", "opera", "piano sonata", "wqxr"]),
         (.jazz, ["jazz", "bebop", "swing", "blue note", "bossa", "blues"]),
@@ -100,5 +103,8 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
 
 extension Listen {
     /// The genre you set; else TuneIn's genre for a station; else a guess from the title and description.
-    var effectiveGenre: Genre { genre ?? tuneInGenre ?? artistGenre ?? Genre.guess(from: title + " " + subtitle) }
+    /// Audible channels are audiobooks unless you say otherwise.
+    var effectiveGenre: Genre {
+        genre ?? tuneInGenre ?? artistGenre ?? (service == "Audible" ? .audiobooks : Genre.guess(from: title + " " + subtitle))
+    }
 }

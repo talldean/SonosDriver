@@ -126,6 +126,7 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("sirius") { return "SiriusXM" }
         if text.contains("soma") { return "SomaFM" }
         if text.contains("soundcloud") { return "SoundCloud" }
+        if text.contains("audible") { return "Audible" }
         if text.contains("sonos radio") { return "Sonos Radio" }
         return hint.isEmpty ? "Other" : hint
     }

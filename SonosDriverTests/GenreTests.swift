@@ -173,4 +173,17 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.pickerOrder.first, Genre.alphabetical.first, "the menu doesn't")
         XCTAssertEqual(Genre.pickerOrder, Genre.defaultOrder)
     }
+
+    // MARK: Audiobooks
+
+    func testAudiobooks() {
+        XCTAssertEqual(Genre.guess(from: "Project Hail Mary (Unabridged)"), .audiobooks)
+        XCTAssertEqual(Genre.guess(from: "Chapter 3"), .audiobooks)
+        XCTAssertEqual(Genre.fromCategory("Audiobooks"), .audiobooks)
+        XCTAssertEqual(Genre.fromCategory("Spoken Word"), .audiobooks)
+        XCTAssertEqual(Genre.pickerOrder.first, .audiobooks, "A–Z, not pinned")
+        let book = Listen(title: "The Martian", uri: "x-rincon-cpcontainer:abc?sid=239&flags=1&sn=2", metadata: "", artURL: nil, serviceHint: "Audible")
+        XCTAssertEqual(book.service, "Audible")
+        XCTAssertEqual(book.effectiveGenre, .audiobooks)
+    }
 }
