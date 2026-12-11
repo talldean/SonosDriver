@@ -31,6 +31,9 @@ struct Listen: Codable, Identifiable, Hashable {
     /// For radio from services with no genres of their own (Sonos Radio): how many songs heard on
     /// this station were by artists of each genre. Builds up over time; see LibraryStore.addAirplayVote.
     var airplayVotes: [Genre: Int]?
+    /// When this became a favorite channel (for New Channels). nil for channels from before 0.95
+    /// and for ones brought back by Clear and Reload.
+    var addedAt: Date?
 
     var lastPlayed: Date? { plays.last }
 

@@ -44,6 +44,7 @@ struct HomeView: View {
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
                         row("Suggested", library.suggested())
+                        row("New Channels", library.newChannels())
                         row("Recent", library.recent)
                         favoritesByGenre(library)
                     }

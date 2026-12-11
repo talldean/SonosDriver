@@ -204,11 +204,13 @@ struct LibraryStore {
     /// Adds or updates a listen. Keeps history and favorite flag if it already exists.
     /// `fromSonos` records where a favorite came from; when it's left out and this call turns a
     /// non-favorite into a favorite, the favorite counts as added in this app.
-    mutating func upsert(_ incoming: Listen, favorite: Bool? = nil, fromSonos: Bool? = nil) {
+    /// `markNew: false` keeps a channel out of New Channels (Clear and Reload uses it).
+    mutating func upsert(_ incoming: Listen, favorite: Bool? = nil, fromSonos: Bool? = nil, markNew: Bool = true) {
         let listen = TuneIn.normalized(incoming)
         func applyOrigin(_ l: inout Listen, wasFavorite: Bool) {
             if let fromSonos { l.fromSonos = fromSonos }
             else if favorite == true && !wasFavorite { l.fromSonos = false }
+            if markNew && favorite == true && !wasFavorite { l.addedAt = Date() }
         }
         if let i = index(of: listen.uri) {
             var existing = listens[i]
@@ -233,6 +235,7 @@ struct LibraryStore {
         upsert(listen)
         guard let i = index(of: listen.uri) else { return }
         listens[i].plays.append(Date())
+        listens[i].addedAt = nil   // played, so no longer new
         if listens[i].plays.count > 200 { listens[i].plays.removeFirst(listens[i].plays.count - 200) }
         save()
     }
@@ -355,7 +358,7 @@ struct LibraryStore {
             let existing = listen(incoming.uri)
             if let existing, existing.isFavorite { continue }   // a kept favorite stays as it is
             if existing == nil && hasFavorite(titled: incoming) { continue }   // same title, other link
-            upsert(existing ?? incoming, favorite: true, fromSonos: true)
+            upsert(existing ?? incoming, favorite: true, fromSonos: true, markNew: false)
         }
         save()
         return listens.filter(\.isFavorite).count
@@ -454,6 +457,7 @@ struct LibraryStore {
         keep.tuneInLookedUp = keep.tuneInLookedUp ?? l.tuneInLookedUp
         keep.artistGenre = keep.artistGenre ?? l.artistGenre
         keep.artistGenreChecked = keep.artistGenreChecked ?? l.artistGenreChecked
+        keep.addedAt = [keep.addedAt, l.addedAt].compactMap { $0 }.min()
         return keep
     }
 
@@ -473,11 +477,24 @@ struct LibraryStore {
             .prefix(5).map(\.0)
     }
 
+    /// New Channels: up to five favorites added in the last 48 hours and never played, newest
+    /// first. Playing one (even briefly, so it shows in Recent) takes it out.
+    func newChannels(now: Date = Date()) -> [Listen] {
+        listens.compactMap { l -> (Listen, Date)? in
+            guard l.isFavorite, let added = l.addedAt, now.timeIntervalSince(added) <= 48 * 3600,
+                  l.plays.isEmpty, l.lastStarted == nil else { return nil }
+            return (l, added)
+        }
+        .sorted { $0.1 > $1.1 }
+        .prefix(5).map(\.0)
+    }
+
     mutating func markStarted(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)
         guard let i = index(of: listen.uri) else { return }
         listens[i].lastStarted = Date()
+        listens[i].addedAt = nil   // played, so no longer new
         save()
     }
 

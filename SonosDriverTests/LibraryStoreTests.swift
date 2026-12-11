@@ -220,6 +220,30 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.first?.kind, .playlist)
     }
 
+    // MARK: New Channels
+
+    func testNewChannelsAreRecentUnplayedFavoritesNewestFirst() {
+        var store = store([])
+        for n in 1...7 { store.upsert(Fixture.playlist("p\(n)", "Mix \(n)"), favorite: true) }
+        store.upsert(Fixture.playlist("x", "Just played"))   // not a favorite
+        let new = store.newChannels()
+        XCTAssertEqual(new.count, 5, "at most five")
+        XCTAssertEqual(new.first?.title, "Mix 7", "newest first")
+
+        store.markStarted(Fixture.playlist("p7", "Mix 7"))
+        XCTAssertFalse(store.newChannels().contains { $0.title == "Mix 7" }, "played falls out")
+        store.clearPlayHistory()
+        XCTAssertFalse(store.newChannels().contains { $0.title == "Mix 7" }, "and stays out")
+
+        XCTAssertTrue(store.newChannels(now: Date().addingTimeInterval(49 * 3600)).isEmpty, "older than 48 hours falls out")
+    }
+
+    func testReloadDoesNotMakeEverythingNew() {
+        var store = store([])
+        XCTAssertEqual(store.replaceFavorites(with: [Fixture.playlist("a", "A"), Fixture.station("s1", "KEXP")]), 2)
+        XCTAssertTrue(store.newChannels().isEmpty)
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0
