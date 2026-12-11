@@ -480,12 +480,12 @@ struct LibraryStore {
     /// New Channels: up to five favorites added in the last 48 hours and never played, newest
     /// first. Playing one (even briefly, so it shows in Recent) takes it out.
     func newChannels(now: Date = Date()) -> [Listen] {
-        listens.compactMap { l -> (Listen, Date)? in
+        listens.enumerated().compactMap { i, l -> (Listen, Date, Int)? in
             guard l.isFavorite, let added = l.addedAt, now.timeIntervalSince(added) <= 48 * 3600,
                   l.plays.isEmpty, l.lastStarted == nil else { return nil }
-            return (l, added)
+            return (l, added, i)
         }
-        .sorted { $0.1 > $1.1 }
+        .sorted { ($0.1, $0.2) > ($1.1, $1.2) }   // ties (one import): the later-added first
         .prefix(5).map(\.0)
     }
 
