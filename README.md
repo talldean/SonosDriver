@@ -71,7 +71,7 @@ Kept current with every change: done items come off, new ones go on.
 6. Create an Explore section for Channels not in any Favorites yet
 7. Make the landscape layout more usable on a phone
 8. Make sure it works well on iPad in portrait and landscape
-9. Support the "Cafe Music BGM channel" Sonos Favorite: it's an artist, a channel of channels (object.container.person.musicArtist, no link to play), not a single playlist
+9. Verify the "Cafe Music BGM channel" artist favorite plays its songs (0.90 imports artists as a YouTube Music container built from the artist ID; untested on the speakers)
 10. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
 
 ## Turning sources and genres off

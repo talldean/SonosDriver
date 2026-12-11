@@ -164,15 +164,34 @@ struct SonosController {
             ("SortCriteria", ""),
         ])
         var skipped: [String] = []
-        let listens: [Listen] = DIDLParser.parse(result["Result"] ?? "").compactMap { item in
+        let items = DIDLParser.parse(result["Result"] ?? "")
+        // Which account (sn) each service's favorites use, most common first, for artists below.
+        var snCounts: [String: [String: Int]] = [:]
+        for item in items {
+            guard let uri = item.uri, let sid = LibraryStore.queryValue("sid", in: uri),
+                  let sn = LibraryStore.queryValue("sn", in: uri) else { continue }
+            snCounts[sid, default: [:]][sn, default: 0] += 1
+        }
+        let snBySid = snCounts.compactMapValues { $0.max { $0.value < $1.value }?.key }
+
+        let listens: [Listen] = items.compactMap { item in
             let inner = DIDLParser.parse(item.resMD ?? "").first
             let describe = { (reason: String) in
-                "\(item.title) — \(reason)\n  class: \(inner?.upnpClass ?? item.upnpClass ?? "?")\n  uri: \(item.uri ?? "none")\n  desc: \(item.description ?? "?")"
+                "\(item.title) — \(reason)\n  class: \(inner?.upnpClass ?? item.upnpClass ?? "?")\n  id: \(inner?.id ?? "?")\n  uri: \(item.uri ?? "none")\n  desc: \(item.description ?? "?") / \(inner?.desc ?? "?")"
             }
-            guard let uri = item.uri, !uri.isEmpty, !item.title.isEmpty else {
+            var link = item.uri ?? ""
+            if link.isEmpty, let inner, (inner.upnpClass ?? "").contains("musicArtist"),
+               let artist = artistURI(itemID: inner.id, desc: inner.desc ?? "", snBySid: snBySid) {
+                // A favorite artist (Cafe Music BGM channel): ask the speaker to queue the artist,
+                // which for YouTube Music should load their top songs. Not yet confirmed on the speakers.
+                link = artist
+                skipped.append(describe("artist: added as its songs, \(artist)"))
+            }
+            guard !link.isEmpty, !item.title.isEmpty else {
                 skipped.append(describe("no link to play"))
                 return nil
             }
+            let uri = link
             // The playlist's own metadata sometimes hints at a genre in its parent ID (e.g. "PLAYLISTS:jazz").
             let hint = [item.description, inner?.parentID].compactMap { $0 }.joined(separator: " ")
             let listen = Listen(title: item.title, subtitle: hint, uri: uri, metadata: item.resMD ?? "",
@@ -185,6 +204,20 @@ struct SonosController {
         let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
         lastSkippedFavorites = ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped
         return listens
+    }
+
+    /// A playable container link for a favorite artist, built from its item ID and account token
+    /// the way Sonos builds playlist links: "x-rincon-cpcontainer:<id>?sid=284&flags=8300&sn=32".
+    /// The service comes from the token (SA_RINCON72711_ → 72711 = 284 × 256 + 7); the account
+    /// number is the one the household's other favorites from that service use.
+    static func artistURI(itemID: String, desc: String, snBySid: [String: String]) -> String? {
+        guard !itemID.isEmpty,
+              let r = desc.range(of: #"SA_RINCON(\d+)_"#, options: .regularExpression) else { return nil }
+        let digits = desc[r].dropFirst("SA_RINCON".count).dropLast()
+        guard let type = Int(digits), type >= 7, (type - 7) % 256 == 0 else { return nil }
+        let sid = String((type - 7) / 256)
+        let encoded = itemID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: ":"))) ?? itemID
+        return "x-rincon-cpcontainer:\(encoded)?sid=\(sid)&flags=8300&sn=\(snBySid[sid] ?? "0")"
     }
 
     /// Sonos Favorites the last read couldn't use, with their class and link, for Settings › Diagnostics.

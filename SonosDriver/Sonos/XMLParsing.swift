@@ -41,6 +41,8 @@ struct DIDLItem {
     var description: String?
     var upnpClass: String?
     var streamContent: String?
+    /// The <desc> account token, e.g. "SA_RINCON72711_X_#Svc72711-0-Token" (service 284).
+    var desc: String?
 }
 
 /// Parses DIDL-Lite (favorites, track metadata) into items.
@@ -87,6 +89,7 @@ final class DIDLParser: NSObject, XMLParserDelegate {
         case "r:description": current?.description = value
         case "upnp:class": current?.upnpClass = value
         case "r:streamContent": current?.streamContent = value
+        case "desc": current?.desc = value
         default: break
         }
     }

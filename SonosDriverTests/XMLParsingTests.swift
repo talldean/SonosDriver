@@ -100,4 +100,22 @@ final class ZoneGroupParserTests: XCTestCase {
         XCTAssertTrue(groups[0].members[1].invisible)
         XCTAssertEqual(groups[1].members.first?.name, "Kitchen")
     }
+
+    // MARK: Favorite artists (Cafe Music BGM channel)
+
+    func testArtistFavoriteBecomesAQueueableContainer() {
+        let uri = SonosController.artistURI(itemID: "10052064artist:UCabc", desc: "SA_RINCON72711_X_#Svc72711-0-Token",
+                                            snBySid: ["284": "32"])
+        XCTAssertEqual(uri, "x-rincon-cpcontainer:10052064artist%3AUCabc?sid=284&flags=8300&sn=32")
+        XCTAssertEqual(Listen.kind(for: uri!), .playlist)
+        XCTAssertEqual(Listen.service(uri: uri!, metadata: "", hint: "Artist"), "YouTube Music")
+        XCTAssertNil(SonosController.artistURI(itemID: "x", desc: "Artist", snBySid: [:]), "no account token")
+    }
+
+    func testDescIsParsedFromResMD() {
+        let xml = #"<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><container id="10052064abc" parentID="x"><dc:title>Cafe Music BGM channel</dc:title><upnp:class>object.container.person.musicArtist.#ARTIST</upnp:class><desc id="cdudn">SA_RINCON72711_X_#Svc72711-0-Token</desc></container></DIDL-Lite>"#
+        let item = DIDLParser.parse(xml).first
+        XCTAssertEqual(item?.desc, "SA_RINCON72711_X_#Svc72711-0-Token")
+        XCTAssertEqual(item?.id, "10052064abc")
+    }
 }
