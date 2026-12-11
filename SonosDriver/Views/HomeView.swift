@@ -237,7 +237,7 @@ struct ListenTile: View {
                     }
                 Text(listen.title)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(2, reservesSpace: true)   // one-line titles keep the row's spacing
+                    .lineLimit(2)   // a one-line title keeps its source right under it; rows are top-aligned
                     .multilineTextAlignment(.leading)
                     .frame(width: size, alignment: .topLeading)
                 Text(listen.service)
