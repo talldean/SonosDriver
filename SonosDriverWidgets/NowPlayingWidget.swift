@@ -31,6 +31,8 @@ struct WidgetNowPlaying {
     var isPlaying = false
     var isQueue = false      // playlists: track buttons and repeat
     var playMode = ""
+    var volume = 0
+    var isMuted = false
     var artwork: UIImage?
     var problem: String?     // shown instead of a title when the speakers can't be reached
 
@@ -90,6 +92,10 @@ enum WidgetSonos {
         np.isPlaying = transportState == "PLAYING" || transportState == "TRANSITIONING"
         np.isQueue = (media?["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
         np.playMode = settings?["PlayMode"] ?? ""
+        if let v = try? await client.call(.groupRenderingControl, "GetGroupVolume", args) {
+            np.volume = Int(v["CurrentVolume"] ?? "") ?? 0
+        }
+        np.isMuted = (try? await client.call(.groupRenderingControl, "GetGroupMute", args))?["CurrentMute"] == "1"
         let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first
         let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
         if np.isQueue {
@@ -127,12 +133,13 @@ enum WidgetSonos {
 // MARK: Buttons
 
 enum WidgetAction: String, AppEnum {
-    case playPause, nextTrack, previousTrack, toggleRepeat
+    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
     static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
         .playPause: "Play or Pause", .nextTrack: "Next Track",
         .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
+        .volumeUp: "Volume Up", .volumeDown: "Volume Down", .toggleMute: "Mute or Unmute",
     ]
 }
 
@@ -168,6 +175,14 @@ struct WidgetControlIntent: AppIntent {
         case .toggleRepeat:
             let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
             try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingRepeat(mode))])
+        case .volumeUp, .volumeDown:
+            let current = Int((try? await client.call(.groupRenderingControl, "GetGroupVolume", args))?["CurrentVolume"] ?? "") ?? 0
+            let target = max(0, min(100, current + (action == .volumeUp ? 5 : -5)))
+            try await client.call(.groupRenderingControl, "SnapshotGroupVolume", args)   // keeps the rooms' balance
+            try await client.call(.groupRenderingControl, "SetGroupVolume", args + [("DesiredVolume", String(target))])
+        case .toggleMute:
+            let muted = (try? await client.call(.groupRenderingControl, "GetGroupMute", args))?["CurrentMute"] == "1"
+            try await client.call(.groupRenderingControl, "SetGroupMute", args + [("DesiredMute", muted ? "0" : "1")])
         }
         try? await Task.sleep(for: .milliseconds(500))   // let the speaker catch up before the widget re-reads it
         return .result()
@@ -208,7 +223,7 @@ struct NowPlayingWidget: Widget {
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
         }
         .configurationDisplayName("Now Playing")
-        .description("What's playing on Sonos, with play/pause, skip, and repeat.")
+        .description("What's playing on Sonos, with play/pause, skip, repeat, and volume.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -218,9 +233,9 @@ private struct NowPlayingWidgetView: View {
     let state: WidgetNowPlaying
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 4) {
             HStack(alignment: .top, spacing: 10) {
-                art.frame(width: family == .systemSmall ? 40 : 52, height: family == .systemSmall ? 40 : 52)
+                art.frame(width: family == .systemSmall ? 40 : 44, height: family == .systemSmall ? 40 : 44)
                 if family != .systemSmall { titles }
                 Spacer(minLength: 0)
                 if state.isQueue, !state.host.isEmpty { repeatButton }
@@ -228,6 +243,7 @@ private struct NowPlayingWidgetView: View {
             if family == .systemSmall { titles }
             Spacer(minLength: 0)
             if !state.host.isEmpty { controls }
+            if !state.host.isEmpty, family != .systemSmall { volumeRow }
         }
         .foregroundStyle(.white)
     }
@@ -293,6 +309,29 @@ private struct NowPlayingWidgetView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// Like the Lock Screen: mute, − and + around a level bar (widgets can't hold a slider).
+    private var volumeRow: some View {
+        HStack(spacing: 10) {
+            Button(intent: WidgetControlIntent(.toggleMute, host: state.host)) {
+                Image(systemName: state.isMuted ? "speaker.slash.fill" : "speaker.fill").frame(width: 22, height: 22)
+            }
+            Button(intent: WidgetControlIntent(.volumeDown, host: state.host)) {
+                Image(systemName: "minus").frame(width: 22, height: 22)
+            }
+            ProgressView(value: Double(state.volume), total: 100)
+                .tint(state.isMuted ? Color.mutedRed : .orange)
+            Button(intent: WidgetControlIntent(.volumeUp, host: state.host)) {
+                Image(systemName: "plus").frame(width: 22, height: 22)
+            }
+            Text("\(state.volume)")
+                .font(.caption.monospacedDigit())
+                .frame(width: 24, alignment: .trailing)
+        }
+        .buttonStyle(.plain)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.white.opacity(0.85))
     }
 
     private func icon(_ name: String, _ font: Font) -> some View {
