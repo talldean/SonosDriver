@@ -190,5 +190,24 @@ final class FavoriteStepTests: SandboxedTestCase {
             XCTAssertEqual(model.nowPlaying.sourceURI, jazzA.uri, "continues from Jazz B, not from the start")
         }
     }
+
+    // MARK: Source under the title
+
+    @MainActor
+    func testSourceShowsForAPlaylistTheAppDidNotStart() {
+        withModel([]) { model in
+            model.nowPlaying.sourceURI = "x-rincon-queue:RINCON_TEST#0"
+            model.nowPlaying.trackURI = "x-sonosapi-hls-static:ABC123?sid=284&flags=8&sn=32"
+            XCTAssertEqual(model.nowPlayingSource, "YouTube Music")
+        }
+    }
+
+    @MainActor
+    func testSourceShowsForARewrittenStation() {
+        withModel([]) { model in
+            model.nowPlaying.sourceURI = "x-sonosapi-stream:s1111?sid=303&flags=8300&sn=4"
+            XCTAssertEqual(model.nowPlayingSource, "TuneIn Radio")
+        }
+    }
 }
 #endif

@@ -37,13 +37,14 @@ struct NowPlaying: Equatable {
     var volume: Int = 0
     var isMuted = false
     var sourceURI = ""   // what the room is playing: a station URI, or the queue
+    var trackURI = ""    // the current track; for a queue this still says which service it's from
     /// Raw fields from the speaker, shown under Settings → Diagnostics.
     var raw: [(String, String)] = []
 
     static func == (a: NowPlaying, b: NowPlaying) -> Bool {
         a.state == b.state && a.title == b.title && a.artist == b.artist && a.album == b.album
             && a.albumArtURL == b.albumArtURL && a.volume == b.volume && a.isMuted == b.isMuted
-            && a.sourceURI == b.sourceURI && a.raw.map(\.1) == b.raw.map(\.1)
+            && a.sourceURI == b.sourceURI && a.trackURI == b.trackURI && a.raw.map(\.1) == b.raw.map(\.1)
     }
 
     var isStation: Bool { Listen.kind(for: sourceURI) == .station }

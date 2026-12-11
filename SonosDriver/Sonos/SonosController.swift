@@ -99,6 +99,7 @@ struct SonosController {
 
         let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
         np.sourceURI = media?["CurrentURI"] ?? ""
+        np.trackURI = position["TrackURI"] ?? ""
         let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first   // the station / container
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
         let host = group.coordinator.host

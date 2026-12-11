@@ -29,6 +29,8 @@ final class ListenKindAndServiceTests: XCTestCase {
         XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006004cabc?sid=284&flags=76&sn=32", metadata: "", hint: ""),
                        "YouTube Music")
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:abc?sid=303&sn=1", metadata: "", hint: ""), "Sonos Radio")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s24861?sid=303&flags=8300&sn=4", metadata: "", hint: ""), "TuneIn",
+                       "a TuneIn station the speaker rewrote to sid 303")
     }
 
     func testServiceFromTextWhenNoKnownSid() {

@@ -185,8 +185,13 @@ final class AppModel: ObservableObject {
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
     var nowPlayingSource: String {
         guard !nowPlaying.sourceURI.isEmpty else { return "" }
-        let service = library.listens.first(where: isCurrent)?.service
+        var service = library.listens.first(where: isCurrent)?.service
             ?? Listen.service(uri: nowPlaying.sourceURI, metadata: "", hint: "")
+        // A playlist plays from the queue, which names no service (for example after the app
+        // restarts, when it no longer knows what it started). The current track still does.
+        if service == "Other", !nowPlaying.trackURI.isEmpty {
+            service = Listen.service(uri: nowPlaying.trackURI, metadata: "", hint: "")
+        }
         switch service {
         case "TuneIn": return "TuneIn Radio"
         case "Other": return ""

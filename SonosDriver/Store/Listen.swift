@@ -51,6 +51,8 @@ struct Listen: Codable, Identifiable, Hashable {
     static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio"]
 
     static func service(uri: String, metadata: String, hint: String) -> String {
+        // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
+        if uri.hasPrefix("x-sonosapi-stream:"), TuneIn.guideID(in: uri) != nil { return "TuneIn" }
         if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
             .queryItems?.first(where: { $0.name == "sid" })?.value,
            let name = knownServiceIDs[sid] {
