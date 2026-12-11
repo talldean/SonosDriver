@@ -91,16 +91,37 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
         (.pop, ["pop", "hits", "top 40", "chart", "80s", "90s", "00s"]),
     ]
 
-    /// Best guess from text. Returns .mixed when nothing matches.
-    static func guess(from text: String) -> Genre { matchedKeyword(in: text)?.0 ?? .mixed }
+    /// Best guess from text: the one genre its words point to. Nothing, or words from more than
+    /// one genre (BBC Radio 1's description mentions several), means Mixed (Dean, 0.99).
+    static func guess(from text: String) -> Genre {
+        let hits = matchedKeywords(in: text)
+        return hits.count == 1 ? hits[0].0 : .mixed
+    }
 
-    /// The genre and the word in `text` that decided it, if any.
-    static func matchedKeyword(in text: String) -> (Genre, String)? {
+    /// Generic chart words. They count toward Pop only when no other genre is mentioned, so
+    /// "Classic Rock Hits" is still Rock and "Reggaeton Hits" still Latin & World.
+    private static let weakPopWords: Set<String> = ["hits", "chart", "top 40", "80s", "90s", "00s"]
+
+    /// Every genre whose words appear in `text`, each with the first word that matched, in
+    /// keyword order.
+    static func matchedKeywords(in text: String) -> [(Genre, String)] {
         let t = text.lowercased()
+        var hits: [(Genre, String)] = []
+        var popOnlyWeak = false
         for (genre, words) in keywords {
-            if let word = words.first(where: { containsWord($0, in: t) }) { return (genre, word.trimmingCharacters(in: .whitespaces)) }
+            let found = words.filter { containsWord($0, in: t) }
+            guard let first = found.first else { continue }
+            if genre == .pop { popOnlyWeak = found.allSatisfy(weakPopWords.contains) }
+            hits.append((genre, first.trimmingCharacters(in: .whitespaces)))
         }
-        return nil
+        if hits.count > 1 && popOnlyWeak { hits.removeAll { $0.0 == .pop } }
+        return hits
+    }
+
+    /// The genre and the word that decided it, when exactly one genre matched.
+    static func matchedKeyword(in text: String) -> (Genre, String)? {
+        let hits = matchedKeywords(in: text)
+        return hits.count == 1 ? hits[0] : nil
     }
 
     /// Whole words only (0.98): "emo" used to match "memories", "pop" matched "popular",
@@ -123,8 +144,11 @@ extension Listen {
         }
         if artistGenre != nil { return kind == .station ? "From the artists it plays" : "From its artists" }
         if service == "Audible" { return "Audible is always Audiobooks" }
-        if let (_, word) = Genre.matchedKeyword(in: title + " " + subtitle) {
-            return "Guessed from the word “\(word)” in its name or description"
+        let hits = Genre.matchedKeywords(in: title + " " + subtitle)
+        if hits.count == 1 { return "Guessed from the word “\(hits[0].1)” in its name or description" }
+        if hits.count > 1 {
+            let list = hits.map { "\($0.0.rawValue) (“\($0.1)”)" }.joined(separator: ", ")
+            return "Matched several genres: \(list), so Mixed"
         }
         if let name = tuneInGenreName, !name.isEmpty { return "TuneIn says “\(name)”, which doesn't fit a genre here" }
         return "No clues yet"

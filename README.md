@@ -73,7 +73,7 @@ Kept current with every change: done items come off, new ones go on.
 8. Make sure it works well on iPad in portrait and landscape
 9. Play favorite artists such as "Cafe Music BGM channel". YouTube Music refuses every link the app can build without your sign-in (tried in 0.90–0.93). For now: in the Sonos app, add the artist's Top Songs playlist to Sonos Favorites, then Add New
 10. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
-11. Find out why BBC Radio 1 shows as Country (0.98: long-press › Genre now says where a genre came from, and genre keywords only match whole words)
+11. Confirm BBC Radio 1 is no longer Country (0.99: words from several genres now mean Mixed; long-press › Genre says why)
 
 ## Turning sources and genres off
 
@@ -81,7 +81,7 @@ Settings has a Sources section and a Genres section, each listing what you have 
 
 ## How genres are picked
 
-In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; radio stations instead count the genre of each song's artist while they play, and once one genre has at least 5 songs and 40% of them it becomes the station's genre, re-decided as more songs are heard), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name; otherwise Mixed.
+In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; radio stations instead count the genre of each song's artist while they play, and once one genre has at least 5 songs and 40% of them it becomes the station's genre, re-decided as more songs are heard), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name or description (whole words; if they point to more than one genre, Mixed); otherwise Mixed.
 
 ## Lock Screen and Dynamic Island
 

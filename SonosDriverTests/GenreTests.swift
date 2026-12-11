@@ -27,8 +27,17 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.guess(from: "JAZZ CAFE"), .jazz)
     }
 
-    func testTalkWinsOverMusicWords() {
-        XCTAssertEqual(Genre.guess(from: "Jazz Talk Podcast"), .talk)
+    func testSeveralGenresMeanMixed() {
+        XCTAssertEqual(Genre.guess(from: "Jazz Talk Podcast"), .mixed, "jazz and talk")
+        XCTAssertEqual(Genre.guess(from: "BBC Radio 1: the best new pop, dance and folk"), .mixed)
+        XCTAssertEqual(Genre.guess(from: "Classic Rock Hits"), .rock, "chart words don't count against another genre")
+        XCTAssertEqual(Genre.guess(from: "Reggaeton Hits"), .latin)
+        var radio1 = Fixture.station("s24939", "BBC Radio 1")
+        radio1.subtitle = "New pop, dance and folk"
+        XCTAssertEqual(radio1.effectiveGenre, .mixed)
+        XCTAssertEqual(radio1.genreReason, "Matched several genres: Electronic (“dance”), Country (“folk”), Pop (“pop”), so Mixed")
+        radio1.genre = .pop
+        XCTAssertEqual(radio1.effectiveGenre, .pop, "your pick still wins")
     }
 
     func testPodcastAloneIsNotTalk() {
