@@ -50,7 +50,22 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
     static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio"]
 
+    /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
+    static let discontinuedServices = ["google play": "Google Play Music (discontinued)"]
+
+    /// True for a channel from a service that has shut down, such as Google Play Music.
+    var isDiscontinued: Bool { service.hasSuffix("(discontinued)") }
+
+    /// Cleans up a stored service name, for channels saved before a service was known to be gone.
+    static func cleanService(_ name: String) -> String {
+        let lower = name.lowercased()
+        for (key, label) in discontinuedServices where lower.contains(key) { return label }
+        return name
+    }
+
     static func service(uri: String, metadata: String, hint: String) -> String {
+        let text = (hint + " " + metadata).lowercased()
+        for (key, label) in discontinuedServices where text.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
         if uri.hasPrefix("x-sonosapi-stream:"), TuneIn.guideID(in: uri) != nil { return "TuneIn" }
         if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?

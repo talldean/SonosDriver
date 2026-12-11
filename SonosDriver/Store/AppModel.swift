@@ -361,6 +361,7 @@ final class AppModel: ObservableObject {
     /// channel stay inside them; stepping itself passes keepContext so the original filters stick.
     func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false) {
         guard let group = target ?? selectedGroup else { return }
+        if listen.isDiscontinued { unplayable = listen; return }   // e.g. Google Play Music: no point asking Sonos
         if let target { select(target) }
         if !keepContext || playContext == nil { playContext = currentFilters }
         recordWhenListenedTo(listen)
@@ -381,7 +382,7 @@ final class AppModel: ObservableObject {
                 let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
                 lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)"
                 await refreshNowPlaying()
-                if listen.needsQueue { unplayable = listen } else { report(error) }
+                unplayable = listen   // explained in plain English, never a raw Sonos error
             }
         }
     }
@@ -501,7 +502,7 @@ final class AppModel: ObservableObject {
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return 0 }
         var added = 0
-        for listen in favorites where listen.kind != .other && !library.contains(listen.uri) {
+        for listen in favorites where listen.kind != .other && !listen.isDiscontinued && !library.contains(listen.uri) {
             library.upsert(listen, favorite: true, fromSonos: true)
             added += 1
         }

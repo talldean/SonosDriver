@@ -18,6 +18,8 @@ struct LibraryStore {
         if let data = try? Data(contentsOf: Self.fileURL),
            let decoded = try? JSONDecoder().decode([Listen].self, from: data) {
             listens = decoded
+            // "Google Play Music Station" → "Google Play Music (discontinued)".
+            for i in listens.indices { listens[i].service = Listen.cleanService(listens[i].service) }
         }
     }
 
@@ -134,7 +136,7 @@ struct LibraryStore {
             listens[i].isFavorite = false
             listens[i].genre = nil
         }
-        for incoming in sonosFavorites where incoming.kind != .other {
+        for incoming in sonosFavorites where incoming.kind != .other && !incoming.isDiscontinued {
             // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.
             let existing = listen(incoming.uri)
             if let existing, existing.isFavorite { continue }   // a kept favorite stays as it is

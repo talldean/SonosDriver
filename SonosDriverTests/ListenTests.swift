@@ -83,4 +83,14 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertEqual(pro?.metadata.contains("SA_RINCON85255_X_#Svc85255-0-Token"), true)
         XCTAssertNil(TuneIn.proVersion(of: Fixture.playlist("abc", "Mix")))
     }
+
+    func testDiscontinuedServices() {
+        let gpm = Listen(title: "Morning Indie Boogie", uri: "x-sonosapi-radio:abc?sid=151&sn=1", metadata: "",
+                         artURL: nil, serviceHint: "Google Play Music Station")
+        XCTAssertEqual(gpm.service, "Google Play Music (discontinued)")
+        XCTAssertTrue(gpm.isDiscontinued)
+        XCTAssertEqual(Listen.cleanService("Google Play Music Station"), "Google Play Music (discontinued)")
+        XCTAssertEqual(Listen.cleanService("YouTube Music"), "YouTube Music")
+        XCTAssertFalse(Fixture.playlist("a", "A").isDiscontinued)
+    }
 }
