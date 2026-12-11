@@ -512,9 +512,12 @@ final class AppModel: ObservableObject {
         func log(_ line: String) { if generation == playGeneration { recoveryLog.append(line) } }
         /// Plays and, for a favorite artist, checks that something actually started: the speaker
         /// accepts some artist links (artist radio) and then plays nothing.
+        func checkStarted() async throws {
+            if listen.isArtist, !(await SonosController.startedPlaying(group)) { throw SonosError.nothingPlayed }
+        }
         func playChecked(_ l: Listen) async throws {
             try await SonosController.play(l, on: group)
-            if listen.isArtist, !(await SonosController.startedPlaying(group)) { throw SonosError.nothingPlayed }
+            try await checkStarted()
         }
         func attempt(_ label: String, _ action: () async throws -> Void) async -> Bool {
             guard !Task.isCancelled else { return false }
@@ -539,7 +542,7 @@ final class AppModel: ObservableObject {
             let key = LibraryStore.identity(of: listen.uri), title = LibraryStore.titleKey(of: listen)
             for fresh in favorites where (LibraryStore.identity(of: fresh.uri) == key || LibraryStore.titleKey(of: fresh) == title)
                 && (fresh.uri != listen.uri || fresh.metadata != listen.metadata) {
-                if await attempt("favorite copy", { try await SonosController.play(fresh, on: group) }) {
+                if await attempt("favorite copy", { try await playChecked(fresh) }) {
                     library.replaceURI(of: listen, with: fresh)
                     return
                 }
@@ -556,9 +559,9 @@ final class AppModel: ObservableObject {
             //    service: YouTube Music, SoundCloud, ...), through the queue and then directly.
             for variant in library.accountVariants(of: listen, also: favorites) {
                 let sn = LibraryStore.queryValue("sn", in: variant.uri) ?? "?"
-                var played = await attempt("account sn=\(sn)", { try await SonosController.play(variant, on: group) })
+                var played = await attempt("account sn=\(sn)", { try await playChecked(variant) })
                 if !played {
-                    played = await attempt("account sn=\(sn) direct", { try await SonosController.playDirectly(variant, on: group) })
+                    played = await attempt("account sn=\(sn) direct", { try await SonosController.playDirectly(variant, on: group); try await checkStarted() })
                 }
                 if played {
                     library.replaceURI(of: listen, with: variant)
@@ -567,7 +570,7 @@ final class AppModel: ObservableObject {
                 }
             }
             // 4. Our copy handed straight to the player (some services refuse the queue).
-            if await attempt("direct", { try await SonosController.playDirectly(listen, on: group) }) { return }
+            if await attempt("direct", { try await SonosController.playDirectly(listen, on: group); try await checkStarted() }) { return }
             throw firstError
         }
     }
