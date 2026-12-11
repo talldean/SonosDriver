@@ -182,7 +182,8 @@ struct SonosController {
             else if listen.isDiscontinued { skipped.append(describe("service discontinued")) }
             return listen
         }
-        lastSkippedFavorites = skipped
+        let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
+        lastSkippedFavorites = ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped
         return listens
     }
 
