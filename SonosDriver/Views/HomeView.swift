@@ -176,8 +176,8 @@ struct HomeView: View {
 
     private func tiles(_ items: [Listen]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 14) {
-                ForEach(items) { ListenTile(listen: $0).frame(width: Self.tileWidth) }
+            LazyHStack(alignment: .top, spacing: 14) {
+                ForEach(items) { ListenTile(listen: $0, size: Self.tileWidth) }
             }
             .padding(.horizontal)
         }
@@ -220,12 +220,14 @@ struct HomeView: View {
 struct ListenTile: View {
     @EnvironmentObject var model: AppModel
     let listen: Listen
+    /// Every tile's picture is exactly this square, however long the title is.
+    let size: CGFloat
 
     var body: some View {
         Button { model.play(listen) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(url: listen.artURL, title: listen.title)
-                    .aspectRatio(1, contentMode: .fit)
+                    .frame(width: size, height: size)
                     .overlay(alignment: .bottomLeading) {
                         Image(systemName: listen.kind == .station ? "antenna.radiowaves.left.and.right" : "music.note.list")
                             .font(.caption2)
@@ -235,8 +237,9 @@ struct ListenTile: View {
                     }
                 Text(listen.title)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)   // one-line titles keep the row's spacing
                     .multilineTextAlignment(.leading)
+                    .frame(width: size, alignment: .topLeading)
                 Text(listen.service)
                     .font(.caption)
                     .foregroundStyle(.secondary)
