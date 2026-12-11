@@ -42,7 +42,7 @@ struct SettingsView: View {
                         confirmReload = true
                     }
                     .disabled(reloading || model.connection != .connected)
-                    Button("Clear Play History") {
+                    Button("Clear Recent History") {
                         confirmClearHistory = true
                     }
                     .disabled(reloading)
@@ -82,10 +82,10 @@ struct SettingsView: View {
         } message: {
             Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
         }
-        .alert("Clear Play History?", isPresented: $confirmClearHistory) {
+        .alert("Clear Recent History?", isPresented: $confirmClearHistory) {
             Button("Clear", role: .destructive) {
                 model.clearPlayHistory()
-                reloadResult = "Play history cleared."
+                reloadResult = "Recent history cleared."
             }
             Button("Cancel", role: .cancel) {}
         } message: {
