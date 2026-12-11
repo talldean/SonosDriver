@@ -210,6 +210,16 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.sourcesWithChannels(in: SourceFilter.ranked(by: [:])), [.audible])
     }
 
+    func testArtistSavedAsRadioGetsItsContainerBackOnLaunch() throws {
+        var artist = Listen(title: "Cafe Music BGM channel", uri: "x-sonosapi-radio:ALkSOiABC?sid=284&flags=8300&sn=32",
+                            metadata: "<upnp:class>object.container.person.musicArtist.#ARTIST</upnp:class>", artURL: nil)
+        artist.isFavorite = true
+        try JSONEncoder().encode([artist]).write(to: SandboxedState.libraryURL)
+        let store = LibraryStore()
+        XCTAssertEqual(store.listens.first?.uri, "x-rincon-cpcontainer:10050044ALkSOiABC?sid=284&flags=8300&sn=32")
+        XCTAssertEqual(store.listens.first?.kind, .playlist)
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0

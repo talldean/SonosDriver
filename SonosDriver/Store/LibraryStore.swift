@@ -58,6 +58,14 @@ struct LibraryStore {
         for i in listens.indices {
             let l = listens[i]
             let service = Listen.service(uri: l.uri, metadata: l.metadata, hint: l.service)
+            // 0.92 could save an artist as radio that plays nothing: put its container link back.
+            if l.isArtist, l.uri.hasPrefix("x-sonosapi-radio:"),
+               let container = l.artistVariants.first(where: { $0.uri.contains("&flags=8300&") && $0.uri.hasPrefix("x-rincon-cpcontainer:10050044") }) {
+                listens[i].uri = container.uri
+                listens[i].kind = .playlist
+                changed = true
+                continue
+            }
             let kind = l.kind == .other ? Listen.kind(for: l.uri) : l.kind
             if service != l.service || kind != l.kind {
                 listens[i].service = service

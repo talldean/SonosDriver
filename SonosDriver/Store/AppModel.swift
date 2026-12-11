@@ -457,6 +457,9 @@ final class AppModel: ObservableObject {
     func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false) {
         guard let group = target ?? selectedGroup else { return }
         if listen.isDiscontinued { unplayable = listen; return }   // e.g. Google Play Music: no point asking Sonos
+        // A favorite artist (Cafe Music BGM channel): every link form failed on Dean's speakers
+        // (0.90–0.93), so explain the Top Songs workaround right away instead of retrying.
+        if listen.isArtist { unplayable = listen; return }
         if let target { select(target) }
         if !keepContext || playContext == nil { playContext = currentFilters }
         recordWhenListenedTo(listen)
