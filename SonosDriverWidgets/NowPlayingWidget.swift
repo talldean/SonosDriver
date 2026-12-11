@@ -387,14 +387,10 @@ private struct NowPlayingWidgetView: View {
                     Spacer()
                 }
             }
-            // Pause goes straight to the speaker from the widget. Play goes through the app, which
-            // starts the speaker first and then brings up the Lock Screen controls.
-            if state.isPlaying {
-                Button(intent: WidgetControlIntent(.playPause, host: state.host)) { icon("pause.fill", .title2) }
-            } else {
-                Button(intent: WidgetPlayIntent(host: state.host)) {
-                    icon("play.fill", .title2).invalidatableContent()   // dims while it starts
-                }
+            // Straight to the speaker from the widget, play and pause both. (1.15 sent play through
+            // the app to start the Lock Screen, but iOS opened the app instead and nothing played.)
+            Button(intent: WidgetControlIntent(.playPause, host: state.host)) {
+                icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
             }
             Spacer()
             if state.isQueue {
