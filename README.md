@@ -64,12 +64,13 @@ The project uses Xcode 16 folder-synced groups, so new files dropped into `Sonos
 Kept current with every change: done items come off, new ones go on.
 
 1. Support Spotify and Apple Music
-2. Make it work on other people's Sonos systems
-3. Handle an unusually large number of genres
-4. Explain and improve how Suggested picks things
-5. Consider a push server to keep the Lock Screen controls up to date
-6. Better genre detection
-7. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
+2. Handle an unusually large number of sources
+3. Make it work on other people's Sonos systems
+4. Handle an unusually large number of genres
+5. Explain and improve how Suggested picks things
+6. Consider a push server to keep the Lock Screen controls up to date
+7. Better genre detection
+8. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
 
 ## Lock Screen and Dynamic Island
 
