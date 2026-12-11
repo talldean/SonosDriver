@@ -17,10 +17,14 @@ struct SonosDriverApp: App {
             ContentView()
                 .environmentObject(model)
                 .preferredColorScheme(appearance.colorScheme)
-                .task { await model.connect() }
+                .task {
+                    model.refreshOrdering()
+                    await model.connect()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        model.refreshOrdering()
                         if model.connection == .connected { model.startPolling() }
                     case .background:
                         model.stopPolling()

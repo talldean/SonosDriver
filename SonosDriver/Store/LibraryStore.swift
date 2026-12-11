@@ -9,6 +9,13 @@ enum SourceFilter: String, CaseIterable, Identifiable {
     case youTubeMusic = "YouTube Music"
 
     var id: String { rawValue }
+
+    /// Most listened first, A–Z for ties and when there's no history. "All" isn't included.
+    static func ranked(by plays: [String: Int]) -> [SourceFilter] {
+        allCases.filter { $0 != .all }.sorted {
+            (-(plays[$0.rawValue] ?? 0), $0.rawValue.lowercased()) < (-(plays[$1.rawValue] ?? 0), $1.rawValue.lowercased())
+        }
+    }
 }
 
 /// The app's own library of stations and playlists, with play history. Stored on the phone.
@@ -270,16 +277,27 @@ struct LibraryStore {
     }
 
     /// Genres you actually have something in, in a stable order, for the Suggested chips.
+    /// The order genres appear in everywhere (chips, Favorites rows, the genre menu). The app
+    /// recomputes it on launch and when it comes to the foreground, so it doesn't shift while
+    /// you're tapping around.
+    static var genreOrder = Genre.defaultOrder
+    /// Same for sources in the Source picker (after All).
+    static var sourceOrder = SourceFilter.ranked(by: [:])
+
+    /// Plays per genre and per source, for those orders.
+    var playsByGenre: [Genre: Int] { listens.reduce(into: [:]) { $0[$1.effectiveGenre, default: 0] += $1.plays.count } }
+    var playsBySource: [String: Int] { listens.reduce(into: [:]) { $0[$1.service, default: 0] += $1.plays.count } }
+
     var genres: [Genre] {
         let present = Set(listens.map(\.effectiveGenre))
-        return Genre.allCases.filter(present.contains)
+        return Self.genreOrder.filter(present.contains)
     }
 
     /// All favorites, stations and playlists together, one row per genre.
     var favoritesByGenre: [(Genre, [Listen])] {
         let favorites = listens.filter(\.isFavorite).sorted(by: Self.byTitle)
         let groups = Dictionary(grouping: favorites, by: \.effectiveGenre)
-        return Genre.allCases.compactMap { g in groups[g].map { (g, $0) } }
+        return Self.genreOrder.compactMap { g in groups[g].map { (g, $0) } }
     }
 
     private static func byTitle(_ a: Listen, _ b: Listen) -> Bool {

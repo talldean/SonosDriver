@@ -81,8 +81,8 @@ struct HomeView: View {
 
     /// All, plus each source you have channels from (and the selected one, so it never vanishes).
     private var visibleSources: [SourceFilter] {
-        SourceFilter.allCases.filter { option in
-            option == .all || option == source || model.library.listens.contains { $0.service == option.rawValue }
+        [.all] + LibraryStore.sourceOrder.filter { option in
+            option == source || model.library.listens.contains { $0.service == option.rawValue }
         }
     }
 
@@ -299,7 +299,7 @@ struct ListenTile: View {
                 }
             }
             Menu("Genre: \(model.genre(of: listen).rawValue)") {
-                ForEach(Genre.alphabetical) { genre in
+                ForEach(LibraryStore.genreOrder) { genre in
                     Button {
                         model.setGenre(genre, for: listen)
                     } label: {

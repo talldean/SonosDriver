@@ -17,6 +17,18 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// A–Z, except News & Talk is always next to last and Mixed always last.
+    static var defaultOrder: [Genre] { ranked(by: [:]) }
+
+    /// Most listened first (plays per genre), A–Z for ties and for genres never played, with
+    /// News & Talk next to last and Mixed last no matter how much they're played.
+    static func ranked(by plays: [Genre: Int]) -> [Genre] {
+        let pinned: [Genre] = [.talk, .mixed]
+        let rest = alphabetical.filter { !pinned.contains($0) }
+        let order = Dictionary(uniqueKeysWithValues: rest.enumerated().map { ($1, $0) })
+        return rest.sorted { (-(plays[$0] ?? 0), order[$0]!) < (-(plays[$1] ?? 0), order[$1]!) } + pinned
+    }
+
     /// All genres in A–Z order, for menus.
     static var alphabetical: [Genre] {
         allCases.sorted { $0.rawValue.localizedCaseInsensitiveCompare($1.rawValue) == .orderedAscending }

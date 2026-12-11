@@ -120,6 +120,16 @@ final class AppModel: ObservableObject {
         await syncLiveActivity()
     }
 
+    // MARK: Ordering
+
+    /// Re-ranks genres and sources by how much you've listened. Called on launch and when the
+    /// app comes to the foreground, never mid-session, so chips don't jump around.
+    func refreshOrdering() {
+        LibraryStore.genreOrder = Genre.ranked(by: library.playsByGenre)
+        LibraryStore.sourceOrder = SourceFilter.ranked(by: library.playsBySource)
+        objectWillChange.send()
+    }
+
     // MARK: Pictures for channels saved without one
 
     /// A playlist saved without a picture borrows the cover of the first song we see it play.

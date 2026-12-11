@@ -47,4 +47,25 @@ final class GenreTests: XCTestCase {
         listen.subtitle = "PLAYLISTS:jazz"
         XCTAssertEqual(listen.effectiveGenre, .jazz)
     }
+
+    // MARK: Order
+
+    func testDefaultOrderIsAlphabeticalWithTalkAndMixedLast() {
+        let order = Genre.defaultOrder
+        XCTAssertEqual(order.first, .chill)
+        XCTAssertEqual(Array(order.suffix(2)), [.talk, .mixed])
+        XCTAssertEqual(Array(order.dropLast(2)), Genre.alphabetical.filter { $0 != .talk && $0 != .mixed })
+    }
+
+    func testMostListenedGenresComeFirstButTalkAndMixedStayLast() {
+        let order = Genre.ranked(by: [.rock: 5, .jazz: 9, .mixed: 100, .talk: 50, .pop: 5])
+        XCTAssertEqual(Array(order.prefix(3)), [.jazz, .pop, .rock], "ties are A–Z")
+        XCTAssertEqual(Array(order.suffix(2)), [.talk, .mixed])
+        XCTAssertEqual(order.count, Genre.allCases.count)
+    }
+
+    func testSourcesRankByListeningThenAlphabetically() {
+        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.soundCloud, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .soundCloud])
+    }
 }
