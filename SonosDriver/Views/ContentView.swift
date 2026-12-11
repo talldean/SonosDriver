@@ -56,6 +56,7 @@ struct ContentView: View {
             get: { model.unplayable != nil },
             set: { if !$0 { model.unplayable = nil } }
         ), presenting: model.unplayable) { listen in
+            Button("Open Sonos App") { model.openSonosApp() }
             Button("Remove From SonosDriver", role: .destructive) { model.remove(listen) }
             Button("Keep It", role: .cancel) {}
         } message: { listen in
