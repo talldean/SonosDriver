@@ -73,6 +73,15 @@ Kept current with every change: done items come off, new ones go on.
 8. Make sure it works well on iPad in portrait and landscape
 9. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them). Since 1.00, any Audible book you play in the Sonos app is added automatically; a full import would need the Sonos cloud API (developer account and sign-in)
 
+## How Audible is different
+
+Audible books don't work like the other sources:
+
+- **Not in the speakers' favorites.** The Sonos favorites list on the speakers leaves Audible books out (only Sonos's cloud keeps them), so "Add New From Sonos Favorites" can't import them.
+- **Added when played.** While SonosDriver is open, any Audible book playing in the Sonos app is saved as a favorite Channel automatically, with a short "Added" message. A book you remove stays removed.
+- **Always Audiobooks.** Books go in the Audiobooks genre unless you pick another one.
+- **Played directly.** Books start straight away instead of going through the queue, and Audible keeps your place, so a book picks up where you left off.
+
 ## How genres are picked
 
 In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; radio stations instead count the genre of each song's artist while they play, and once one genre has at least 5 songs and 40% of them it becomes the station's genre, re-decided as more songs are heard), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name or description (whole words; if they point to more than one genre, Mixed); otherwise Mixed.
