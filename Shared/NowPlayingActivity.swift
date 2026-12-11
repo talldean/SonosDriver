@@ -72,3 +72,31 @@ struct PlaybackIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// The Home Screen widget's play button (pause stays in the widget, straight to the speaker).
+/// A LiveActivityIntent runs in the app, which is the only place the Lock Screen controls can be
+/// started. The speaker is told to play first, then the app brings up the Lock Screen.
+struct WidgetPlayIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Play Sonos Room"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Speaker") var host: String
+
+    init() {}
+    init(host: String) { self.host = host }
+
+    func perform() async throws -> some IntentResult {
+        let client = SOAPClient(host: host)
+        let args = [("InstanceID", "0")]
+        try? await client.call(.avTransport, "Play", args + [("Speed", "1")])
+        // Give the speaker up to about 3 s to report it, so the Lock Screen starts as playing.
+        for _ in 0..<6 {
+            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
+            if state == "PLAYING" || state == "TRANSITIONING" { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        await MainActor.run { PlaybackActionHandler.widgetHost = host }
+        await PlaybackActionHandler.run(.startedFromWidget)
+        return .result()
+    }
+}

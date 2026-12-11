@@ -387,10 +387,14 @@ private struct NowPlayingWidgetView: View {
                     Spacer()
                 }
             }
-            // Straight to the speaker from the widget (no waiting on the app); the icon flips at once
-            // from the widget's cache. The Lock Screen catches up the next time the app runs.
-            Button(intent: WidgetControlIntent(.playPause, host: state.host)) {
-                icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
+            // Pause goes straight to the speaker from the widget. Play goes through the app, which
+            // starts the speaker first and then brings up the Lock Screen controls.
+            if state.isPlaying {
+                Button(intent: WidgetControlIntent(.playPause, host: state.host)) { icon("pause.fill", .title2) }
+            } else {
+                Button(intent: WidgetPlayIntent(host: state.host)) {
+                    icon("play.fill", .title2).invalidatableContent()   // dims while it starts
+                }
             }
             Spacer()
             if state.isQueue {
