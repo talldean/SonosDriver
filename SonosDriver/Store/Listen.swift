@@ -90,6 +90,9 @@ struct Listen: Codable, Identifiable, Hashable {
         if uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
             || uri.hasPrefix("file:///jffs/settings/savedqueues")
             || trackPrefixes.contains(where: uri.hasPrefix) { return .playlist }
+        // Any other link from a music service (it names a service id), such as an Audible book:
+        // try it through the queue, which takes most service links.
+        if uri.hasPrefix("x-sonosapi-") || uri.hasPrefix("x-rincon-cpcontainer") || uri.contains("sid=") { return .playlist }
         return .other
     }
 

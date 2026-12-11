@@ -21,6 +21,8 @@ final class ListenKindAndServiceTests: XCTestCase {
     func testOtherURIs() {
         XCTAssertEqual(Listen.kind(for: "x-file-cifs://nas/music/song.mp3"), .other)
         XCTAssertEqual(Listen.kind(for: "x-rincon-queue:RINCON_A#0"), .other)
+        XCTAssertEqual(Listen.kind(for: "x-sonosapi-audiobook:B0036S4B8E?sid=239&flags=8300&sn=3"), .playlist,
+                       "an unfamiliar service link goes through the queue instead of being skipped")
     }
 
     func testServiceFromSid() {

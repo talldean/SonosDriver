@@ -163,16 +163,31 @@ struct SonosController {
             ("RequestedCount", "500"),
             ("SortCriteria", ""),
         ])
-        return DIDLParser.parse(result["Result"] ?? "").compactMap { item in
-            guard let uri = item.uri, !item.title.isEmpty else { return nil }
-            // The playlist's own metadata sometimes hints at a genre in its parent ID (e.g. "PLAYLISTS:jazz").
+        var skipped: [String] = []
+        let listens: [Listen] = DIDLParser.parse(result["Result"] ?? "").compactMap { item in
             let inner = DIDLParser.parse(item.resMD ?? "").first
+            let describe = { (reason: String) in
+                "\(item.title) — \(reason)\n  class: \(inner?.upnpClass ?? item.upnpClass ?? "?")\n  uri: \(item.uri ?? "none")\n  desc: \(item.description ?? "?")"
+            }
+            guard let uri = item.uri, !uri.isEmpty, !item.title.isEmpty else {
+                skipped.append(describe("no link to play"))
+                return nil
+            }
+            // The playlist's own metadata sometimes hints at a genre in its parent ID (e.g. "PLAYLISTS:jazz").
             let hint = [item.description, inner?.parentID].compactMap { $0 }.joined(separator: " ")
-            return Listen(title: item.title, subtitle: hint, uri: uri, metadata: item.resMD ?? "",
-                          artURL: absoluteURL(item.albumArtURI, host: host),
-                          serviceHint: item.description ?? "")
+            let listen = Listen(title: item.title, subtitle: hint, uri: uri, metadata: item.resMD ?? "",
+                                artURL: absoluteURL(item.albumArtURI, host: host),
+                                serviceHint: item.description ?? "")
+            if listen.kind == .other { skipped.append(describe("unknown kind of link")) }
+            else if listen.isDiscontinued { skipped.append(describe("service discontinued")) }
+            return listen
         }
+        lastSkippedFavorites = skipped
+        return listens
     }
+
+    /// Sonos Favorites the last read couldn't use, with their class and link, for Settings › Diagnostics.
+    static var lastSkippedFavorites: [String] = []
 
     // MARK: Playing a station or playlist
 

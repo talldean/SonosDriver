@@ -71,6 +71,13 @@ struct SettingsView: View {
 
                 Section("Diagnostics") {
                     LabeledContent("Build", value: AppInfo.build)
+                    if !SonosController.lastSkippedFavorites.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sonos Favorites not imported").font(.caption).foregroundStyle(.secondary)
+                            Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
+                                .font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
                     if !model.lastPlayFailure.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Last failed play").font(.caption).foregroundStyle(.secondary)
