@@ -301,7 +301,7 @@ struct ListenTile: View {
                 }
             }
             Menu("Genre: \(model.genre(of: listen).rawValue)") {
-                ForEach(LibraryStore.genreOrder) { genre in
+                ForEach(Genre.pickerOrder) { genre in
                     Button {
                         model.setGenre(genre, for: listen)
                     } label: {
@@ -310,6 +310,7 @@ struct ListenTile: View {
                     }
                 }
             }
+            .menuOrder(.fixed)   // iOS otherwise flips the list when the menu opens upward
             Button(role: .destructive) { model.remove(listen) } label: {
                 Label("Remove Channel", systemImage: "trash")
             }

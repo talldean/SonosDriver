@@ -54,6 +54,9 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     /// A–Z, except News & Talk is always next to last and Mixed always last.
     static var defaultOrder: [Genre] { ranked(by: [:]) }
 
+    /// The long-press Genre menu: always defaultOrder, never listening order (Dean, 0.72).
+    static var pickerOrder: [Genre] { defaultOrder }
+
     /// Most listened first (plays per genre), A–Z for ties and for genres never played, with
     /// News & Talk next to last and Mixed last no matter how much they're played.
     static func ranked(by plays: [Genre: Int]) -> [Genre] {

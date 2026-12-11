@@ -153,4 +153,24 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(names, ["deep house", "chillout"])
         XCTAssertEqual(ArtistGenres.firstUsable(names).flatMap(Genre.fromCategory), .electronic)
     }
+
+    // MARK: Long-press Genre menu
+
+    func testGenrePickerIsAlphabeticalWithTalkAndMixedLast() {
+        let order = Genre.pickerOrder
+        XCTAssertEqual(Set(order), Set(Genre.allCases), "every genre once")
+        XCTAssertEqual(order.count, Genre.allCases.count)
+        XCTAssertEqual(order.suffix(2), [.talk, .mixed])
+        let names = order.dropLast(2).map(\.rawValue)
+        XCTAssertEqual(names, names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+    }
+
+    func testGenrePickerIgnoresListeningOrder() {
+        let saved = LibraryStore.genreOrder
+        defer { LibraryStore.genreOrder = saved }
+        LibraryStore.genreOrder = Genre.ranked(by: [.rock: 50, .electronic: 20, .country: 5])
+        XCTAssertEqual(LibraryStore.genreOrder.first, .rock, "home screen follows listening")
+        XCTAssertEqual(Genre.pickerOrder.first, Genre.alphabetical.first, "the menu doesn't")
+        XCTAssertEqual(Genre.pickerOrder, Genre.defaultOrder)
+    }
 }
