@@ -88,6 +88,25 @@ struct LibraryStore {
         save()
     }
 
+    /// "Clear All Favorites and Reload" in Settings: forgets every favorite (and the genres you
+    /// set on them), then makes exactly the given Sonos Favorites the favorites. Channels with
+    /// play history stay in the library as non-favorites so Recent and Suggested keep working.
+    /// Returns how many favorites there are afterwards.
+    @discardableResult
+    mutating func replaceFavorites(with sonosFavorites: [Listen]) -> Int {
+        listens.removeAll { $0.isFavorite && $0.plays.isEmpty && $0.lastStarted == nil }
+        for i in listens.indices where listens[i].isFavorite {
+            listens[i].isFavorite = false
+            listens[i].genre = nil
+        }
+        for incoming in sonosFavorites where incoming.kind != .other {
+            // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.
+            upsert(listen(incoming.uri) ?? incoming, favorite: true)
+        }
+        save()
+        return listens.filter(\.isFavorite).count
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(listens) {
             try? data.write(to: Self.fileURL, options: .atomic)

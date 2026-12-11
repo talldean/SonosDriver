@@ -203,4 +203,31 @@ final class LibraryStoreTests: SandboxedTestCase {
         ])
         XCTAssertEqual(store.genres, [.jazz, .rock])
     }
+
+    // MARK: Clear All Favorites and Reload
+
+    func testReplaceFavoritesKeepsOnlySonosFavorites() {
+        var store = store([])
+        store.upsert(Fixture.station("s1111", "Old Jazz", genre: .jazz), favorite: true)
+        store.upsert(Fixture.playlist("keep", "Kept Mix"), favorite: true)
+        store.setGenre(.rock, for: Fixture.playlist("keep", "Kept Mix"))
+        let count = store.replaceFavorites(with: [Fixture.playlist("keep", "Kept Mix"), Fixture.station("s2222", "New Station")])
+        XCTAssertEqual(count, 2)
+        XCTAssertFalse(store.contains(Fixture.station("s1111", "Old Jazz").uri), "unplayed old favorite is gone")
+        XCTAssertEqual(Set(store.listens.filter(\.isFavorite).map(\.title)), ["Kept Mix", "New Station"])
+        XCTAssertNil(store.listen(Fixture.playlist("keep", "Kept Mix").uri)?.genre, "genre you set is cleared")
+    }
+
+    func testReplaceFavoritesKeepsPlayHistory() {
+        var store = store([])
+        let played = Fixture.station("s3333", "Played Station")
+        store.upsert(played, favorite: true)
+        store.recordPlay(played)
+        store.replaceFavorites(with: [])
+        XCTAssertEqual(store.listen(played.uri)?.isFavorite, false)
+        XCTAssertEqual(store.listen(played.uri)?.plays.count, 1, "history stays for Recent and Suggested")
+        store.replaceFavorites(with: [Listen(title: "Played Station", uri: "x-sonosapi-stream:s3333?sid=333&flags=8224&sn=26", metadata: "", artURL: nil)])
+        XCTAssertEqual(store.listens.count, 1, "re-favorited without a duplicate")
+        XCTAssertEqual(store.listens.first?.isFavorite, true)
+    }
 }

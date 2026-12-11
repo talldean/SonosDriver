@@ -4,6 +4,9 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
+    @State private var confirmReload = false
+    @State private var reloading = false
+    @State private var reloadResult: String?
 
     var body: some View {
         NavigationStack {
@@ -29,6 +32,10 @@ struct SettingsView: View {
                         dismiss()
                         Task { await model.connect() }
                     }
+                    Button(reloading ? "Reloading Favorites…" : "Clear All Favorites and Reload") {
+                        confirmReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
                 }
 
                 Section("Diagnostics") {
@@ -47,6 +54,30 @@ struct SettingsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
         }
+        .alert("Clear All Favorites?", isPresented: $confirmReload) {
+            Button("Clear and Reload", role: .destructive) { reload() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes every favorite channel and the genres you set on them, then reloads your favorites from Sonos Favorites. Recent and your play history stay.")
+        }
+        .alert("Favorites", isPresented: Binding(
+            get: { reloadResult != nil },
+            set: { if !$0 { reloadResult = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(reloadResult ?? "")
+        }
         .preferredColorScheme(appearance.colorScheme)
+    }
+
+    private func reload() {
+        reloading = true
+        Task {
+            let count = await model.clearFavoritesAndReload()
+            reloading = false
+            reloadResult = count.map { "Reloaded \($0) favorite channels from Sonos Favorites." }
+                ?? "Couldn't read Sonos Favorites, so nothing was changed."
+        }
     }
 }

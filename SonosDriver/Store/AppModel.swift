@@ -356,6 +356,14 @@ final class AppModel: ObservableObject {
         return added
     }
 
+    /// Clears the app's favorites and reloads them from Sonos Favorites. Fetches first, so a
+    /// failure leaves the library untouched. Returns the new favorite count, or nil on failure.
+    func clearFavoritesAndReload() async -> Int? {
+        guard let host = anyHost,
+              let favorites = try? await SonosController.sonosFavorites(via: host) else { return nil }
+        return library.replaceFavorites(with: favorites)
+    }
+
     // MARK: Grouping
 
     var allPlayers: [SonosPlayer] {
