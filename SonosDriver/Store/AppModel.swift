@@ -164,12 +164,28 @@ final class AppModel: ObservableObject {
                 try await SonosController.setGroupVolume(group, min(100, max(0, nowPlaying.volume + step)))
             case .toggleMute:
                 try await SonosController.setGroupMute(group, !nowPlaying.isMuted)
+            case .refresh:
+                break   // the refresh below is the whole job
             }
         } catch {
             // Nothing to show on the Lock Screen; the refresh below shows the real state.
         }
         try? await Task.sleep(for: .milliseconds(400))
         await refreshNowPlaying()
+        stopPollingIfInBackground()
+    }
+
+    /// Called when iOS gives the app background time: brings the Live Activity up to date.
+    func backgroundRefresh() async {
+        guard liveActivity.isActive else { return }
+        if connection != .connected || selectedGroup == nil { await connect() }
+        await refreshNowPlaying()
+        stopPollingIfInBackground()
+    }
+
+    /// connect() starts polling; in the background that only burns the little time iOS gives us.
+    private func stopPollingIfInBackground() {
+        if UIApplication.shared.applicationState == .background { stopPolling() }
     }
 
     // MARK: Controls

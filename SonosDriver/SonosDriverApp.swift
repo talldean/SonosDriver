@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 
 @main
@@ -23,10 +24,25 @@ struct SonosDriverApp: App {
                         if model.connection == .connected { model.startPolling() }
                     case .background:
                         model.stopPolling()
+                        Self.scheduleBackgroundRefresh()
                     default:
                         break
                     }
                 }
         }
+        // iOS decides when (often every 15 minutes to a few hours, based on how much you use the app).
+        .backgroundTask(.appRefresh(Self.refreshTaskID)) {
+            await Self.scheduleBackgroundRefresh()
+            await AppModel.shared.backgroundRefresh()
+        }
+    }
+
+    static let refreshTaskID = "com.talldean.SonosDriver.refresh"
+
+    /// Asks iOS for background time to refresh the Lock Screen controls.
+    static func scheduleBackgroundRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }

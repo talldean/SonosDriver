@@ -25,7 +25,7 @@ struct NowPlayingLiveActivity: Widget {
                     TitleBlock(state: state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    OpenAppButton()
+                    TopRightButtons()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
@@ -54,7 +54,7 @@ private struct LockScreenNowPlaying: View {
                 Artwork(data: state.artwork).frame(width: 44, height: 44)
                 TitleBlock(state: state)
                 Spacer(minLength: 0)
-                OpenAppButton()
+                TopRightButtons()
             }
             TransportRow(state: state)
             VolumeRow(state: state)
@@ -80,13 +80,21 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top-right button that opens the app.
-private struct OpenAppButton: View {
+/// Top right: refresh from the speakers now, and open the app.
+private struct TopRightButtons: View {
     var body: some View {
-        Link(destination: NowPlayingLiveActivity.openAppURL) {
-            Image(systemName: "arrow.up.forward.app")
-                .font(.title3)
-                .frame(width: 36, height: 36)
+        HStack(spacing: 4) {
+            Button(intent: PlaybackIntent(.refresh)) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 32, height: 36)
+            }
+            .buttonStyle(.plain)
+            Link(destination: NowPlayingLiveActivity.openAppURL) {
+                Image(systemName: "arrow.up.forward.app")
+                    .font(.title3)
+                    .frame(width: 32, height: 36)
+            }
         }
     }
 }

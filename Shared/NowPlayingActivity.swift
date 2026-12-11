@@ -20,7 +20,7 @@ struct NowPlayingAttributes: ActivityAttributes {
 
 /// What a Live Activity button asks the app to do.
 enum PlaybackAction: String, AppEnum {
-    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute
+    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute, refresh
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Playback Action"
     static var caseDisplayRepresentations: [PlaybackAction: DisplayRepresentation] = [
@@ -32,6 +32,7 @@ enum PlaybackAction: String, AppEnum {
         .volumeUp: "Volume Up",
         .volumeDown: "Volume Down",
         .toggleMute: "Mute or Unmute",
+        .refresh: "Refresh",
     ]
 }
 

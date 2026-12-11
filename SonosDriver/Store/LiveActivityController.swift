@@ -12,6 +12,12 @@ final class LiveActivityController {
     private var lastState: NowPlayingAttributes.ContentState?
     private var artwork: (url: URL, data: Data?)?
 
+    /// Whether a Live Activity is showing, so background refreshes can skip work when it isn't.
+    var isActive: Bool {
+        guard let activity else { return false }
+        return activity.activityState == .active || activity.activityState == .stale
+    }
+
     init() {
         // Pick up the activity from a previous launch, and close any extras.
         let existing = Activity<NowPlayingAttributes>.activities
