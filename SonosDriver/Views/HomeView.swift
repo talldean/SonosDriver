@@ -7,6 +7,9 @@ struct HomeView: View {
     @Binding var showRooms: Bool
     @State private var showTuneInSearch = false
     @State private var showChannelSearch = false
+    /// Compact height means landscape on iPhone: the room name moves into the top bar to save a row.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var isLandscape: Bool { verticalSizeClass == .compact }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
 
@@ -16,8 +19,10 @@ struct HomeView: View {
         let library = bySource.filtered(by: genre)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                roomHeader
-                    .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
+                if !isLandscape {
+                    roomHeader
+                        .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
+                }
 
                 if model.library.listens.isEmpty {
                     emptyState
@@ -49,6 +54,9 @@ struct HomeView: View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
         .safeAreaInset(edge: .bottom) { NowPlayingBar() }
         .toolbar {
+            if isLandscape {
+                ToolbarItem(placement: .principal) { compactRoomButton }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
             }
@@ -95,6 +103,24 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
+        .accessibilityLabel("Room: \(model.selectedGroup?.displayName ?? "none")")
+        .accessibilityHint("Opens Rooms")
+    }
+
+    /// The room name for the top bar in landscape. Tapping it opens Rooms, like the big header.
+    private var compactRoomButton: some View {
+        Button { showRooms = true } label: {
+            HStack(spacing: 4) {
+                Text(model.selectedGroup?.displayName ?? "Sonos")
+                    .font(.headline)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+        }
+        .buttonStyle(.plain)
         .accessibilityLabel("Room: \(model.selectedGroup?.displayName ?? "none")")
         .accessibilityHint("Opens Rooms")
     }
