@@ -161,8 +161,8 @@ struct HomeView: View {
                 ForEach(rows, id: \.0) { genre, items in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(genre.rawValue)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.headline)                       // below "Favorites" (title3 bold)
+                            .foregroundStyle(.primary.opacity(0.85))
                             .padding(.horizontal)
                         tiles(items)
                     }
