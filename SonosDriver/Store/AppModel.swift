@@ -527,7 +527,15 @@ final class AppModel: ObservableObject {
                     return
                 }
             }
-            // 2. The same item under each other account this household uses for the service (any
+            // 2. A favorite artist: other links YouTube Music may accept for it.
+            for (n, variant) in listen.artistVariants.enumerated() {
+                if await attempt("artist link \(n + 1)", { try await SonosController.play(variant, on: group) }) {
+                    library.replaceURI(of: listen, with: variant)
+                    lastStartedListen = variant
+                    return
+                }
+            }
+            // 3. The same item under each other account this household uses for the service (any
             //    service: YouTube Music, SoundCloud, ...), through the queue and then directly.
             for variant in library.accountVariants(of: listen, also: favorites) {
                 let sn = LibraryStore.queryValue("sn", in: variant.uri) ?? "?"
@@ -541,7 +549,7 @@ final class AppModel: ObservableObject {
                     return
                 }
             }
-            // 3. Our copy handed straight to the player (some services refuse the queue).
+            // 4. Our copy handed straight to the player (some services refuse the queue).
             if await attempt("direct", { try await SonosController.playDirectly(listen, on: group) }) { return }
             throw firstError
         }

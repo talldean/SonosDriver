@@ -69,6 +69,33 @@ struct Listen: Codable, Identifiable, Hashable {
         !Self.servicesWithGenres.contains(service) && !isDiscontinued && kind != .other
     }
 
+    /// A favorite artist (Cafe Music BGM channel), saved as a container built from its ID.
+    var isArtist: Bool { metadata.contains("musicArtist") }
+
+    /// Other links to try for a favorite artist when the speaker refuses its container (YouTube
+    /// Music answered 802 for "x-rincon-cpcontainer:10050044<id>?…&flags=8300"): the container
+    /// with playlist-style flags, the ID read as a playlist, and artist radio.
+    var artistVariants: [Listen] {
+        guard isArtist, uri.hasPrefix("x-rincon-cpcontainer:"),
+              let sid = LibraryStore.queryValue("sid", in: uri),
+              let sn = LibraryStore.queryValue("sn", in: uri) else { return [] }
+        let full = String(uri.dropFirst("x-rincon-cpcontainer:".count).prefix { $0 != "?" })
+        let bare = full.count > 8 ? String(full.dropFirst(8)) : full   // without Sonos's 8-character prefix
+        let links = [
+            "x-rincon-cpcontainer:\(full)?sid=\(sid)&flags=76&sn=\(sn)",
+            "x-rincon-cpcontainer:\(full)?sid=\(sid)&flags=108&sn=\(sn)",
+            "x-rincon-cpcontainer:1006004c\(bare)?sid=\(sid)&flags=76&sn=\(sn)",
+            "x-sonosapi-radio:\(bare)?sid=\(sid)&flags=8300&sn=\(sn)",
+            "x-sonosapi-radio:\(full)?sid=\(sid)&flags=8300&sn=\(sn)",
+        ]
+        return links.map { link in
+            var variant = self
+            variant.uri = link
+            variant.kind = Self.kind(for: link)
+            return variant
+        }
+    }
+
     var isSingleTrack: Bool { Self.trackPrefixes.contains(where: uri.hasPrefix) }
 
     /// Artists named in a title like "Sam Feldt - Winterdromen (Mixtape)" or "A & B - Live Set":

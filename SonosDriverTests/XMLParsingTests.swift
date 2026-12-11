@@ -118,4 +118,16 @@ final class ZoneGroupParserTests: XCTestCase {
         XCTAssertEqual(item?.desc, "SA_RINCON72711_X_#Svc72711-0-Token")
         XCTAssertEqual(item?.id, "10052064abc")
     }
+
+    func testArtistVariantsCoverPlaylistFlagsAndRadio() {
+        var artist = Listen(title: "Cafe Music BGM channel", uri: "x-rincon-cpcontainer:10050044ALkSOiABC?sid=284&flags=8300&sn=32",
+                            metadata: "<upnp:class>object.container.person.musicArtist.#ARTIST</upnp:class>", artURL: nil)
+        artist.kind = .playlist
+        let links = artist.artistVariants.map(\.uri)
+        XCTAssertEqual(links.count, 5)
+        XCTAssertTrue(links.contains("x-rincon-cpcontainer:10050044ALkSOiABC?sid=284&flags=76&sn=32"))
+        XCTAssertTrue(links.contains("x-sonosapi-radio:ALkSOiABC?sid=284&flags=8300&sn=32"))
+        XCTAssertEqual(artist.artistVariants.last?.kind, .station, "radio plays like a station")
+        XCTAssertTrue(Fixture.playlist("abc", "Mix").artistVariants.isEmpty, "only for artists")
+    }
 }

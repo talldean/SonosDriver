@@ -389,6 +389,7 @@ struct LibraryStore {
               !listens.contains(where: { $0.uri == new.uri }) else { return }
         listens[i].uri = new.uri
         listens[i].metadata = new.metadata
+        listens[i].kind = Listen.kind(for: new.uri)   // an artist may end up as radio
         save()
     }
 
