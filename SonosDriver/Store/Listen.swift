@@ -53,7 +53,8 @@ struct Listen: Codable, Identifiable, Hashable {
 
     /// Services whose own API already says each channel's genre (TuneIn). Everything else learns
     /// a genre from its artists the first time it plays. Add a service here when we read its genres.
-    static let servicesWithGenres: Set<String> = ["TuneIn"]
+    /// Audible is always Audiobooks (see effectiveGenre), so it never needs a lookup.
+    static let servicesWithGenres: Set<String> = ["TuneIn", "Audible"]
 
     /// Whether this channel's genre is learned from its artists (see ArtistGenres). Playlists and
     /// single tracks from any service without genres of its own: YouTube Music, SoundCloud, and
@@ -93,7 +94,7 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
-    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud"]
+    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible"]
 
     /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
     static let discontinuedServices = ["google play": "Google Play Music (discontinued)"]

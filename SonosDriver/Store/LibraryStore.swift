@@ -4,6 +4,7 @@ import Foundation
 enum SourceFilter: String, CaseIterable, Identifiable {
     // All first, then alphabetical; the picker shows them in this order.
     case all = "All"
+    case audible = "Audible"
     case sonosRadio = "Sonos Radio"
     case soundCloud = "SoundCloud"
     case tuneIn = "TuneIn"

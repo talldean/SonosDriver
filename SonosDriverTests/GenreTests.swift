@@ -70,8 +70,8 @@ final class GenreTests: XCTestCase {
     }
 
     func testSourcesRankByListeningThenAlphabetically() {
-        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.sonosRadio, .soundCloud, .tuneIn, .youTubeMusic])
-        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .sonosRadio, .soundCloud])
+        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.audible, .sonosRadio, .soundCloud, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .audible, .sonosRadio, .soundCloud])
     }
 
     // MARK: Renames and TuneIn genres
@@ -185,5 +185,9 @@ final class GenreTests: XCTestCase {
         let book = Listen(title: "The Martian", uri: "x-rincon-cpcontainer:abc?sid=239&flags=1&sn=2", metadata: "", artURL: nil, serviceHint: "Audible")
         XCTAssertEqual(book.service, "Audible")
         XCTAssertEqual(book.effectiveGenre, .audiobooks)
+        let fromSid = Listen(title: "The Martian", uri: "x-rincon-cpcontainer:0004206cabc?sid=239&flags=8300&sn=3", metadata: "", artURL: nil)
+        XCTAssertEqual(fromSid.service, SourceFilter.audible.rawValue, "Audible is service 239")
+        XCTAssertEqual(fromSid.kind, .playlist, "books play through the queue, chapter by chapter")
+        XCTAssertFalse(fromSid.learnsGenreFromArtists, "always Audiobooks, no lookup")
     }
 }
