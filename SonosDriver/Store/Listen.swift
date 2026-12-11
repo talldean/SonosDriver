@@ -74,21 +74,28 @@ struct Listen: Codable, Identifiable, Hashable {
 
     /// Other links to try for a favorite artist when the speaker refuses its container (YouTube
     /// Music answered 802 for "x-rincon-cpcontainer:10050044<id>?…&flags=8300"): the container
-    /// with playlist-style flags, the ID read as a playlist, and artist radio.
+    /// the artist container itself, with playlist-style flags, the ID read as a playlist, and artist radio.
     var artistVariants: [Listen] {
-        guard isArtist, uri.hasPrefix("x-rincon-cpcontainer:"),
-              let sid = LibraryStore.queryValue("sid", in: uri),
+        guard isArtist, let sid = LibraryStore.queryValue("sid", in: uri),
               let sn = LibraryStore.queryValue("sn", in: uri) else { return [] }
-        let full = String(uri.dropFirst("x-rincon-cpcontainer:".count).prefix { $0 != "?" })
-        let bare = full.count > 8 ? String(full.dropFirst(8)) : full   // without Sonos's 8-character prefix
+        let full: String, bare: String
+        if uri.hasPrefix("x-rincon-cpcontainer:") {
+            full = String(uri.dropFirst("x-rincon-cpcontainer:".count).prefix { $0 != "?" })
+            bare = full.count > 8 ? String(full.dropFirst(8)) : full   // without Sonos's 8-character prefix
+        } else if uri.hasPrefix("x-sonosapi-radio:") {
+            // 0.92 could save an artist as radio that then played nothing; rebuild from its ID.
+            bare = String(uri.dropFirst("x-sonosapi-radio:".count).prefix { $0 != "?" })
+            full = "10050044" + bare
+        } else { return [] }
         let links = [
+            "x-rincon-cpcontainer:\(full)?sid=\(sid)&flags=8300&sn=\(sn)",
             "x-rincon-cpcontainer:\(full)?sid=\(sid)&flags=76&sn=\(sn)",
             "x-rincon-cpcontainer:\(full)?sid=\(sid)&flags=108&sn=\(sn)",
             "x-rincon-cpcontainer:1006004c\(bare)?sid=\(sid)&flags=76&sn=\(sn)",
             "x-sonosapi-radio:\(bare)?sid=\(sid)&flags=8300&sn=\(sn)",
             "x-sonosapi-radio:\(full)?sid=\(sid)&flags=8300&sn=\(sn)",
         ]
-        return links.map { link in
+        return links.filter { $0 != uri }.map { link in
             var variant = self
             variant.uri = link
             variant.kind = Self.kind(for: link)

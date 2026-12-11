@@ -277,6 +277,19 @@ struct SonosController {
         try await play(group)
     }
 
+    /// Whether the group really started: playing, with a track, within about five seconds.
+    static func startedPlaying(_ group: SonosGroup) async -> Bool {
+        let client = SOAPClient(host: group.coordinator.host)
+        for _ in 0..<5 {
+            try? await Task.sleep(for: .seconds(1))
+            let state = (try? await client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"]
+            let track = (try? await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")]))?["TrackURI"] ?? ""
+            if state == "PLAYING" && !track.isEmpty { return true }
+            if state == "STOPPED" { return false }
+        }
+        return false
+    }
+
     /// Last resort for a playlist the queue refused: hand the container straight to the transport.
     /// Some services accept this even when AddURIToQueue fails.
     static func playDirectly(_ listen: Listen, on group: SonosGroup) async throws {

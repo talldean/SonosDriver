@@ -129,5 +129,9 @@ final class ZoneGroupParserTests: XCTestCase {
         XCTAssertTrue(links.contains("x-sonosapi-radio:ALkSOiABC?sid=284&flags=8300&sn=32"))
         XCTAssertEqual(artist.artistVariants.last?.kind, .station, "radio plays like a station")
         XCTAssertTrue(Fixture.playlist("abc", "Mix").artistVariants.isEmpty, "only for artists")
+        var radio = artist
+        radio.uri = "x-sonosapi-radio:ALkSOiABC?sid=284&flags=8300&sn=32"
+        XCTAssertTrue(radio.artistVariants.map(\.uri).contains("x-rincon-cpcontainer:10050044ALkSOiABC?sid=284&flags=8300&sn=32"),
+                      "an artist saved as radio by 0.92 gets its container back")
     }
 }

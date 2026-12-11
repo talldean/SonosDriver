@@ -63,7 +63,9 @@ struct ContentView: View {
             Button("Remove From SonosDriver", role: .destructive) { model.remove(listen) }
             Button("Keep It", role: .cancel) {}
         } message: { listen in
-            if listen.isDiscontinued {
+            if listen.isArtist {
+                Text("Sonos won't play the artist “\(listen.title)” directly from here.\n\nIn the Sonos app, open the artist, add their Top Songs playlist to Sonos Favorites, then use + › Add New From Sonos Favorites. You can remove the artist here.")
+            } else if listen.isDiscontinued {
                 Text("“\(listen.title)” is from \(listen.service.replacingOccurrences(of: " (discontinued)", with: "")), which has shut down, so it can't play anymore.\n\nYou can remove it here.")
             } else {
                 Text("\(listen.service) wouldn't play “\(listen.title)”. It may have been removed or made private, or it may belong to a different account linked to your Sonos.\n\nIf it doesn't play in the Sonos app either, it's gone and you can remove it here.")

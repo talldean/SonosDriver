@@ -467,14 +467,19 @@ final class AppModel: ObservableObject {
         nowPlaying.artist = ""
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
-        Task {
+        playTask?.cancel()   // a second tap replaces the first, so their retries don't mix
+        playGeneration += 1
+        let generation = playGeneration
+        playTask = Task {
             do {
-                try await playWithRecovery(listen, on: group)
+                try await playWithRecovery(listen, on: group, generation: generation)
+                guard generation == playGeneration else { return }
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
                 await refreshNowPlaying()
                 await learnArtistGenre(of: listen, on: group)
             } catch {
+                guard generation == playGeneration, !Task.isCancelled else { return }   // replaced by a newer play
                 let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
                 let tried = recoveryLog.isEmpty ? "" : "\nTried: " + recoveryLog.joined(separator: ", ")
                 lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)\(tried)"
@@ -485,6 +490,8 @@ final class AppModel: ObservableObject {
     }
 
     private var historyTask: Task<Void, Never>?
+    private var playTask: Task<Void, Never>?
+    private var playGeneration = 0
 
     // MARK: Playlists that won't play
 
@@ -500,21 +507,31 @@ final class AppModel: ObservableObject {
     /// the working one is sn=32), through the queue and directly; and handing ours straight to
     /// the speaker. Whatever plays is remembered. Throws the first error if nothing works, and
     /// lists every attempt in Settings › Diagnostics.
-    private func playWithRecovery(_ listen: Listen, on group: SonosGroup) async throws {
+    private func playWithRecovery(_ listen: Listen, on group: SonosGroup, generation: Int) async throws {
         recoveryLog = []
+        func log(_ line: String) { if generation == playGeneration { recoveryLog.append(line) } }
+        /// Plays and, for a favorite artist, checks that something actually started: the speaker
+        /// accepts some artist links (artist radio) and then plays nothing.
+        func playChecked(_ l: Listen) async throws {
+            try await SonosController.play(l, on: group)
+            if listen.isArtist, !(await SonosController.startedPlaying(group)) { throw SonosError.nothingPlayed }
+        }
         func attempt(_ label: String, _ action: () async throws -> Void) async -> Bool {
-            do { try await action(); recoveryLog.append("\(label): ok"); return true }
+            guard !Task.isCancelled else { return false }
+            do { try await action(); log("\(label): ok"); return true }
             catch {
-                let code = (error as? SonosError)?.upnpCode ?? "failed"
-                recoveryLog.append("\(label): \(code)")
+                var code = (error as? SonosError)?.upnpCode ?? "failed"
+                if case .nothingPlayed? = error as? SonosError { code = "nothing played" }
+                log("\(label): \(code)")
                 return false
             }
         }
         do {
-            try await SonosController.play(listen, on: group)
-        } catch let firstError where listen.needsQueue {
+            try await playChecked(listen)
+        } catch let firstError where listen.needsQueue || listen.isArtist {
+            try Task.checkCancellation()
             let firstCode = (firstError as? SonosError)?.upnpCode ?? "failed"
-            recoveryLog.append("queue: \(firstCode)")
+            log("first try: \(firstCode)")
             var favorites: [Listen] = []
             if let host = anyHost { favorites = (try? await SonosController.sonosFavorites(via: host)) ?? [] }
 
@@ -529,7 +546,7 @@ final class AppModel: ObservableObject {
             }
             // 2. A favorite artist: other links YouTube Music may accept for it.
             for (n, variant) in listen.artistVariants.enumerated() {
-                if await attempt("artist link \(n + 1)", { try await SonosController.play(variant, on: group) }) {
+                if await attempt("artist link \(n + 1)", { try await playChecked(variant) }) {
                     library.replaceURI(of: listen, with: variant)
                     lastStartedListen = variant
                     return

@@ -28,6 +28,8 @@ enum SonosService {
 enum SonosError: LocalizedError {
     case badResponse(Int, String)
     case noSpeakers
+    /// The speaker accepted a link but nothing started playing (seen with YouTube Music artist radio).
+    case nothingPlayed
 
     /// The UPnP error code in the speaker's reply, such as "800" or "714".
     var upnpCode: String? {
@@ -44,6 +46,8 @@ enum SonosError: LocalizedError {
             return "Sonos returned HTTP \(code)."
         case .noSpeakers:
             return "No Sonos speakers found on this network."
+        case .nothingPlayed:
+            return "Sonos accepted it, but nothing started playing."
         }
     }
 }
