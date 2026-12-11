@@ -186,3 +186,19 @@ final class WidgetRoomChoiceTests: XCTestCase {
         XCTAssertEqual(WidgetRoomChoice.choose(groups, pinned: nil, lastShown: nil, lastPlaying: []), 1)
     }
 }
+
+final class OptimisticPressTests: XCTestCase {
+    func testLockScreenPressesShowTheirResultRightAway() {
+        var np = NowPlaying()
+        np.title = "KEXP"
+        np.state = .playing
+        np.volume = 98
+        np.playMode = "SHUFFLE_NOREPEAT"
+        XCTAssertEqual(AppModel.optimistic(np, after: .playPause)?.isPlaying, false)
+        XCTAssertEqual(AppModel.optimistic(np, after: .toggleMute)?.isMuted, true)
+        XCTAssertEqual(AppModel.optimistic(np, after: .volumeUp)?.volume, 100, "capped at 100")
+        XCTAssertEqual(AppModel.optimistic(np, after: .volumeDown)?.volume, 93)
+        XCTAssertEqual(AppModel.optimistic(np, after: .toggleRepeat)?.playMode, "SHUFFLE", "repeat on, shuffle kept")
+        XCTAssertNil(AppModel.optimistic(np, after: .nextTrack), "a skip can't be predicted")
+    }
+}

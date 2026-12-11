@@ -264,6 +264,7 @@ final class AppModel: ObservableObject {
     /// Sends what's playing to the Live Activity. Starts one when something is playing and the
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
+        if let held = liveActivityHeldUntil, held > Date() { return }   // a just-pressed button is still showing
         let np = nowPlaying
         // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
@@ -288,16 +289,45 @@ final class AppModel: ObservableObject {
         await liveActivity.update(state, artURL: np.albumArtURL, canStart: foreground && np.isPlaying)
     }
 
+    /// How long a tapped Lock Screen button keeps its new look before the speakers' real state
+    /// replaces it (speakers can take a few seconds to report the change).
+    static let optimisticHold: Duration = .seconds(8)
+    private var liveActivityHeldUntil: Date?
+
+    /// The state a button press should show right away, or nil when there's nothing to predict.
+    nonisolated static func optimistic(_ np: NowPlaying, after action: PlaybackAction) -> NowPlaying? {
+        var np = np
+        switch action {
+        case .playPause: np.state = np.isPlaying ? .paused : .playing
+        case .toggleMute: np.isMuted.toggle()
+        case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(np.playMode)
+        case .volumeUp: np.volume = min(100, np.volume + 5)
+        case .volumeDown: np.volume = max(0, np.volume - 5)
+        case .nextTrack, .previousTrack, .nextChannel, .previousChannel, .refresh: return nil
+        }
+        return np
+    }
+
     /// Runs a Live Activity button. Waits for the speaker each step, because iOS may suspend
     /// the app again as soon as this returns.
     func handle(_ action: PlaybackAction) async {
+        // Show the press right away from what the Lock Screen was showing, then act on that.
+        let shown = nowPlaying
+        let predicted = shown.title.isEmpty ? nil : Self.optimistic(shown, after: action)
+        if let predicted {
+            nowPlaying = predicted
+            liveActivityHeldUntil = nil
+            await syncLiveActivity()
+            liveActivityHeldUntil = Date().addingTimeInterval(8)   // matches optimisticHold
+        }
         if connection != .connected || selectedGroup == nil { await connect() }
         guard let group = selectedGroup else { return }
-        await refreshNowPlaying()   // the app may have been asleep; start from the real state
+        if predicted == nil { await refreshNowPlaying() }   // the app may have been asleep; start from the real state
+        let base = predicted == nil ? nowPlaying : shown
         do {
             switch action {
             case .playPause:
-                if nowPlaying.isPlaying { try await SonosController.pause(group) }
+                if base.isPlaying { try await SonosController.pause(group) }
                 else { try await SonosController.play(group) }
             case .nextTrack:
                 try await SonosController.next(group)
@@ -308,18 +338,23 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(for: .seconds(1.5))   // play() finishes in the background
             case .volumeUp, .volumeDown:
                 let step = action == .volumeUp ? 5 : -5
-                try await SonosController.setGroupVolume(group, min(100, max(0, nowPlaying.volume + step)))
+                try await SonosController.setGroupVolume(group, min(100, max(0, base.volume + step)))
             case .toggleMute:
-                try await SonosController.setGroupMute(group, !nowPlaying.isMuted)
+                try await SonosController.setGroupMute(group, !base.isMuted)
             case .toggleRepeat:
-                if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingRepeat(nowPlaying.playMode)) }
+                if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingRepeat(base.playMode)) }
             case .refresh:
                 break   // the refresh below is the whole job
             }
         } catch {
             // Nothing to show on the Lock Screen; the refresh below shows the real state.
         }
-        try? await Task.sleep(for: .milliseconds(400))
+        if predicted != nil {
+            try? await Task.sleep(for: Self.optimisticHold)   // keep the new look, then check the speakers
+            liveActivityHeldUntil = nil
+        } else {
+            try? await Task.sleep(for: .milliseconds(400))
+        }
         await refreshNowPlaying()
         stopPollingIfInBackground()
     }

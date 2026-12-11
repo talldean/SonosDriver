@@ -102,6 +102,10 @@ A Now Playing widget in small and medium sizes: cover art, what's playing, the r
 
 There's no App Group on a free Personal Team, so the widget can't read the app's data. It finds the speakers itself and asks them what's playing, and its play/pause, skip and repeat buttons go straight to the speaker. Next/previous Channel need your library, so those wake the app like the Lock Screen buttons do. iOS refreshes the widget after you tap a button, when the app sees something new playing, and otherwise about every 15 minutes or more.
 
+### Button feedback
+
+On the Lock Screen and the widget, play/pause, repeat, mute and volume change their look the moment you tap them. About 8 seconds later they're checked against the speakers and corrected if needed (speakers can take a few seconds to report a change). Skips can't be predicted, so those update once the speakers answer.
+
 ## Ideas for next versions
 
 - Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")
