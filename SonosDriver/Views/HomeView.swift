@@ -176,7 +176,9 @@ struct HomeView: View {
 
     private func tiles(_ items: [Listen]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
+            // A plain HStack lays out every tile up front, so the row is as tall as its tallest
+            // tile; a lazy one sized the row from the first few and cut later two-line titles.
+            HStack(alignment: .top, spacing: 14) {
                 ForEach(items) { ListenTile(listen: $0, size: Self.tileWidth) }
             }
             .padding(.horizontal)
@@ -240,6 +242,7 @@ struct ListenTile: View {
                     .lineLimit(2)   // a one-line title keeps its source right under it; rows are top-aligned
                     .multilineTextAlignment(.leading)
                     .frame(width: size, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)   // never squeezed to one line
                 Text(listen.service)
                     .font(.caption)
                     .foregroundStyle(.secondary)
