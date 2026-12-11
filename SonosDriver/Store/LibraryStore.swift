@@ -64,12 +64,16 @@ struct LibraryStore {
         set { UserDefaults.standard.set(newValue.sorted(), forKey: "disabledSources") }
     }
 
-    /// Every source for Settings › Sources: the ones the app knows plus any others in the
-    /// library (Sonos Radio, for example), A–Z.
-    var allSources: [String] {
-        let known = SourceFilter.allCases.filter { $0 != .all }.map(\.rawValue)
-        return Set(known + listens.map(\.service)).filter { !$0.isEmpty }
+    /// The sources for Settings › Sources: every source you have at least one channel from, plus
+    /// any you turned off (so you can turn it back on), A–Z.
+    func allSources(disabled: Set<String> = LibraryStore.disabledSources) -> [String] {
+        Set(listens.map(\.service) + disabled).filter { !$0.isEmpty }
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// How many channels come from each source.
+    var channelsBySource: [String: Int] {
+        listens.reduce(into: [:]) { $0[$1.service, default: 0] += 1 }
     }
 
     /// Same idea for the genre chips; nil means all genres.

@@ -49,16 +49,24 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(model.library.allSources, id: \.self) { service in
-                        Toggle(service, isOn: Binding(
+                    let counts = model.library.channelsBySource
+                    ForEach(model.library.allSources(), id: \.self) { service in
+                        Toggle(isOn: Binding(
                             get: { model.isSourceEnabled(service) },
                             set: { model.setSource(service, enabled: $0) }
-                        ))
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(service)
+                                let n = counts[service] ?? 0
+                                Text(n == 1 ? "1 channel" : "\(n) channels")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 } header: {
                     Text("Sources")
                 } footer: {
-                    Text("Turning a source off hides its channels everywhere until you turn it back on. Nothing is deleted.")
+                    Text("Sources you have channels from. Turning one off hides its channels everywhere until you turn it back on. Nothing is deleted. To see which channels a source has, search for its name.")
                 }
 
                 Section("Diagnostics") {

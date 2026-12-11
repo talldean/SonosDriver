@@ -123,12 +123,15 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.enabledOnly().listens.count, 3, "turning it back on brings everything back")
     }
 
-    func testSourcesListIsAlphabeticalAndIncludesOthers() {
-        var store = store([])
+    func testSourcesListShowsOnlySourcesWithChannelsPlusTurnedOff() {
+        var store = store([Fixture.playlist("abc", "Mix"), Fixture.station("s24861", "KEXP")])
+        XCTAssertEqual(store.allSources(disabled: []), ["TuneIn", "YouTube Music"], "no SoundCloud or Spotify without channels")
+        XCTAssertEqual(store.allSources(disabled: ["SoundCloud"]), ["SoundCloud", "TuneIn", "YouTube Music"],
+                       "a turned-off source stays listed so it can be turned back on")
         store.upsert(Listen(title: "Hits", uri: "x-sonosapi-radio:abc?sid=303&flags=8300&sn=1", metadata: "", artURL: nil))
-        let sources = store.allSources
+        let sources = store.allSources(disabled: [])
         XCTAssertEqual(sources, sources.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
-        XCTAssertTrue(sources.contains("SoundCloud") && sources.contains("TuneIn") && sources.contains("YouTube Music"))
+        XCTAssertEqual(store.channelsBySource["TuneIn"], 1)
     }
 
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
