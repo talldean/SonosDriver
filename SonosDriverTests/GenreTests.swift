@@ -122,4 +122,35 @@ final class GenreTests: XCTestCase {
         mix.genre = .chill
         XCTAssertEqual(mix.effectiveGenre, .chill)
     }
+
+    // MARK: Artist genre fallbacks (Apple, MusicBrainz, Wikidata). Parsing only; no network.
+
+    func testArtistsInDeansSoundCloudTitles() {
+        XCTAssertEqual(Listen.artists(inTitle: "Alex Cruz - Deep & Sexy Podcast #21 (Playa Special)"), ["Alex Cruz"])
+        XCTAssertEqual(Listen.artists(inTitle: "Sam Feldt - Winterdromen (Mixtape)"), ["Sam Feldt"])
+    }
+
+    func testAppleIgnoresOtherArtists() {
+        let json = #"{"results":[{"artistName":"Alex Cruz Band","primaryGenreName":"Latin"}]}"#
+        XCTAssertEqual(ArtistGenres.appleGenres(from: Data(json.utf8), artist: "Alex Cruz"), [])
+    }
+
+    func testMusicBrainzTagsMostVotedFirst() {
+        let json = #"{"artists":[{"name":"Sam Feldt","score":100,"tags":[{"count":1,"name":"dutch"},{"count":3,"name":"tropical house"}]},{"name":"Sam Feldtman","score":80,"tags":[{"count":5,"name":"metal"}]}]}"#
+        let tags = ArtistGenres.musicBrainzGenres(from: Data(json.utf8), artist: "sam feldt")
+        XCTAssertEqual(tags, ["tropical house", "dutch"])
+        XCTAssertEqual(ArtistGenres.firstUsable(tags ?? []), "tropical house")
+        XCTAssertEqual(Genre.fromCategory("tropical house"), .electronic)
+    }
+
+    func testWikidataFindsTheMusicianAndGenres() {
+        let search = #"{"search":[{"id":"Q1","label":"Alex Cruz","description":"American politician"},{"id":"Q2","label":"Alex Cruz","description":"Spanish DJ and record producer"}]}"#
+        XCTAssertEqual(ArtistGenres.wikidataMusicianID(from: Data(search.utf8), artist: "Alex Cruz"), "Q2")
+        let claims = #"{"entities":{"Q2":{"claims":{"P136":[{"mainsnak":{"datavalue":{"value":{"id":"Q11"}}}},{"mainsnak":{"datavalue":{"value":{"id":"Q12"}}}}]}}}}"#
+        XCTAssertEqual(ArtistGenres.wikidataGenreIDs(from: Data(claims.utf8), id: "Q2"), ["Q11", "Q12"])
+        let labels = #"{"entities":{"Q11":{"labels":{"en":{"value":"deep house"}}},"Q12":{"labels":{"en":{"value":"chillout"}}}}}"#
+        let names = ArtistGenres.wikidataLabels(from: Data(labels.utf8), ids: ["Q11", "Q12"])
+        XCTAssertEqual(names, ["deep house", "chillout"])
+        XCTAssertEqual(ArtistGenres.firstUsable(names).flatMap(Genre.fromCategory), .electronic)
+    }
 }
