@@ -5,7 +5,7 @@ import XCTest
 /// Each test saves those first and puts them back afterwards, so your own library is never touched.
 final class SandboxedState {
     static let libraryURL = URL.documentsDirectory.appendingPathComponent("library.json")
-    static let defaultsKeys = ["sourceFilter", "sourceAliases", "tuneInProSN", "selectedRoomName", "lastKnownHost", "relookedTalkGenres", "disabledSources", "disabledGenres"]
+    static let defaultsKeys = ["sourceFilter", "sourceAliases", "tuneInProSN", "selectedRoomName", "lastKnownHost", "relookedTalkGenres", "disabledSources", "disabledGenres", "relookedTuneInNames"]
 
     private var savedLibrary: Data?
     private var savedDefaults: [String: Any] = [:]

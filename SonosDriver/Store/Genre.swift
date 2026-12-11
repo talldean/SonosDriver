@@ -48,7 +48,7 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
             (.latin, ["world", "international", "caribbean", "african", "celtic", "asian"]),
             (.chill, ["easy listening", "lounge", "new age"]),
         ]
-        for (genre, words) in extra where words.contains(where: n.contains) { return genre }
+        for (genre, words) in extra where words.contains(where: { containsWord($0, in: n) }) { return genre }
         let guess = Genre.guess(from: name)
         return guess == .mixed ? nil : guess
     }
@@ -79,29 +79,57 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
         (.audiobooks, ["audiobook", "audio book", "audible", "chapter", "narrated", "unabridged", "abridged"]),
         (.talk, ["news", "talk", "npr", "sports", "espn", "bbc world", "c-span"]),
         (.classical, ["classical", "symphony", "orchestra", "baroque", "opera", "piano sonata", "wqxr"]),
-        (.jazz, ["jazz", "bebop", "swing", "blue note", "bossa", "blues"]),
+        (.jazz, ["jazz", "jazzy", "bebop", "swing", "blue note", "bossa", "blues"]),
         (.electronic, ["electronic", "edm", "house", "techno", "trance", "dubstep", "drum and bass", "dnb",
-                       "synthwave", "electro", "rave", "club", "dance"]),
-        (.chill, ["chill", "lofi", "lo-fi", "ambient", "relax", "sleep", "study", "focus", "downtempo", "groove salad"]),
+                       "synthwave", "electro", "electronica", "rave", "club", "dance", "dancing"]),
+        (.chill, ["chill", "chillout", "chillhop", "lofi", "lo-fi", "ambient", "relax", "sleep", "study", "focus", "downtempo", "groove salad"]),
         (.hipHop, ["hip hop", "hip-hop", "hiphop", " rap ", " rap,", "trap"]),
-        (.rnb, ["r&b", "rnb", "soul", "motown", "funk", "neo soul"]),
-        (.rock, ["rock", "metal", "punk", "grunge", "indie", "alternative", "alt ", "classic rock", "emo", "kexp"]),
+        (.rnb, ["r&b", "rnb", "soul", "soulful", "motown", "funk", "funky", "neo soul"]),
+        (.rock, ["rock", "metal", "punk", "grunge", "indie", "alternative", "alt ", "classic rock", "emo", "kexp", "rocks"]),
         (.country, ["country", "folk", "americana", "bluegrass", "acoustic", "singer-songwriter"]),
         (.latin, ["latin", "reggaeton", "salsa", "cumbia", "afrobeat", "reggae", "k-pop", "world", "bollywood"]),
         (.pop, ["pop", "hits", "top 40", "chart", "80s", "90s", "00s"]),
     ]
 
     /// Best guess from text. Returns .mixed when nothing matches.
-    static func guess(from text: String) -> Genre {
-        let t = " " + text.lowercased() + " "
-        for (genre, words) in keywords where words.contains(where: { t.contains($0) }) {
-            return genre
+    static func guess(from text: String) -> Genre { matchedKeyword(in: text)?.0 ?? .mixed }
+
+    /// The genre and the word in `text` that decided it, if any.
+    static func matchedKeyword(in text: String) -> (Genre, String)? {
+        let t = text.lowercased()
+        for (genre, words) in keywords {
+            if let word = words.first(where: { containsWord($0, in: t) }) { return (genre, word.trimmingCharacters(in: .whitespaces)) }
         }
-        return .mixed
+        return nil
+    }
+
+    /// Whole words only (0.98): "emo" used to match "memories", "pop" matched "popular",
+    /// "house" matched "warehouse" and "rave" matched "travel".
+    static func containsWord(_ keyword: String, in text: String) -> Bool {
+        let word = keyword.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
+        guard !word.isEmpty else { return false }
+        let pattern = "(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: word) + "(?![a-z0-9])"
+        return text.range(of: pattern, options: .regularExpression) != nil
     }
 }
 
 extension Listen {
+    /// Where this channel's genre came from, in plain words, for the long-press Genre menu.
+    var genreReason: String {
+        if genre != nil { return "You picked this genre" }
+        if let tuneInGenre {
+            let name = (tuneInGenreName ?? "").isEmpty ? tuneInGenre.rawValue : tuneInGenreName!
+            return "TuneIn lists it as “\(name)”"
+        }
+        if artistGenre != nil { return kind == .station ? "From the artists it plays" : "From its artists" }
+        if service == "Audible" { return "Audible is always Audiobooks" }
+        if let (_, word) = Genre.matchedKeyword(in: title + " " + subtitle) {
+            return "Guessed from the word “\(word)” in its name or description"
+        }
+        if let name = tuneInGenreName, !name.isEmpty { return "TuneIn says “\(name)”, which doesn't fit a genre here" }
+        return "No clues yet"
+    }
+
     /// The genre you set; else TuneIn's genre for a station; else a guess from the title and description.
     /// Audible channels are audiobooks unless you say otherwise.
     var effectiveGenre: Genre {

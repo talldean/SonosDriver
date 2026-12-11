@@ -35,6 +35,14 @@ struct LibraryStore {
             changed = mergeDuplicates() > 0 || changed
             // 0.68: "podcast" no longer means News & Talk. TuneIn genres saved as News & Talk
             // before then may have come from that word, so those stations ask TuneIn again.
+            // 0.98: ask TuneIn again once, to keep its genre name for "why this genre".
+            if !UserDefaults.standard.bool(forKey: "relookedTuneInNames") {
+                for i in listens.indices where listens[i].kind == .station && listens[i].tuneInGenreName == nil {
+                    listens[i].tuneInLookedUp = nil
+                    changed = true
+                }
+                UserDefaults.standard.set(true, forKey: "relookedTuneInNames")
+            }
             if !UserDefaults.standard.bool(forKey: "relookedTalkGenres") {
                 for i in listens.indices where listens[i].tuneInGenre == .talk {
                     listens[i].tuneInGenre = nil
@@ -252,9 +260,10 @@ struct LibraryStore {
     }
 
     /// Records what TuneIn said about a station (genre, and a logo if it has none).
-    mutating func setTuneInDetails(genre: Genre?, logo: URL?, for uri: String) {
+    mutating func setTuneInDetails(genre: Genre?, logo: URL?, for uri: String, genreName: String? = nil) {
         guard let i = index(of: uri) else { return }
         listens[i].tuneInGenre = genre
+        listens[i].tuneInGenreName = genreName ?? ""
         listens[i].tuneInLookedUp = Date()
         if listens[i].artURL == nil, let logo { listens[i].artURL = logo }
         save()

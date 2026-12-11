@@ -305,6 +305,7 @@ struct ListenTile: View {
                 }
             }
             Menu("Genre: \(model.genre(of: listen).rawValue)") {
+                Text(model.genreReason(of: listen))
                 ForEach(Genre.pickerOrder) { genre in
                     Button {
                         model.setGenre(genre, for: listen)

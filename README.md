@@ -73,6 +73,7 @@ Kept current with every change: done items come off, new ones go on.
 8. Make sure it works well on iPad in portrait and landscape
 9. Play favorite artists such as "Cafe Music BGM channel". YouTube Music refuses every link the app can build without your sign-in (tried in 0.90–0.93). For now: in the Sonos app, add the artist's Top Songs playlist to Sonos Favorites, then Add New
 10. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
+11. Find out why BBC Radio 1 shows as Country (0.98: long-press › Genre now says where a genre came from, and genre keywords only match whole words)
 
 ## Turning sources and genres off
 

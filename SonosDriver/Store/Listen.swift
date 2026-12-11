@@ -22,6 +22,8 @@ struct Listen: Codable, Identifiable, Hashable {
     var fromSonos: Bool?
     /// TuneIn's own genre for a station, mapped onto ours. Used when you haven't set one.
     var tuneInGenre: Genre?
+    /// TuneIn's own genre name for the station ("Top 40 & Pop"), shown in the Genre menu.
+    var tuneInGenreName: String?
     /// When the app last asked TuneIn about this station (logo and genre), so it asks only once.
     var tuneInLookedUp: Date?
     /// For playlists: the most common genre among its artists (Apple's artist genres). See ArtistGenres.

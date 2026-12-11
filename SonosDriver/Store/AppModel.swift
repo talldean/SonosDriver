@@ -225,7 +225,7 @@ final class AppModel: ObservableObject {
             guard let id = TuneIn.guideID(in: station.uri),
                   let details = await TuneIn.describe(guideID: id) else { continue }
             library.setTuneInDetails(genre: details.genreName.flatMap(Genre.fromTuneIn),
-                                     logo: details.logo, for: station.uri)
+                                     logo: details.logo, for: station.uri, genreName: details.genreName)
             changed = true
         }
         if changed { refreshOrdering() }
@@ -632,6 +632,8 @@ final class AppModel: ObservableObject {
     func remove(_ listen: Listen) { library.remove(listen) }
 
     func setGenre(_ genre: Genre?, for listen: Listen) { library.setGenre(genre, for: listen) }
+
+    func genreReason(of listen: Listen) -> String { (library.listen(listen.uri) ?? listen).genreReason }
 
     func genre(of listen: Listen) -> Genre { library.listen(listen.uri)?.effectiveGenre ?? listen.effectiveGenre }
 

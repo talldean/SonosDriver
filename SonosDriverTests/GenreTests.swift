@@ -36,6 +36,27 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.guess(from: "Deep House Podcast"), .electronic)
     }
 
+    func testKeywordsMatchWholeWordsOnly() {
+        XCTAssertEqual(Genre.guess(from: "Memories of Paris"), .mixed, "emo isn't in memories")
+        XCTAssertEqual(Genre.guess(from: "Popular Science"), .mixed, "pop isn't in popular")
+        XCTAssertEqual(Genre.guess(from: "Warehouse Sessions"), .mixed, "house isn't in warehouse")
+        XCTAssertEqual(Genre.guess(from: "Travel Talk"), .talk)
+        XCTAssertEqual(Genre.guess(from: "Electronica Mix"), .electronic)
+        let (genre, word) = Genre.matchedKeyword(in: "WBGO Jazz 88.3")!
+        XCTAssertEqual(genre, .jazz)
+        XCTAssertEqual(word, "jazz")
+    }
+
+    func testGenreReasonSaysWhereItCameFrom() {
+        var station = Fixture.station("s24939", "BBC Radio 1")
+        station.tuneInGenre = .pop
+        station.tuneInGenreName = "Top 40 & Pop"
+        XCTAssertEqual(station.genreReason, "TuneIn lists it as “Top 40 & Pop”")
+        station.genre = .rock
+        XCTAssertEqual(station.genreReason, "You picked this genre")
+        XCTAssertEqual(Fixture.station("s1", "WBGO Jazz").genreReason, "Guessed from the word “jazz” in its name or description")
+    }
+
     func testRapNeedsToBeAWord() {
         XCTAssertNotEqual(Genre.guess(from: "Rapture Radio"), .hipHop)
     }
