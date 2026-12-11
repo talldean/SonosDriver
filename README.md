@@ -72,6 +72,7 @@ Kept current with every change: done items come off, new ones go on.
 7. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
 8. Create an Explore section for Channels not in any Favorites yet
 9. Make the landscape layout more usable on a phone
+10. Make sure it works well on iPad in portrait and landscape
 
 ## How genres are picked
 
