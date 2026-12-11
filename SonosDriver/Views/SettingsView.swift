@@ -63,7 +63,7 @@ struct SettingsView: View {
             Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes every favorite channel and the genres that were set on them, then reloads your favorites from Sonos Favorites.\n\nYour play history will be kept.")
+            Text("This removes all of your favorites, then reloads from Sonos Favorites.\n\nFavorites you added directly in SonosDriver will be lost.\n\nYour play history will be kept.")
         }
         .alert("Clear Sonos Favorites?", isPresented: $confirmSonosReload) {
             Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: true) }
