@@ -59,6 +59,23 @@ Code layout:
 
 The project uses Xcode 16 folder-synced groups, so new files dropped into `SonosDriver/` are picked up automatically.
 
+## TODO
+
+Kept current with every change: done items come off, new ones go on.
+
+1. Spotify and Apple Music support
+2. Work on other people's Sonos systems
+3. Smoother placeholder when a channel has no image
+4. Lock screen controls
+5. Handle an unusually large number of genres
+6. Explain and improve how Suggested picks
+7. Next/previous channel respects the genre filter
+8. CarPlay
+9. Handle 500 errors for missing YouTube Music playlists
+10. Decide what happens when a removed channel is still a Sonos Favorite
+11. Make Mute easier to see
+12. Move the Now Playing skip buttons to their own row so titles aren't truncated
+
 ## Ideas for next versions
 
 - Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")
