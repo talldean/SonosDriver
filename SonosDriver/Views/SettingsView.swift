@@ -66,7 +66,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Sources")
                 } footer: {
-                    Text("Sources you have channels from. Turning one off hides its channels everywhere until you turn it back on. Nothing is deleted. To see which channels a source has, search for its name.")
+                    Text("Turning off a Source hides it everywhere until you turn it back on here.")
                 }
 
                 Section("Diagnostics") {
