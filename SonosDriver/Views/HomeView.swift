@@ -150,8 +150,9 @@ struct HomeView: View {
     /// Pulls in anything added to Sonos Favorites since last time (from the + menu).
     /// Only adds new items; existing ones (and genres you've set) are left alone.
     private func addNewFromSonos() async {
-        let n = await model.importSonosFavorites()
-        show(n == 0 ? "No new channels in Sonos Favorites." : "Added \(n) new channels from Sonos Favorites.")
+        let result = await model.importSonosFavorites()
+        show(result.added == 0 ? "No new channels in Sonos Favorites."
+                               : "Added \(result.added) new channels from Sonos Favorites." + result.genreNote)
     }
 
     private var emptyState: some View {
@@ -164,8 +165,9 @@ struct HomeView: View {
                 .buttonStyle(.borderedProminent)
             Button("Add From Sonos Favorites") {
                 Task {
-                    let n = await model.importSonosFavorites()
-                    show(n == 0 ? "No channels found in Sonos Favorites." : "Added \(n) channels.")
+                    let result = await model.importSonosFavorites()
+                    show(result.added == 0 ? "No channels found in Sonos Favorites."
+                                           : "Added \(result.added) channels." + result.genreNote)
                 }
             }
         }
@@ -251,7 +253,7 @@ struct HomeView: View {
     private func show(_ message: String) {
         toast = message
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(message.count > 60 ? 7 : 4))   // longer notes stay longer
             if toast == message { toast = nil }
         }
     }

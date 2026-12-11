@@ -533,15 +533,29 @@ final class AppModel: ObservableObject {
     }
 
     /// One-time import of stations and playlists from Sonos Favorites. Returns how many were added.
-    func importSonosFavorites() async -> Int {
-        guard let host = anyHost,
-              let favorites = try? await SonosController.sonosFavorites(via: host) else { return 0 }
+    /// How many channels an import added, and how many of them are YouTube Music playlists
+    /// (whose genre is only a first guess until they play once).
+    struct ImportResult {
         var added = 0
+        var youTubePlaylists = 0
+
+        /// The note to add after "Added N channels." when it applies.
+        var genreNote: String {
+            youTubePlaylists == 0 ? "" : " YouTube Music playlists get a better genre the first time you play them."
+        }
+    }
+
+    func importSonosFavorites() async -> ImportResult {
+        var result = ImportResult()
+        guard let host = anyHost,
+              let favorites = try? await SonosController.sonosFavorites(via: host) else { return result }
         for listen in favorites where listen.kind != .other && !listen.isDiscontinued && !library.contains(listen.uri) {
             library.upsert(listen, favorite: true, fromSonos: true)
-            added += 1
+            result.added += 1
+            if listen.service == "YouTube Music" && listen.needsQueue
+                && !Listen.trackPrefixes.contains(where: listen.uri.hasPrefix) { result.youTubePlaylists += 1 }
         }
-        return added
+        return result
     }
 
     /// Clears the app's favorites and reloads them from Sonos Favorites. Fetches first, so a
