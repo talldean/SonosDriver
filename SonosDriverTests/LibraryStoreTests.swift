@@ -165,6 +165,15 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(LibraryStore().listen(Self.radioURI)?.airplayVotes, [.chill: 1])
     }
 
+    func testSourceWithNoChannelsLeftDropsOutOfThePicker() {
+        let radio = Listen(title: "Dinner Party", uri: "x-sonosapi-radio:sonos%3aRADIO%3adp?sid=303&flags=8300&sn=4", metadata: "", artURL: nil)
+        var store = store([Fixture.station("s24861", "KEXP"), radio])
+        let order = SourceFilter.ranked(by: [:])
+        XCTAssertEqual(store.sourcesWithChannels(in: order), [.sonosRadio, .tuneIn])
+        store.remove(radio)
+        XCTAssertEqual(store.sourcesWithChannels(in: order), [.tuneIn])
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0

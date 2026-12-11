@@ -65,6 +65,9 @@ struct HomeView: View {
         .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
         .sheet(isPresented: $showChannelSearch) { ChannelSearchView() }
         .onChange(of: source) { _, _ in model.genreFilter = nil }
+        .onChange(of: visibleSources, initial: true) { _, sources in
+            if !sources.contains(source) { source = .all }
+        }
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast)
@@ -79,11 +82,10 @@ struct HomeView: View {
         .animation(.default, value: toast)
     }
 
-    /// All, plus each source you have channels from (and the selected one, so it never vanishes).
+    /// All, plus each source you have channels from. A source whose last channel you removed
+    /// drops out (and if it was selected, the picker goes back to All).
     private var visibleSources: [SourceFilter] {
-        [.all] + LibraryStore.sourceOrder.filter { option in
-            option == source || model.visibleLibrary.listens.contains { $0.service == option.rawValue }
-        }
+        [.all] + model.visibleLibrary.sourcesWithChannels(in: LibraryStore.sourceOrder)
     }
 
     /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.

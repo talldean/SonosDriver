@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "0.79 · Dec 11 · Sonos before Settings"
+    static let build = "0.80 · Dec 11 · Hide empty sources"
 }

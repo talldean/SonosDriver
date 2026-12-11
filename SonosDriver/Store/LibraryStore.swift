@@ -72,6 +72,12 @@ struct LibraryStore {
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
+    /// The sources (in the given order) that have at least one channel in this library.
+    func sourcesWithChannels(in order: [SourceFilter]) -> [SourceFilter] {
+        let present = Set(listens.map(\.service))
+        return order.filter { $0 != .all && present.contains($0.rawValue) }
+    }
+
     /// How many channels come from each source.
     var channelsBySource: [String: Int] {
         listens.reduce(into: [:]) { $0[$1.service, default: 0] += 1 }
