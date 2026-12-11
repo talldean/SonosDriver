@@ -10,9 +10,9 @@ The app is built around **listens**: a radio station or a playlist, treated the 
 - **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month. On day one it shows your favorites.
 - **Genres**: Suggested has genre chips (Right Now, Jazz, Rock, Electronic, …) showing only genres you have something in. Favorite Playlists are grouped into a row per genre; Favorite Stations stay one flat list for flipping. Genre is guessed from the title and description, and you can change it with a long-press → Genre.
 - **Adding things** (the + menu):
-  - *Find a TuneIn Station*: searches TuneIn's public directory, then play or heart a station.
+  - *Add New From Sonos Favorites*: adds anything in Sonos Favorites that isn't here yet. The app does not depend on Sonos Favorites after that.
+  - *Find a TuneIn Channel*: searches TuneIn's public directory, then play or heart a station.
   - *Save What's Playing*: saves the current room's station as a favorite.
-  - *Import from Sonos Favorites*: a one-time import of your existing stations and playlists. The app does not depend on Sonos Favorites after that.
 - **Station flipping**: while a station is playing, Next/Previous (or a swipe on the now-playing bar) jump to your next/previous favorite station, like car radio presets. On a playlist they skip tracks as usual. A play only counts toward Suggested after a minute, so skipped stations don't skew it.
 - Long-press any tile for **Add/Remove Favorite**, **Play in…** another room, or **Remove**.
 - **Finds your system automatically** with Bonjour (`_sonos._tcp`), or you can type a speaker IP in Settings.

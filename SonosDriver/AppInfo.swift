@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "0.86 · Dec 11 · Copy and share diagnostics"
+    static let build = "0.87 · Dec 11 · Add New first in + menu"
 }

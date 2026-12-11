@@ -129,6 +129,13 @@ struct HomeView: View {
 
     private var addMenu: some View {
         Menu {
+            Button {
+                Task {
+                    await addNewFromSonos()
+                }
+            } label: {
+                Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
+            }
             Button { showTuneInSearch = true } label: {
                 Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
             }
@@ -137,16 +144,10 @@ struct HomeView: View {
             } label: {
                 Label("Save What's Playing", systemImage: "heart")
             }
-            Button {
-                Task {
-                    await addNewFromSonos()
-                }
-            } label: {
-                Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
-            }
         } label: {
             Label("Add", systemImage: "plus")
         }
+        .menuOrder(.fixed)   // keep this order even when iOS opens the menu upward
     }
 
     /// Pulls in anything added to Sonos Favorites since last time (from the + menu).
