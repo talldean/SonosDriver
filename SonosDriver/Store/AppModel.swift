@@ -540,9 +540,19 @@ final class AppModel: ObservableObject {
         var youTubePlaylists = 0
 
         /// The note to add after "Added N channels." when it applies.
-        var genreNote: String {
-            youTubePlaylists == 0 ? "" : " YouTube Music playlists get a better genre the first time you play them."
-        }
+        var genreNote: String { youTubePlaylists == 0 ? "" : " " + ImportResult.youTubeGenreNote }
+
+        static let youTubeGenreNote = "YouTube Music playlists get a better genre the first time you play them."
+    }
+
+    /// Favorite YouTube Music playlists still waiting for their first play to learn a genre
+    /// (and with no genre you set). Used by the reload buttons in Settings.
+    var youTubePlaylistsAwaitingGenre: Int {
+        library.listens.filter {
+            $0.isFavorite && $0.service == "YouTube Music" && $0.needsQueue
+                && !Listen.trackPrefixes.contains(where: $0.uri.hasPrefix)
+                && $0.artistGenreChecked == nil && $0.genre == nil
+        }.count
     }
 
     func importSonosFavorites() async -> ImportResult {
