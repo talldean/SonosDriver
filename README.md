@@ -95,6 +95,12 @@ While something plays, the app shows a Live Activity with the same controls as t
 
 It updates while the app is open, after you press one of its buttons (iOS wakes the app briefly to run it), and whenever iOS gives the app background refresh time (iOS picks when; often every 15 minutes to a few hours). Changes made elsewhere, such as a new track in a playlist or the Sonos app, show up at the next of those, or when you tap refresh. Live updates while the app is asleep would need a push server. It works with a free Personal Team; no App Group or paid account is needed.
 
+## Home Screen widget
+
+A Now Playing widget in small and medium sizes: cover art, what's playing, the room, play/pause, track skip and repeat for playlists, and (medium) next/previous Channel. Long-press it and choose Edit Widget to pin it to a room; left empty, it shows whichever room is playing.
+
+There's no App Group on a free Personal Team, so the widget can't read the app's data. It finds the speakers itself and asks them what's playing, and its play/pause, skip and repeat buttons go straight to the speaker. Next/previous Channel need your library, so those wake the app like the Lock Screen buttons do. iOS refreshes the widget after you tap a button, when the app sees something new playing, and otherwise about every 15 minutes or more.
+
 ## Ideas for next versions
 
 - Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")

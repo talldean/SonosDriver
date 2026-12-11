@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import WidgetKit
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -258,11 +259,18 @@ final class AppModel: ObservableObject {
     // MARK: Live Activity (Lock Screen and Dynamic Island)
 
     private lazy var liveActivity = LiveActivityController()
+    private var lastWidgetKey = ""
 
     /// Sends what's playing to the Live Activity. Starts one when something is playing and the
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
         let np = nowPlaying
+        // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
+        let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
+        if widgetKey != lastWidgetKey {
+            lastWidgetKey = widgetKey
+            WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget")
+        }
         guard !np.title.isEmpty || np.isPlaying else { return }
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Nothing playing" : np.title,

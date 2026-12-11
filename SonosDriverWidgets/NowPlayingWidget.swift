@@ -1,0 +1,299 @@
+import AppIntents
+import SwiftUI
+import UIKit
+import WidgetKit
+
+// Home Screen widget. There's no App Group (a free Personal Team can't use one), so the widget
+// can't read the app's data. Instead it finds the speakers itself and asks them what's playing,
+// and its buttons talk to the speaker directly. Next/previous Channel need the app's library,
+// so those two buttons hand off to the app like the Lock Screen ones do.
+
+// MARK: Configuration
+
+struct NowPlayingWidgetConfiguration: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Now Playing"
+    static var description = IntentDescription("Shows what's playing on a Sonos room, with controls.")
+
+    @Parameter(title: "Room", description: "Leave empty to show whichever room is playing.")
+    var room: String?
+}
+
+// MARK: What the widget shows
+
+struct WidgetNowPlaying {
+    var host = ""            // the group coordinator the buttons talk to
+    var room = ""
+    var title = ""
+    var subtitle = ""
+    var isPlaying = false
+    var isQueue = false      // playlists: track buttons and repeat
+    var playMode = ""
+    var artwork: UIImage?
+    var problem: String?     // shown instead of a title when the speakers can't be reached
+
+    var isRepeating: Bool { PlayMode.repeats(playMode) }
+}
+
+enum WidgetSonos {
+    /// Finds the room to show and reads what it's playing.
+    static func snapshot(room wanted: String?) async -> WidgetNowPlaying {
+        guard let host = await SonosDiscovery.discover(timeout: 3).first else {
+            return WidgetNowPlaying(problem: "No Sonos speakers found")
+        }
+        guard let zones = try? await SOAPClient(host: host).call(.zoneGroupTopology, "GetZoneGroupState") else {
+            return WidgetNowPlaying(problem: "Couldn't reach Sonos")
+        }
+        // (coordinator host, room name) for every group with a visible speaker.
+        let groups: [(host: String, name: String, members: [String])] = ZoneGroupParser.parse(zones["ZoneGroupState"] ?? "")
+            .compactMap { group in
+                let visible = group.members.filter { !$0.invisible }
+                guard let coord = group.members.first(where: { $0.uuid == group.coordinator }), !visible.isEmpty else { return nil }
+                let others = Set(visible.map(\.name)).subtracting([coord.name]).count
+                return (coord.host, others == 0 ? coord.name : "\(coord.name) + \(others)", visible.map(\.name))
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        guard !groups.isEmpty else { return WidgetNowPlaying(problem: "No Sonos rooms found") }
+
+        var chosen = groups[0]
+        let wantedName = wanted?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !wantedName.isEmpty, let match = groups.first(where: { g in
+            g.members.contains { $0.localizedCaseInsensitiveCompare(wantedName) == .orderedSame }
+        }) {
+            chosen = match
+        } else {
+            for g in groups {
+                if await state(g.host) == "PLAYING" { chosen = g; break }
+            }
+        }
+        var np = await nowPlaying(host: chosen.host)
+        np.room = chosen.name
+        return np
+    }
+
+    private static func state(_ host: String) async -> String {
+        (try? await SOAPClient(host: host).call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"] ?? ""
+    }
+
+    static func nowPlaying(host: String) async -> WidgetNowPlaying {
+        let client = SOAPClient(host: host)
+        let args = [("InstanceID", "0")]
+        var np = WidgetNowPlaying(host: host)
+        let transport = try? await client.call(.avTransport, "GetTransportInfo", args)
+        let position = try? await client.call(.avTransport, "GetPositionInfo", args)
+        let media = try? await client.call(.avTransport, "GetMediaInfo", args)
+        let settings = try? await client.call(.avTransport, "GetTransportSettings", args)
+        guard transport != nil else { return WidgetNowPlaying(host: host, problem: "Couldn't reach Sonos") }
+
+        let transportState = transport?["CurrentTransportState"] ?? ""
+        np.isPlaying = transportState == "PLAYING" || transportState == "TRANSITIONING"
+        np.isQueue = (media?["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
+        np.playMode = settings?["PlayMode"] ?? ""
+        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first
+        let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
+        if np.isQueue {
+            np.title = track?.title ?? ""
+            np.subtitle = track?.creator ?? ""
+        } else {
+            // Radio: the station's name on top, the current song (when it sends one) below.
+            np.title = [source?.title, track?.title].compactMap { $0 }.first(where: isName) ?? "Radio"
+            let song = track?.streamContent ?? ""
+            np.subtitle = isName(song) ? song : ""
+        }
+        if np.title.isEmpty { np.title = "Nothing playing" }
+        np.artwork = await artwork(track?.albumArtURI ?? source?.albumArtURI, host: host)
+        return np
+    }
+
+    private static func isName(_ text: String?) -> Bool {
+        guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return false }
+        return !t.hasPrefix("x-") && !t.hasPrefix("ZPSTR_") && !t.contains("://")
+    }
+
+    /// A small copy of the cover art (widgets have little memory to spare).
+    private static func artwork(_ path: String?, host: String) async -> UIImage? {
+        guard let path, !path.isEmpty,
+              let url = URL(string: path.hasPrefix("http") ? path : "http://\(host):1400\(path.hasPrefix("/") ? "" : "/")\(path)"),
+              let download = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: download.0) else { return nil }
+        let side: CGFloat = 120
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+    }
+}
+
+// MARK: Buttons
+
+enum WidgetAction: String, AppEnum {
+    case playPause, nextTrack, previousTrack, toggleRepeat
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
+    static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
+        .playPause: "Play or Pause", .nextTrack: "Next Track",
+        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
+    ]
+}
+
+/// Runs in the widget: sends the command straight to the room's speaker, then the widget reloads.
+struct WidgetControlIntent: AppIntent {
+    static var title: LocalizedStringResource = "Control Sonos Room"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Action") var action: WidgetAction
+    @Parameter(title: "Speaker") var host: String
+
+    init() {}
+    init(_ action: WidgetAction, host: String) {
+        self.action = action
+        self.host = host
+    }
+
+    func perform() async throws -> some IntentResult {
+        let client = SOAPClient(host: host)
+        let args = [("InstanceID", "0")]
+        switch action {
+        case .playPause:
+            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
+            if state == "PLAYING" || state == "TRANSITIONING" {
+                try await client.call(.avTransport, "Pause", args)
+            } else {
+                try await client.call(.avTransport, "Play", args + [("Speed", "1")])
+            }
+        case .nextTrack:
+            try await client.call(.avTransport, "Next", args)
+        case .previousTrack:
+            try await client.call(.avTransport, "Previous", args)
+        case .toggleRepeat:
+            let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
+            try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingRepeat(mode))])
+        }
+        try? await Task.sleep(for: .milliseconds(500))   // let the speaker catch up before the widget re-reads it
+        return .result()
+    }
+}
+
+// MARK: Timeline
+
+struct NowPlayingEntry: TimelineEntry {
+    let date: Date
+    let state: WidgetNowPlaying
+}
+
+struct NowPlayingProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> NowPlayingEntry {
+        NowPlayingEntry(date: .now, state: WidgetNowPlaying(room: "Living Room", title: "Sonos Driver", subtitle: "Now playing", isPlaying: true))
+    }
+
+    func snapshot(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> NowPlayingEntry {
+        context.isPreview ? placeholder(in: context)
+                          : NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room))
+    }
+
+    func timeline(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> Timeline<NowPlayingEntry> {
+        let entry = NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room))
+        return Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(15 * 60)))
+    }
+}
+
+// MARK: Views
+
+struct NowPlayingWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "NowPlayingWidget", intent: NowPlayingWidgetConfiguration.self,
+                               provider: NowPlayingProvider()) { entry in
+            NowPlayingWidgetView(state: entry.state)
+                .containerBackground(for: .widget) { Color.black.opacity(0.85) }
+                .widgetURL(NowPlayingLiveActivity.openAppURL)
+        }
+        .configurationDisplayName("Now Playing")
+        .description("What's playing on Sonos, with play/pause, skip, and repeat.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct NowPlayingWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let state: WidgetNowPlaying
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                art.frame(width: family == .systemSmall ? 40 : 52, height: family == .systemSmall ? 40 : 52)
+                if family != .systemSmall { titles }
+                Spacer(minLength: 0)
+                if state.isQueue, !state.host.isEmpty { repeatButton }
+            }
+            if family == .systemSmall { titles }
+            Spacer(minLength: 0)
+            if !state.host.isEmpty { controls }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(state.problem ?? state.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(family == .systemSmall ? 2 : 1)
+            Text([state.subtitle, state.room].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+        }
+    }
+
+    private var art: some View {
+        Group {
+            if let image = state.artwork {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.white.opacity(0.15)
+                    .overlay(Image(systemName: "hifispeaker.fill").foregroundStyle(.white.opacity(0.7)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var repeatButton: some View {
+        Button(intent: WidgetControlIntent(.toggleRepeat, host: state.host)) {
+            Image(systemName: "repeat")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(state.isRepeating ? Color.black : Color.white)
+                .frame(width: 26, height: 26)
+                .background(state.isRepeating ? Color.orange : Color.white.opacity(0.12), in: Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Small: play/pause and next. Medium: the full row, like the Now Playing bar.
+    private var controls: some View {
+        HStack {
+            if family != .systemSmall {
+                Button(intent: PlaybackIntent(.previousChannel)) { icon("backward.end.fill", .title3) }
+                Spacer()
+                if state.isQueue {
+                    Button(intent: WidgetControlIntent(.previousTrack, host: state.host)) { icon("backward.fill", .body) }
+                    Spacer()
+                }
+            }
+            Button(intent: WidgetControlIntent(.playPause, host: state.host)) {
+                icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
+            }
+            Spacer()
+            if state.isQueue {
+                Button(intent: WidgetControlIntent(.nextTrack, host: state.host)) { icon("forward.fill", .body) }
+                if family != .systemSmall { Spacer() }
+            }
+            if family != .systemSmall {
+                Button(intent: PlaybackIntent(.nextChannel)) { icon("forward.end.fill", .title3) }
+            } else if !state.isQueue {
+                Button(intent: PlaybackIntent(.nextChannel)) { icon("forward.end.fill", .title3) }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func icon(_ name: String, _ font: Font) -> some View {
+        Image(systemName: name).font(font).frame(minWidth: 30, minHeight: 30)
+    }
+}
