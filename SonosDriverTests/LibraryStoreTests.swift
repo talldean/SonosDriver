@@ -35,6 +35,46 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.first?.isFavorite, false)
     }
 
+    // MARK: Duplicate SoundCloud track (TODO: duplicate channels)
+
+    private static let soundCloudFav = "x-sonos-http:track%3a1234567.mp3?sid=160&flags=8224&sn=7"
+    private static let soundCloudOther = "x-sonos-http:track%3A1234567.mp3?sid=160&flags=8232&sn=9"
+
+    /// A play recorded under another account link or flags (after a recovery remapped the URI,
+    /// or the speaker reported its own form) updates the channel instead of adding a copy.
+    func testPlayUnderOtherURIFormDoesNotAddCopy() {
+        var store = store([])
+        store.upsert(Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: Self.soundCloudFav, metadata: "", artURL: nil),
+                     favorite: true, fromSonos: true)
+        let other = Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: Self.soundCloudOther, metadata: "", artURL: nil)
+        store.markStarted(other)
+        store.recordPlay(other)
+        XCTAssertEqual(store.listens.count, 1)
+        XCTAssertEqual(store.listens.first?.plays.count, 1)
+        XCTAssertEqual(store.listens.first?.isFavorite, true)
+    }
+
+    /// Copies saved by older builds are merged on launch, keeping plays, favorite and your genre.
+    func testExistingDuplicatesAreMergedOnLaunch() throws {
+        var fav = Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: Self.soundCloudFav, metadata: "", artURL: nil)
+        fav.isFavorite = true
+        fav.plays = [Fixture.date(2026, 12, 1, 9)]
+        var copy = Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: Self.soundCloudOther, metadata: "", artURL: nil)
+        copy.plays = [Fixture.date(2026, 12, 2, 9)]
+        copy.genre = .electronic
+        let other = Fixture.playlist("abc", "Something else")
+        try JSONEncoder().encode([copy, fav, other]).write(to: SandboxedState.libraryURL)
+
+        let store = LibraryStore()
+        XCTAssertEqual(store.listens.count, 2)
+        let merged = try XCTUnwrap(store.listen(Self.soundCloudFav))
+        XCTAssertTrue(merged.isFavorite)
+        XCTAssertEqual(merged.uri, Self.soundCloudFav, "the favorite's URI is kept")
+        XCTAssertEqual(merged.plays.count, 2)
+        XCTAssertEqual(merged.genre, .electronic)
+        XCTAssertEqual(LibraryStore().listens.count, 2, "the merge was saved")
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0

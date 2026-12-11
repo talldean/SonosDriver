@@ -68,7 +68,7 @@ Kept current with every change: done items come off, new ones go on.
 3. Make it work on other people's Sonos systems
 4. Explain and improve how Suggested picks things
 5. Consider a push server to keep the Lock Screen controls up to date
-6. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
+6. Make sure no channel ever shows up twice (0.65 merges existing copies on launch and stops plays from adding new ones; verify on the phone)
 7. Create an Explore section for Channels not in any Favorites yet
 8. Make the landscape layout more usable on a phone
 9. Make sure it works well on iPad in portrait and landscape

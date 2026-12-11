@@ -29,6 +29,7 @@ struct LibraryStore {
             listens = decoded
             // "Google Play Music Station" → "Google Play Music (discontinued)".
             for i in listens.indices { listens[i].service = Listen.cleanService(listens[i].service) }
+            if mergeDuplicates() > 0 { save() }
         }
     }
 
@@ -48,21 +49,33 @@ struct LibraryStore {
 
     func contains(_ uri: String) -> Bool { listen(uri) != nil }
 
-    func listen(_ uri: String) -> Listen? {
-        if let exact = listens.first(where: { $0.uri == uri }) { return exact }
+    func listen(_ uri: String) -> Listen? { index(of: uri).map { listens[$0] } }
+
+    /// Where a channel is in the library, matched the same loose way everywhere (lookups and
+    /// updates alike), so an update can never add a second copy of something already here.
+    private func index(of uri: String) -> Int? {
+        if let exact = listens.firstIndex(where: { $0.uri == uri }) { return exact }
         // Stations match by TuneIn ID, since the speaker and old favorites use other URI forms.
         if let id = TuneIn.guideID(in: uri) {
-            return listens.first { $0.kind == .station && TuneIn.guideID(in: $0.uri) == id }
+            return listens.firstIndex { $0.kind == .station && TuneIn.guideID(in: $0.uri) == id }
         }
         // Same item, other account link or flags (YouTube Music sn=21 vs sn=32): match by the
         // part before "?" plus the service, so an import never adds it a second time.
         let key = Self.identity(of: uri)
-        return listens.first { Self.identity(of: $0.uri) == key }
+        return listens.firstIndex { Self.identity(of: $0.uri) == key }
+    }
+
+    /// The key two copies of the same channel share. Used to merge duplicates.
+    static func matchKey(of listen: Listen) -> String {
+        if listen.kind == .station, let id = TuneIn.guideID(in: listen.uri) { return "tunein|" + id }
+        return identity(of: listen.uri)
     }
 
     /// A URI without the account-specific parts of its query: "x-rincon-cpcontainer:1004004cABC|284".
     static func identity(of uri: String) -> String {
-        let base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
+        var base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
+        // "track%3a123" and "track%3A123" and "track:123" are the same thing.
+        base = base.removingPercentEncoding ?? base
         return base + "|" + (queryValue("sid", in: uri) ?? "")
     }
 
@@ -75,7 +88,7 @@ struct LibraryStore {
             if let fromSonos { l.fromSonos = fromSonos }
             else if favorite == true && !wasFavorite { l.fromSonos = false }
         }
-        if let i = listens.firstIndex(where: { $0.uri == listen.uri }) {
+        if let i = index(of: listen.uri) {
             var existing = listens[i]
             let wasFavorite = existing.isFavorite
             existing.title = listen.title
@@ -96,7 +109,7 @@ struct LibraryStore {
     mutating func recordPlay(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)
-        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        guard let i = index(of: listen.uri) else { return }
         listens[i].plays.append(Date())
         if listens[i].plays.count > 200 { listens[i].plays.removeFirst(listens[i].plays.count - 200) }
         save()
@@ -108,14 +121,14 @@ struct LibraryStore {
 
     /// Fills in a picture for a channel that has none. Never replaces one it already has.
     mutating func setArtworkIfMissing(_ url: URL, for uri: String) {
-        guard let i = listens.firstIndex(where: { $0.uri == uri }), listens[i].artURL == nil else { return }
+        guard let i = index(of: uri), listens[i].artURL == nil else { return }
         listens[i].artURL = url
         save()
     }
 
     /// Records what TuneIn said about a station (genre, and a logo if it has none).
     mutating func setTuneInDetails(genre: Genre?, logo: URL?, for uri: String) {
-        guard let i = listens.firstIndex(where: { $0.uri == uri }) else { return }
+        guard let i = index(of: uri) else { return }
         listens[i].tuneInGenre = genre
         listens[i].tuneInLookedUp = Date()
         if listens[i].artURL == nil, let logo { listens[i].artURL = logo }
@@ -123,7 +136,7 @@ struct LibraryStore {
     }
 
     mutating func setArtistGenre(_ genre: Genre?, for uri: String) {
-        guard let i = listens.firstIndex(where: { $0.uri == uri }) else { return }
+        guard let i = index(of: uri) else { return }
         listens[i].artistGenre = genre
         listens[i].artistGenreChecked = Date()
         save()
@@ -143,13 +156,14 @@ struct LibraryStore {
     mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)
-        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        guard let i = index(of: listen.uri) else { return }
         listens[i].genre = genre
         save()
     }
 
     mutating func remove(_ listen: Listen) {
-        listens.removeAll { $0.uri == listen.uri }
+        let key = Self.matchKey(of: listen)
+        listens.removeAll { $0.uri == listen.uri || Self.matchKey(of: $0) == key }
         save()
     }
 
@@ -231,11 +245,48 @@ struct LibraryStore {
 
     /// After a variant plays, remember it so next time plays first try. Keeps history, favorite and genre.
     mutating func replaceURI(of old: Listen, with new: Listen) {
-        guard let i = listens.firstIndex(where: { $0.uri == old.uri }),
+        guard let i = index(of: old.uri),
               !listens.contains(where: { $0.uri == new.uri }) else { return }
         listens[i].uri = new.uri
         listens[i].metadata = new.metadata
         save()
+    }
+
+    /// Folds copies of the same channel (same TuneIn ID, or same item under another account
+    /// link or flags) into one. Older builds could add a copy when a play was recorded under a
+    /// slightly different URI. Keeps the favorite copy's URI (else the first), every play, the favorite, and any
+    /// genre you set. Returns how many copies were removed.
+    @discardableResult
+    mutating func mergeDuplicates() -> Int {
+        var merged: [Listen] = []
+        var position: [String: Int] = [:]
+        for l in listens {
+            let key = Self.matchKey(of: l)
+            guard let i = position[key] else {
+                position[key] = merged.count
+                merged.append(l)
+                continue
+            }
+            var keep = merged[i]
+            // Prefer the favorite's URI and title, since that's the copy you chose.
+            if l.isFavorite && !keep.isFavorite {
+                keep.uri = l.uri; keep.metadata = l.metadata; keep.title = l.title
+                keep.fromSonos = l.fromSonos
+            }
+            keep.isFavorite = keep.isFavorite || l.isFavorite
+            keep.plays = Array((keep.plays + l.plays).sorted().suffix(200))
+            keep.lastStarted = [keep.lastStarted, l.lastStarted].compactMap { $0 }.max()
+            keep.genre = keep.genre ?? l.genre
+            keep.artURL = keep.artURL ?? l.artURL
+            keep.tuneInGenre = keep.tuneInGenre ?? l.tuneInGenre
+            keep.tuneInLookedUp = keep.tuneInLookedUp ?? l.tuneInLookedUp
+            keep.artistGenre = keep.artistGenre ?? l.artistGenre
+            keep.artistGenreChecked = keep.artistGenreChecked ?? l.artistGenreChecked
+            merged[i] = keep
+        }
+        let removed = listens.count - merged.count
+        listens = merged
+        return removed
     }
 
     private func save() {
@@ -257,7 +308,7 @@ struct LibraryStore {
     mutating func markStarted(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)
-        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        guard let i = index(of: listen.uri) else { return }
         listens[i].lastStarted = Date()
         save()
     }
