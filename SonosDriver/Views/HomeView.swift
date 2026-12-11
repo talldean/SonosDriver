@@ -6,6 +6,7 @@ struct HomeView: View {
     /// Opens the Rooms sheet owned by ContentView (same as the speaker button).
     @Binding var showRooms: Bool
     @State private var showTuneInSearch = false
+    @State private var showChannelSearch = false
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
 
@@ -48,9 +49,13 @@ struct HomeView: View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
         .safeAreaInset(edge: .bottom) { NowPlayingBar() }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
+            }
             ToolbarItem(placement: .topBarTrailing) { addMenu }
         }
         .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
+        .sheet(isPresented: $showChannelSearch) { ChannelSearchView() }
         .onChange(of: source) { _, _ in model.genreFilter = nil }
         .overlay(alignment: .top) {
             if let toast {

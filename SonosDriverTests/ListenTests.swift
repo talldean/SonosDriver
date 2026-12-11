@@ -101,4 +101,16 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertTrue(mix.needsQueue)
         XCTAssertEqual(mix.service, "SoundCloud")
     }
+
+    func testChannelSearchMatchesNameSourceAndGenre() {
+        let kexp = Fixture.station("s1", "KEXP", genre: .rock, favorite: false)
+        let mix = Fixture.playlist("m", "Jazz Mix", genre: .jazz, favorite: true)
+        let all = [kexp, mix]
+        let genre: (Listen) -> Genre = { $0.effectiveGenre }
+        XCTAssertEqual(ChannelSearchView.matches(for: "kex", in: all, genre: genre).map(\.title), ["KEXP"])
+        XCTAssertEqual(ChannelSearchView.matches(for: "youtube jazz", in: all, genre: genre).map(\.title), ["Jazz Mix"])
+        XCTAssertEqual(ChannelSearchView.matches(for: "rock", in: all, genre: genre).map(\.title), ["KEXP"])
+        XCTAssertEqual(ChannelSearchView.matches(for: "", in: all, genre: genre).map(\.title), ["Jazz Mix", "KEXP"],
+                       "favorites first")
+    }
 }

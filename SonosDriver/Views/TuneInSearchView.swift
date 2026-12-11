@@ -3,10 +3,15 @@ import SwiftUI
 struct TuneInSearchView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
+    @State private var query: String
     @State private var results: [TuneIn.SearchResult] = []
     @State private var searching = false
     @State private var error: String?
+
+    /// `initialQuery` starts a search right away (from Search Channels).
+    init(initialQuery: String = "") {
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         NavigationStack {
@@ -35,6 +40,7 @@ struct TuneInSearchView: View {
             .overlay { if searching { ProgressView() } }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Channel name, genre, or city")
             .onSubmit(of: .search) { Task { await search() } }
+            .task { if !query.isEmpty { await search() } }
             .navigationTitle("Find a TuneIn Channel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
