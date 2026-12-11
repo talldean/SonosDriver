@@ -78,7 +78,7 @@ final class LibraryStoreTests: SandboxedTestCase {
     /// The same mix saved twice in Sonos Favorites, under two unrelated links.
     private static let savedTwice = [
         Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: "x-sonos-http:track%3a111.mp3?sid=160&flags=8224&sn=7", metadata: "", artURL: nil),
-        Listen(title: "Sam Feldt -  Winterdromen (mixtape)", uri: "x-sonos-http:track%3a222.mp3?sid=160&flags=8224&sn=7", metadata: "", artURL: nil),
+        Listen(title: "Sam Feldt -  Winterdromen (Mixtape)", uri: "x-sonos-http:track%3a222.mp3?sid=160&flags=8224&sn=7", metadata: "", artURL: nil),
     ]
 
     func testSonosFavoritesSavedTwiceImportOnce() {
@@ -89,6 +89,11 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.replaceFavorites(with: Self.savedTwice), 1)
         XCTAssertEqual(store.replaceSonosFavorites(with: Self.savedTwice), 1)
         XCTAssertEqual(store.listens.count, 1)
+    }
+
+    func testTitlesThatDifferOnlyInCaseAreDifferentPlaylists() {
+        let a = Fixture.playlist("AAA", "Retro Cocktail Party"), b = Fixture.playlist("BBB", "Retro cocktail party")
+        XCTAssertEqual(LibraryStore.withoutDuplicates([a, b]).count, 2)
     }
 
     func testSameTitleFromDifferentServicesIsKept() {

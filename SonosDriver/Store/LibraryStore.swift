@@ -134,11 +134,13 @@ struct LibraryStore {
         return identity(of: listen.uri)
     }
 
-    /// Same service and same title, ignoring case and spacing. Sonos Favorites can hold the same
+    /// Same service and same title, ignoring extra spacing. Sonos Favorites can hold the same
     /// thing twice under two different links (a SoundCloud mix saved twice, for example), and
     /// those two links share nothing else.
     static func titleKey(of listen: Listen) -> String {
-        let words = listen.title.lowercased().split(whereSeparator: { $0.isWhitespace })
+        // Case counts: "Retro Cocktail Party" and "Retro cocktail party" are two different
+        // YouTube Music playlists in Dean's Sonos Favorites (0.88). Extra spaces don't count.
+        let words = listen.title.split(whereSeparator: { $0.isWhitespace })
         return listen.service + "|" + words.joined(separator: " ")
     }
 

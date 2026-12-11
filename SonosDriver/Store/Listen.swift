@@ -38,6 +38,10 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Single tracks (a SoundCloud mix, a YouTube Music song) also go through the queue.
     var needsQueue: Bool { Self.kind(for: uri) == .playlist }
 
+    /// Containers the Sonos app plays directly rather than through the queue: Audible books
+    /// (seen on Dean's speakers: CurrentURI x-rincon-cpcontainer:101340c8reftitle%3a…?sid=239).
+    var playsDirectly: Bool { service == "Audible" && uri.hasPrefix("x-rincon-cpcontainer:") }
+
     /// Single-track URI forms. SoundCloud favorites are usually one long track or mix.
     static let trackPrefixes = ["x-sonos-http:", "x-sonosapi-hls-static:", "x-sonos-spotify:"]
 

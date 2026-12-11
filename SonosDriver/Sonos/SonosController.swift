@@ -194,6 +194,12 @@ struct SonosController {
 
     static func play(_ listen: Listen, on group: SonosGroup) async throws {
         let client = SOAPClient(host: group.coordinator.host)
+        if listen.playsDirectly {
+            // Audible books: the Sonos app hands the book itself to the speaker (not the queue),
+            // which lets Audible pick up where you left off.
+            try await playDirectly(listen, on: group)
+            return
+        }
         if listen.needsQueue {
             // Playlists: replace the queue, then play from the top.
             try await client.call(.avTransport, "RemoveAllTracksFromQueue", [("InstanceID", "0")])
