@@ -128,6 +128,26 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.enabledOnly().listens.count, 3, "turning it back on brings everything back")
     }
 
+    // MARK: Settings › Genres
+
+    func testTurnedOffGenreIsHiddenNotDeleted() {
+        let store = store([Fixture.station("s1", "KEXP", genre: .rock), Fixture.playlist("abc", "Soul Jazz", genre: .jazz)])
+        XCTAssertEqual(store.enabledOnly(disabled: [], disabledGenres: [.rock]).listens.map(\.title), ["Soul Jazz"])
+        LibraryStore.disabledGenres = [.jazz]
+        XCTAssertEqual(store.enabledOnly().listens.map(\.title), ["KEXP"])
+        XCTAssertEqual(LibraryStore.disabledGenres, [.jazz], "saved")
+        LibraryStore.disabledGenres = []
+        XCTAssertEqual(store.enabledOnly().listens.count, 2, "turning it back on brings everything back")
+        XCTAssertEqual(store.listens.count, 2, "nothing is deleted")
+    }
+
+    func testGenresListShowsGenresWithChannelsPlusTurnedOffInMenuOrder() {
+        let store = store([Fixture.station("s1", "KEXP", genre: .rock), Fixture.playlist("abc", "Soul Jazz", genre: .jazz)])
+        XCTAssertEqual(store.allGenres(disabled: []), [.jazz, .rock])
+        XCTAssertEqual(store.allGenres(disabled: [.mixed, .chill]), [.chill, .jazz, .rock, .mixed])
+        XCTAssertEqual(store.channelsByGenre[.rock], 1)
+    }
+
     func testSourcesListShowsOnlySourcesWithChannelsPlusTurnedOff() {
         var store = store([Fixture.playlist("abc", "Mix"), Fixture.station("s24861", "KEXP")])
         XCTAssertEqual(store.allSources(disabled: []), ["TuneIn", "YouTube Music"], "no SoundCloud or Spotify without channels")

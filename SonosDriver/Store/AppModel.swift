@@ -36,6 +36,18 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    func isGenreEnabled(_ genre: Genre) -> Bool { !LibraryStore.disabledGenres.contains(genre) }
+
+    /// Turns a genre on or off (Settings › Genres). Off hides its channels everywhere; nothing is deleted.
+    func setGenre(_ genre: Genre, enabled: Bool) {
+        objectWillChange.send()
+        if enabled { LibraryStore.disabledGenres.remove(genre) }
+        else {
+            LibraryStore.disabledGenres.insert(genre)
+            if genreFilter == genre { genreFilter = nil }   // back to all genres
+        }
+    }
     @Published var lastError: String?
 
     private static let defaults = UserDefaults.standard

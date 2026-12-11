@@ -76,8 +76,31 @@ struct LibraryStore {
 
     /// The library without channels from sources you turned off in Settings › Sources. Never
     /// saved, so turning a source back on brings everything back as it was.
-    func enabledOnly(disabled: Set<String> = LibraryStore.disabledSources) -> LibraryStore {
-        disabled.isEmpty ? self : LibraryStore(listens: listens.filter { !disabled.contains($0.service) })
+    /// Genres turned off in Settings › Genres hide their channels the same way.
+    func enabledOnly(disabled: Set<String> = LibraryStore.disabledSources,
+                     disabledGenres: Set<Genre> = LibraryStore.disabledGenres) -> LibraryStore {
+        if disabled.isEmpty && disabledGenres.isEmpty { return self }
+        return LibraryStore(listens: listens.filter {
+            !disabled.contains($0.service) && !disabledGenres.contains($0.effectiveGenre)
+        })
+    }
+
+    /// Genres turned off in Settings › Genres.
+    static var disabledGenres: Set<Genre> {
+        get { Set((UserDefaults.standard.stringArray(forKey: "disabledGenres") ?? []).compactMap(Genre.init(rawValue:))) }
+        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "disabledGenres") }
+    }
+
+    /// The genres for Settings › Genres: every genre you have a channel in, plus any you turned
+    /// off, in the Genre menu's order (A–Z, News & Talk and Mixed last).
+    func allGenres(disabled: Set<Genre> = LibraryStore.disabledGenres) -> [Genre] {
+        let present = Set(listens.map(\.effectiveGenre)).union(disabled)
+        return Genre.pickerOrder.filter(present.contains)
+    }
+
+    /// How many channels are in each genre.
+    var channelsByGenre: [Genre: Int] {
+        listens.reduce(into: [:]) { $0[$1.effectiveGenre, default: 0] += 1 }
     }
 
     /// Sources (service names, like "SoundCloud") turned off in Settings › Sources.

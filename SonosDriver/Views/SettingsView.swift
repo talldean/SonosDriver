@@ -83,6 +83,27 @@ struct SettingsView: View {
                     Text("Turning off a Source hides it everywhere until you turn it back on here.")
                 }
 
+                Section {
+                    let counts = model.library.channelsByGenre
+                    ForEach(model.library.allGenres()) { genre in
+                        Toggle(isOn: Binding(
+                            get: { model.isGenreEnabled(genre) },
+                            set: { model.setGenre(genre, enabled: $0) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(genre.rawValue)
+                                let n = counts[genre] ?? 0
+                                Text(n == 1 ? "1 channel" : "\(n) channels")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Genres")
+                } footer: {
+                    Text("Turning off a Genre hides it everywhere until you turn it back on here.")
+                }
+
                 Section("Diagnostics") {
                     HStack {
                         Button {
