@@ -66,3 +66,11 @@ The project uses Xcode 16 folder-synced groups, so new files dropped into `Sonos
 - Your own collections and tags on top of Sonos favorites
 - Time-of-day suggestions (morning radio, evening playlist)
 - Alarms and sleep timer
+
+## Put it on your iPhone
+
+```
+./deploy.sh
+```
+
+Pulls the latest from GitHub, builds for your connected (cable or Wi-Fi) iPhone, installs it and launches it. Pass a device name to pick one (`./deploy.sh "Dean's iPhone"`), or `--list` to see devices.

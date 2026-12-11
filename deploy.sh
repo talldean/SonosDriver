@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# deploy.sh — pull the latest SonosDriver, build it, and put it on your iPhone.
+#
+# Usage:
+#   ./deploy.sh                 # auto-pick the connected (USB or Wi-Fi) iPhone
+#   ./deploy.sh "Dean's iPhone" # pick a device by name, UDID or identifier
+#   ./deploy.sh --list          # show the devices Xcode can see
+#   NO_PULL=1 ./deploy.sh       # skip git pull (deploy local edits)
+#
+# Needs Xcode 15+ (for `xcrun devicectl`), the iPhone paired with this Mac,
+# Developer Mode on, and the phone unlocked when the app launches.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+PROJECT="SonosDriver.xcodeproj"
+SCHEME="SonosDriver"
+CONFIG="Debug"
+BUNDLE_ID="com.talldean.SonosDriver"
+DERIVED="$ROOT/build/DerivedData"
+APP="$DERIVED/Build/Products/${CONFIG}-iphoneos/SonosDriver.app"
+LOG="$ROOT/build/xcodebuild.log"
+
+red()   { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+green() { printf '\033[32m%s\033[0m\n' "$*"; }
+step()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+die()   { red "Error: $*"; exit 1; }
+
+command -v xcodebuild >/dev/null || die "xcodebuild not found. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app"
+xcrun --find devicectl >/dev/null 2>&1 || die "xcrun devicectl not found. It needs Xcode 15 or later."
+command -v python3 >/dev/null || die "python3 not found. Run: xcode-select --install"
+
+# ---- Find devices -----------------------------------------------------------
+# Prints one line per iPhone/iPad: udid<TAB>identifier<TAB>name<TAB>state
+list_devices() {
+  local json; json="$(mktemp)"
+  xcrun devicectl list devices --json-output "$json" >/dev/null 2>&1 || { rm -f "$json"; return 1; }
+  python3 - "$json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+for d in data.get("result", {}).get("devices", []):
+    hw = d.get("hardwareProperties", {})
+    if hw.get("platform") != "iOS":
+        continue
+    udid = hw.get("udid") or ""
+    ident = d.get("identifier") or ""
+    name = d.get("deviceProperties", {}).get("name") or hw.get("marketingName") or "?"
+    state = d.get("connectionProperties", {}).get("tunnelState") or "unknown"
+    print(f"{udid}\t{ident}\t{name}\t{state}")
+PY
+  rm -f "$json"
+}
+
+if [[ "${1:-}" == "--list" ]]; then
+  list_devices | awk -F'\t' '{printf "%-30s %-12s %s\n", $3, $4, $1}'
+  exit 0
+fi
+
+# ---- 1. Pull ------------------------------------------------------------------
+if [[ -z "${NO_PULL:-}" ]]; then
+  step "Pulling latest from GitHub"
+  if ! git pull --ff-only; then
+    die "git pull failed. If you have local edits, commit or stash them (git stash), or run with NO_PULL=1."
+  fi
+fi
+
+BUILD_STRING="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
+echo "Build: ${BUILD_STRING:-unknown}"
+
+# ---- 2. Pick device ----------------------------------------------------------
+step "Finding your iPhone"
+DEVICES="$(list_devices || true)"
+[[ -n "$DEVICES" ]] || die "No iPhone found. Plug it in with a cable (or have it on the same Wi-Fi after pairing once in Xcode > Window > Devices and Simulators), unlock it, and tap Trust."
+
+WANT="${1:-}"
+if [[ -n "$WANT" ]]; then
+  MATCH="$(printf '%s\n' "$DEVICES" | awk -F'\t' -v w="$WANT" '$1==w || $2==w || tolower($3)==tolower(w)' | head -1)"
+  [[ -n "$MATCH" ]] || { red "No device matching \"$WANT\". Devices I can see:"; printf '%s\n' "$DEVICES" | awk -F'\t' '{print "  " $3 " (" $4 ")"}' >&2; exit 1; }
+else
+  # Prefer a device that is connected right now; otherwise take the first one.
+  MATCH="$(printf '%s\n' "$DEVICES" | awk -F'\t' '$4=="connected"' | head -1)"
+  [[ -n "$MATCH" ]] || MATCH="$(printf '%s\n' "$DEVICES" | head -1)"
+fi
+
+UDID="$(cut -f1 <<<"$MATCH")"
+DEVICE_ID="$(cut -f2 <<<"$MATCH")"
+NAME="$(cut -f3 <<<"$MATCH")"
+STATE="$(cut -f4 <<<"$MATCH")"
+[[ -n "$UDID" ]] || die "Couldn't read a UDID for \"$NAME\". Open Xcode > Window > Devices and Simulators once so it finishes preparing the phone."
+echo "Using: $NAME ($STATE)"
+if [[ "$STATE" != "connected" ]]; then
+  echo "Note: $NAME isn't connected right now. Unlock it and keep it on the same Wi-Fi (or plug it in)."
+fi
+
+# ---- 3. Build ------------------------------------------------------------------
+step "Building $SCHEME for $NAME (log: build/xcodebuild.log)"
+mkdir -p "$ROOT/build"
+if ! xcodebuild \
+      -project "$PROJECT" \
+      -scheme "$SCHEME" \
+      -configuration "$CONFIG" \
+      -destination "id=$UDID" \
+      -derivedDataPath "$DERIVED" \
+      -allowProvisioningUpdates \
+      build >"$LOG" 2>&1; then
+  if grep -qiE "No Account|requires a development team|No profiles for|Signing for .* requires|provisioning profile|code ?sign" "$LOG"; then
+    red "Signing isn't set up for this Mac yet."
+    red "Fix once: open $PROJECT in Xcode, select the SonosDriver target > Signing & Capabilities,"
+    red "check 'Automatically manage signing', pick your Team, and sign in under Xcode > Settings > Accounts."
+  elif grep -qiE "Developer Mode|is not available|Unable to find a destination|device is locked" "$LOG"; then
+    red "Xcode can't use $NAME. Unlock it, and check Settings > Privacy & Security > Developer Mode is on."
+  fi
+  red "Build failed. Last lines of the log:"
+  grep -E "error:|BUILD FAILED" "$LOG" | tail -15 >&2 || tail -20 "$LOG" >&2
+  exit 1
+fi
+[[ -d "$APP" ]] || die "Build said it succeeded but $APP is missing."
+green "Built."
+
+# ---- 4. Install & launch -------------------------------------------------------
+step "Installing on $NAME"
+xcrun devicectl device install app --device "$DEVICE_ID" "$APP" \
+  || die "Install failed. Unlock the phone and try again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
+
+step "Launching"
+if ! xcrun devicectl device process launch --device "$DEVICE_ID" --terminate-existing "$BUNDLE_ID"; then
+  red "Installed, but couldn't launch it (the phone is probably locked, or the developer profile isn't trusted yet). Open SonosDriver on the phone yourself."
+fi
+
+green ""
+green "Done. $NAME is running SonosDriver build: ${BUILD_STRING:-unknown}"
+green "(Check Settings > Diagnostics in the app to confirm.)"
