@@ -4,12 +4,12 @@ import Foundation
 enum Genre: String, Codable, CaseIterable, Identifiable {
     case jazz = "Jazz"
     case rock = "Rock"
-    case electronic = "Electronic & Dance"
+    case electronic = "Electronic"
     case hipHop = "Hip-Hop"
     case pop = "Pop"
     case rnb = "R&B & Soul"
     case classical = "Classical"
-    case country = "Country & Folk"
+    case country = "Country"
     case latin = "Latin & World"
     case chill = "Chill"
     case talk = "News & Talk"
@@ -17,11 +17,12 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Reads saved genres, including names from older builds ("Electronic" before 0.55).
+    /// Reads saved genres, including longer names from older builds (0.55 to 0.66).
     init(from decoder: Decoder) throws {
         let name = try decoder.singleValueContainer().decode(String.self)
         switch name {
-        case "Electronic": self = .electronic
+        case "Electronic & Dance": self = .electronic
+        case "Country & Folk": self = .country
         default: self = Genre(rawValue: name) ?? .mixed
         }
     }

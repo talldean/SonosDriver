@@ -71,10 +71,11 @@ final class GenreTests: XCTestCase {
 
     // MARK: Renames and TuneIn genres
 
-    func testOldElectronicNameStillLoads() throws {
-        let decoded = try JSONDecoder().decode([Genre].self, from: Data(#"["Electronic","Jazz","Electronic & Dance"]"#.utf8))
-        XCTAssertEqual(decoded, [.electronic, .jazz, .electronic])
-        XCTAssertEqual(Genre.electronic.rawValue, "Electronic & Dance")
+    func testOldLongGenreNamesStillLoad() throws {
+        let decoded = try JSONDecoder().decode([Genre].self, from: Data(#"["Electronic","Jazz","Electronic & Dance","Country & Folk","Country"]"#.utf8))
+        XCTAssertEqual(decoded, [.electronic, .jazz, .electronic, .country, .country])
+        XCTAssertEqual(Genre.electronic.rawValue, "Electronic")
+        XCTAssertEqual(Genre.country.rawValue, "Country")
     }
 
     func testTuneInGenreNames() {
