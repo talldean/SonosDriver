@@ -1,6 +1,6 @@
 # Sonos Driver
 
-**Stable: 1.16** (git tag `stable-1.16`, Dec 11, 2026). Good enough to use day to day; return here if a later build misbehaves.
+**Stable: 1.16** (code commit `645c08d`, Dec 11, 2026). Good enough to use day to day; return here if a later build misbehaves.
 
 A personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built favorites-first: open it, tap a favorite, music plays.
 
