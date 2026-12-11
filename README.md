@@ -1,34 +1,22 @@
 # Sonos Driver
 
-**Stable: 1.16** (code commit `645c08d`, Dec 11, 2026). Good enough to use day to day; return here if a later build misbehaves.
+**Stable: 1.16** (code commit `645c08d`, Dec 11, 2026). First good-enough version to daily drive.
 
-A personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built favorites-first: open it, tap a favorite, music plays.
+This is a personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built for more control of your favorites; loading them from the Sonos, automatically categorizing into genres, while making suggestions-of-favorites based on whatever data it can find.  
 
-## What v0.2 does
+If you don't like a single flat list of favorites sorted by when you favorited them, this is probably worth a try.
 
-The app is built around **listens**: a radio station or a playlist, treated the same way. A TuneIn station and a YouTube Music playlist are both one tap.
+## What It Does
 
-- **Home screen**: Suggested Listens, New Channels, Recent Plays, Favorite Stations, Favorite Playlists. New Channels shows up to five favorites added in the last 48 hours that you haven't played yet (playing one long enough to land in Recent takes it out); it's hidden when empty. Clear and Reload doesn't count as adding.
-- **Shuffle Favorites**: the shuffle button at the right of the Favorites heading puts the channels in each Favorites row in a random order and lights up, with the cards lifting and sliding into their new places. Tap it again to go back to the normal order. Each time you turn it on you get a new order.
-- **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month. On day one it shows your favorites.
-- **Genres**: Suggested has genre chips (Right Now, Jazz, Rock, Electronic, …) showing only genres you have something in. Favorite Playlists are grouped into a row per genre; Favorite Stations stay one flat list for flipping. Genre is guessed from the title and description, and you can change it with a long-press → Genre.
-- **Adding things** (the + menu):
-  - *Add New From Sonos Favorites*: adds anything in Sonos Favorites that isn't here yet. The app does not depend on Sonos Favorites after that.
-  - *Find a TuneIn Channel*: searches TuneIn's public directory, then play or heart a station.
-  - *Save What's Playing*: saves the current room's station as a favorite.
-- **Station flipping**: while a station is playing, Next/Previous (or a swipe on the now-playing bar) jump to your next/previous favorite station, like car radio presets. On a playlist they skip tracks as usual. A play only counts toward Suggested after a minute, so skipped stations don't skew it.
-- Long-press any tile for **Add/Remove Favorite**, **Play in…** another room, or **Remove**.
-- **Finds your system automatically** with Bonjour (`_sonos._tcp`), or you can type a speaker IP in Settings.
-- **Now playing bar** with art, title/artist (radio shows the current song plus station), previous/play/pause/next, and group volume with mute.
-- **Repeat**: while a playlist is playing, a repeat button sits at the top right of the now playing bar. Tap it to have Sonos play the whole playlist again when it ends (it lights up); tap again to stop. Shuffle is left as it was. It's hidden for radio and Audible books, and shows the speaker's current setting, even one set in the Sonos app. The Lock Screen and Dynamic Island have the same button.
-- **Rooms**: pick which room or group you control, and toggle other rooms into or out of the group.
+- **Home screen**: Suggested Listens, New Channels, Recent Plays, Favorite Stations, Favorite Playlists. Show your existing favorites in large categories.
+- **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month.
+- **Genres**: split your music into roughly 12 categories, so it's easier to look for what you want right now, and when you fast forward to the next channel, you get something from the same genre, not something utterly random.  Genres are guessed from a variety of sources, and you can manually update when those miss.
+- **Lock Screen and Widgets** get the same controls without needing to open the app.
 
-Your library and play history live on the phone (`library.json` in the app's Documents folder).
+### Known Gaps
 
-### Known gaps (being tested on the real speakers)
-
-- YouTube Music search and browse inside the app: Google may block third-party access to its Sonos music API.
-- Saving a YouTube Music playlist while it plays: Sonos reports a playlist as "the queue", so the original playlist ID has to be recovered another way.
+- YouTube Music limits some functionality to the official Sonos app; if you want to look for new favorites, go there, then click the plus button at the top right here to re-import updates.
+- Sonos doesn't let anyone see Audible books in your favorites.  If you're already playing one, you can click the plus button at the top right to import the currently playing thing, which works for Audible.  
 
 ## Run it
 
@@ -37,8 +25,6 @@ Your library and play history live on the phone (`library.json` in the app's Doc
 3. Select the **SonosDriver** target → *Signing & Capabilities* → choose your Team (a free Apple ID works; the app then needs re-installing every 7 days). Change the bundle ID if Xcode asks.
 4. Plug in your iPhone (enable Developer Mode on it), pick it as the run destination, press ▶.
 5. On first launch, allow **Local Network** access. If you said no, turn it on in iOS Settings → Sonos Driver.
-
-The iOS Simulator can also reach your speakers when the Mac is on the same network.
 
 ## How it works
 
@@ -86,44 +72,23 @@ Kept current with every change: done items come off, new ones go on.
 17. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
 18. Backup and sync: Favorites in iCloud so they survive a reinstall and show up on the iPad.
 19. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
-20. Look at app groups with paid accounts to join widgets to main app more smoothly.
-21. Report a bug functionality/feedback somewhere.
-
-## How Audible is different
-
-Audible books don't work like the other sources:
-
-- **Not in the speakers' favorites.** The Sonos favorites list on the speakers leaves Audible books out (only Sonos's cloud keeps them), so "Add New From Sonos Favorites" can't import them.
-- **Added when played.** While SonosDriver is open, any Audible book playing in the Sonos app is saved as a favorite Channel automatically, with a short "Added" message. A book you remove stays removed.
-- **Always Audiobooks.** Books go in the Audiobooks genre unless you pick another one.
-- **Played directly.** Books start straight away instead of going through the queue, and Audible keeps your place, so a book picks up where you left off.
+20. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly.
+21. Feedback: Report a bug functionality/feedback somewhere.
 
 ## How genres are picked
 
-In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; radio stations instead count the genre of each song's artist while they play, and once one genre has at least 5 songs and 40% of them it becomes the station's genre, re-decided as more songs are heard), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name or description (whole words; if they point to more than one genre, Mixed); otherwise Mixed.
+- If you specify a genre, manual overrides are used first.
+- If the source gave a genre, that's used next.
+- If there's just nothing, it starts in Mixed.
+- For things in Mixed, when they play the first time, it tries to understand the genre.
+  - If it's a playlist and not just a single track or station, use the first five tracks.
+  - For each individual track or station, use iTunes public API, then MusicBrainz, then Wikidata to assess possible genres.
+  - If those all fail, try to guess from the description.
+  - If that fails, just leave it in Mixed.
 
-## Lock Screen and Dynamic Island
+## Lock Screen and Widgets
 
-While something plays, the app shows a Live Activity with the same controls as the Now Playing bar: channel and track skip, play/pause, mute, and volume - / +, plus buttons at the top right: repeat (playlists only, lit when on), refresh (re-reads the speakers now) and open the app. It's built by the SonosDriverWidgets extension (code shared with the app is in `Shared/`).
-
-It updates while the app is open, after you press one of its buttons (iOS wakes the app briefly to run it), and whenever iOS gives the app background refresh time (iOS picks when; often every 15 minutes to a few hours). Changes made elsewhere, such as a new track in a playlist or the Sonos app, show up at the next of those, or when you tap refresh. Live updates while the app is asleep would need a push server. It works with a free Personal Team; no App Group or paid account is needed.
-
-## Home Screen widget
-
-A Now Playing widget in small and medium sizes: cover art, what's playing, the room, play/pause, track skip and repeat for playlists, and (medium) next/previous Channel plus the Lock Screen's refresh and open-the-app buttons at the top right, and volume: mute, − and + (5 at a time) around a level bar, since widgets can't hold a slider. Long-press it and choose Edit Widget to pin it to a room. Left empty, it sticks to the group it showed last, even when paused, and only switches when another group starts playing (for example, when you start something in another room from the app). It can't see which room the app has selected, so picking a different room in the app without playing anything there doesn't move it.
-
-There's no App Group on a free Personal Team, so the widget can't read the app's data. It finds the speakers itself and asks them what's playing, and its play/pause, skip and repeat buttons go straight to the speaker. Next/previous Channel need your library, so those wake the app like the Lock Screen buttons do. Play and pause go straight to the speaker from the widget. Only the app can start the Lock Screen controls, so after starting music from the widget they appear the next time the app runs. (Routing play through the app to start them opened the app instead and didn't play, so that was dropped.) iOS refreshes the widget after you tap a button, when the app sees something new playing, and otherwise about every 15 minutes or more.
-
-### Button feedback
-
-On the Lock Screen and the widget, play/pause, repeat, mute and volume change their look the moment you tap them. About 8 seconds later they're checked against the speakers and corrected if needed (speakers can take a few seconds to report a change). Skips can't be predicted, so those update once the speakers answer.
-
-## Ideas for next versions
-
-- Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")
-- Your own collections and tags on top of Sonos favorites
-- Time-of-day suggestions (morning radio, evening playlist)
-- Alarms and sleep timer
+ - This doesn't run a push server/public server.  So the lock screen and widgets may slip out-of-date; they each have a circular-arrow "refresh" button, if you click that, they'll update.
 
 ## Put it on your iPhone
 
