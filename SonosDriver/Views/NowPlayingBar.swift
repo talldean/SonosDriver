@@ -100,7 +100,7 @@ struct NowPlayingBar: View {
                         }
                     }
                 )
-                .tint(np.isMuted ? Color.mutedRed : nil)
+                .tint(np.isMuted ? Color.mutedRed : Color.accentColor)
                 Text("\(Int((dragVolume ?? Double(np.volume)).rounded()))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

@@ -28,7 +28,7 @@ struct SpeakerVolumesView: View {
                                 get: { Double(levels[player.id] ?? 0) },
                                 set: { setVolume(player, Int($0.rounded())) }
                             ), in: 0...100)
-                            .tint(muted[player.id] == true ? Color.mutedRed : nil)
+                            .tint(muted[player.id] == true ? Color.mutedRed : Color.accentColor)
                             Text("\(levels[player.id] ?? 0)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
