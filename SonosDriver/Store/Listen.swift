@@ -64,8 +64,8 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     static func service(uri: String, metadata: String, hint: String) -> String {
-        let text = (hint + " " + metadata).lowercased()
-        for (key, label) in discontinuedServices where text.contains(key) { return label }
+        let described = (hint + " " + metadata).lowercased()
+        for (key, label) in discontinuedServices where described.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
         if uri.hasPrefix("x-sonosapi-stream:"), TuneIn.guideID(in: uri) != nil { return "TuneIn" }
         if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
