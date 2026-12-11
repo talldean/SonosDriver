@@ -58,10 +58,6 @@ struct HomeView: View {
                 ToolbarItem(placement: .principal) { compactRoomButton }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { model.openSonosApp() } label: { SonosAppGlyph() }
-                    .accessibilityLabel("Open Sonos App")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
             }
             ToolbarItem(placement: .topBarTrailing) { addMenu }

@@ -37,7 +37,10 @@ struct ContentView: View {
                     }
                     .disabled(model.connection != .connected)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                // Sonos first, then Settings (Dean, 0.79); Search and + follow from HomeView.
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { model.openSonosApp() } label: { SonosAppGlyph() }
+                        .accessibilityLabel("Open Sonos App")
                     Button { showSettings = true } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
