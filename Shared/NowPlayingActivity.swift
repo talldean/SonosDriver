@@ -89,18 +89,28 @@ struct WidgetPlayPauseIntent: SetValueIntent, LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let client = SOAPClient(host: host)
         let args = [("InstanceID", "0")]
-        if value {
-            try await client.call(.avTransport, "Play", args + [("Speed", "1")])
-        } else {
-            try await client.call(.avTransport, "Pause", args)
+        func isPlaying() async -> Bool? {
+            guard let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] else { return nil }
+            return state == "PLAYING" || state == "TRANSITIONING"
         }
-        // Wait (up to about 6 s) for the speaker to report it, so the widget doesn't flip back.
-        for _ in 0..<12 {
-            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
-            if (state == "PLAYING" || state == "TRANSITIONING") == value { break }
-            try? await Task.sleep(for: .milliseconds(500))
+        // Go by what the speaker is really doing, not the toggle's value (1.12 trusted the value,
+        // and play stopped working from the widget). Only if the speaker can't be read, use the value.
+        let play = await isPlaying().map { !$0 } ?? value
+        for attempt in 0..<2 {
+            if play {
+                try? await client.call(.avTransport, "Play", args + [("Speed", "1")])
+            } else {
+                try? await client.call(.avTransport, "Pause", args)
+            }
+            // Wait (up to about 4 s) for the speaker to report it, so the widget doesn't flip back.
+            var done = false
+            for _ in 0..<8 {
+                if await isPlaying() == play { done = true; break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            if done || attempt == 1 { break }
         }
-        if value {
+        if play {
             await MainActor.run { PlaybackActionHandler.widgetHost = host }
             await PlaybackActionHandler.run(.startedFromWidget)
         }
