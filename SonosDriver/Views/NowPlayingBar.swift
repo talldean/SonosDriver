@@ -24,6 +24,17 @@ struct NowPlayingBar: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    if model.canRepeat {
+                        Button { model.toggleRepeat() } label: {
+                            Image(systemName: "repeat")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(np.isRepeating ? Color.white : Color.secondary)
+                                .frame(width: 32, height: 32)
+                                .background(np.isRepeating ? Color.accentColor : Color.clear, in: Circle())
+                                .contentShape(Circle())
+                        }
+                        .accessibilityLabel(np.isRepeating ? "Repeat is on" : "Repeat is off")
+                    }
                 }
 
                 // Row 2: transport controls.

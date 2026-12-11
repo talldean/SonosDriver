@@ -39,6 +39,11 @@ struct SonosController {
         try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Previous", [("InstanceID", "0")])
     }
 
+    static func setPlayMode(_ group: SonosGroup, _ mode: String) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "SetPlayMode",
+                                                                 [("InstanceID", "0"), ("NewPlayMode", mode)])
+    }
+
     // MARK: Volume (whole group)
 
     static func groupVolume(_ group: SonosGroup) async throws -> (Int, Bool) {
@@ -101,6 +106,7 @@ struct SonosController {
         np.sourceURI = media?["CurrentURI"] ?? ""
         np.trackURI = position["TrackURI"] ?? ""
         np.trackCount = Int(media?["NrTracks"] ?? "") ?? 0
+        np.playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
         let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first   // the station / container
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
         let host = group.coordinator.host
@@ -114,6 +120,7 @@ struct SonosController {
             ("Track album", track?.album ?? ""),
             ("Stream content", streamContent),
             ("Duration", position["TrackDuration"] ?? ""),
+            ("Play mode", np.playMode),
             ("TuneIn route", lastTuneInRoute),
         ]
 

@@ -469,6 +469,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Repeat only applies to the queue (playlists), not radio or books played directly.
+    var canRepeat: Bool { nowPlaying.isQueue && !nowPlaying.isStation }
+
+    /// Turns repeat-all on or off, keeping shuffle as it is.
+    func toggleRepeat() {
+        guard let group = selectedGroup, canRepeat else { return }
+        let mode = PlayMode.togglingRepeat(nowPlaying.playMode)
+        nowPlaying.playMode = mode
+        perform { try await SonosController.setPlayMode(group, mode) }
+    }
+
     func toggleMute() {
         guard let group = selectedGroup else { return }
         let muted = !nowPlaying.isMuted

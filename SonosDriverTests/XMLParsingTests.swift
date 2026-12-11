@@ -135,3 +135,23 @@ final class ZoneGroupParserTests: XCTestCase {
                       "an artist saved as radio by 0.92 gets its container back")
     }
 }
+
+final class PlayModeTests: XCTestCase {
+    func testRepeatTurnsOnAndOffAndKeepsShuffle() {
+        XCTAssertEqual(PlayMode.togglingRepeat("NORMAL"), "REPEAT_ALL")
+        XCTAssertEqual(PlayMode.togglingRepeat("REPEAT_ALL"), "NORMAL")
+        XCTAssertEqual(PlayMode.togglingRepeat("REPEAT_ONE"), "NORMAL")
+        XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE_NOREPEAT"), "SHUFFLE")
+        XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE"), "SHUFFLE_NOREPEAT")
+        XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE_REPEAT_ONE"), "SHUFFLE_NOREPEAT")
+        XCTAssertEqual(PlayMode.togglingRepeat(""), "REPEAT_ALL", "unknown mode counts as off")
+    }
+
+    func testOnlyTheQueueCanRepeat() {
+        var np = NowPlaying()
+        np.sourceURI = "x-rincon-queue:RINCON_000E58123456789001400#0"
+        XCTAssertTrue(np.isQueue)
+        np.sourceURI = "x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"
+        XCTAssertFalse(np.isQueue)
+    }
+}

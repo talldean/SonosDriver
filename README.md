@@ -18,6 +18,7 @@ The app is built around **listens**: a radio station or a playlist, treated the 
 - Long-press any tile for **Add/Remove Favorite**, **Play in…** another room, or **Remove**.
 - **Finds your system automatically** with Bonjour (`_sonos._tcp`), or you can type a speaker IP in Settings.
 - **Now playing bar** with art, title/artist (radio shows the current song plus station), previous/play/pause/next, and group volume with mute.
+- **Repeat**: while a playlist is playing, a repeat button sits at the top right of the now playing bar. Tap it to have Sonos play the whole playlist again when it ends (it lights up); tap again to stop. Shuffle is left as it was. It's hidden for radio and Audible books, and shows the speaker's current setting, even one set in the Sonos app.
 - **Rooms**: pick which room or group you control, and toggle other rooms into or out of the group.
 
 Your library and play history live on the phone (`library.json` in the app's Documents folder).
