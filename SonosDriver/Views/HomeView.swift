@@ -14,6 +14,8 @@ struct HomeView: View {
     @AppStorage("sourceFilter") private var source = SourceFilter.all
     /// Favorites shuffle: nil = normal order; a seed = shuffled (a new seed each time it's turned on).
     @State private var shuffleSeed: UInt64?
+    /// True for a moment while the Favorites cards lift and tilt during a shuffle.
+    @State private var shuffling = false
 
     var body: some View {
         let bySource = model.visibleLibrary.filtered(by: source)
@@ -206,9 +208,7 @@ struct HomeView: View {
             HStack {
                 header("Favorites")
                 Spacer()
-                Button {
-                    shuffleSeed = shuffleSeed == nil ? UInt64.random(in: 1...UInt64.max) : nil
-                } label: {
+                Button(action: toggleShuffle) {
                     Image(systemName: "shuffle")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(shuffleSeed == nil ? Color.secondary : Color.white)
@@ -230,7 +230,7 @@ struct HomeView: View {
                             .font(.headline)                       // below "Favorites" (title3 bold)
                             .foregroundStyle(.primary.opacity(0.85))
                             .padding(.horizontal)
-                        tiles(items)
+                        tiles(items, shuffleEffect: true)
                     }
                 }
             }
@@ -240,14 +240,41 @@ struct HomeView: View {
     /// Every section uses the same tile size, in a row you scroll sideways.
     static let tileWidth: CGFloat = 140
 
-    private func tiles(_ items: [Listen]) -> some View {
+    /// Shuffle on/off: the cards lift and tilt, slide to their new places, then settle.
+    private func toggleShuffle() {
+        guard !shuffling else { return }
+        Task { @MainActor in
+            withAnimation(.easeOut(duration: 0.15)) { shuffling = true }
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
+                shuffleSeed = shuffleSeed == nil ? UInt64.random(in: 1...UInt64.max) : nil
+            }
+            try? await Task.sleep(for: .milliseconds(380))
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { shuffling = false }
+        }
+    }
+
+    /// A small tilt per card, between -6 and 6 degrees, so the cards don't all lean the same way.
+    private func shuffleTilt(_ id: String) -> Double {
+        Double(id.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) & 0xFFFF } % 13) - 6
+    }
+
+    private func tiles(_ items: [Listen], shuffleEffect: Bool = false) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             // A plain HStack lays out every tile up front, so the row is as tall as its tallest
             // tile; a lazy one sized the row from the first few and cut later two-line titles.
             HStack(alignment: .top, spacing: 14) {
-                ForEach(items) { ListenTile(listen: $0, size: Self.tileWidth) }
+                ForEach(items) { item in
+                    let lifted = shuffleEffect && shuffling
+                    ListenTile(listen: item, size: Self.tileWidth)
+                        .scaleEffect(lifted ? 0.9 : 1)
+                        .rotationEffect(.degrees(lifted ? shuffleTilt(item.id) : 0))
+                        .offset(y: lifted ? -6 : 0)
+                        .shadow(color: .black.opacity(lifted ? 0.25 : 0), radius: lifted ? 8 : 0, y: lifted ? 4 : 0)
+                }
             }
             .padding(.horizontal)
+            .padding(.vertical, shuffleEffect ? 6 : 0)   // room for the lift and shadow
         }
     }
 
