@@ -77,6 +77,7 @@ Kept current with every change: done items come off, new ones go on.
 10. Soul Jazz, Anjuna: show playlist and track names in the title
 11. Youtube Music: can I import favorites from there somehow?
 12. Widgets: see if paid dev account can do better for play/lag/widget start.
+13. Larger widget that enables room selection?
 
 ## How Audible is different
 
