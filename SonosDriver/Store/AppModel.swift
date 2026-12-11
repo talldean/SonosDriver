@@ -299,7 +299,13 @@ final class AppModel: ObservableObject {
     }
 
     /// Track skip only means something for playlists; stations hide those buttons.
-    var canSkipTracks: Bool { !nowPlaying.isStation }
+    /// A single track (most SoundCloud channels) gets station-style controls too.
+    var canSkipTracks: Bool {
+        guard !nowPlaying.isStation, nowPlaying.trackCount != 1 else { return false }
+        if let playing = lastStartedListen, isCurrent(playing),
+           Listen.trackPrefixes.contains(where: playing.uri.hasPrefix) { return false }
+        return true
+    }
 
     func next() {
         guard let group = selectedGroup else { return }
