@@ -69,6 +69,7 @@ Kept current with every change: done items come off, new ones go on.
 4. Explain and improve how Suggested picks things
 5. Consider a push server to keep the Lock Screen controls up to date
 6. Better genre detection
+7. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
 
 ## Lock Screen and Dynamic Island
 

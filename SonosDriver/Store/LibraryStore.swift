@@ -43,8 +43,19 @@ struct LibraryStore {
     func listen(_ uri: String) -> Listen? {
         if let exact = listens.first(where: { $0.uri == uri }) { return exact }
         // Stations match by TuneIn ID, since the speaker and old favorites use other URI forms.
-        guard let id = TuneIn.guideID(in: uri) else { return nil }
-        return listens.first { $0.kind == .station && TuneIn.guideID(in: $0.uri) == id }
+        if let id = TuneIn.guideID(in: uri) {
+            return listens.first { $0.kind == .station && TuneIn.guideID(in: $0.uri) == id }
+        }
+        // Same item, other account link or flags (YouTube Music sn=21 vs sn=32): match by the
+        // part before "?" plus the service, so an import never adds it a second time.
+        let key = Self.identity(of: uri)
+        return listens.first { Self.identity(of: $0.uri) == key }
+    }
+
+    /// A URI without the account-specific parts of its query: "x-rincon-cpcontainer:1004004cABC|284".
+    static func identity(of uri: String) -> String {
+        let base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
+        return base + "|" + (queryValue("sid", in: uri) ?? "")
     }
 
     /// Adds or updates a listen. Keeps history and favorite flag if it already exists.

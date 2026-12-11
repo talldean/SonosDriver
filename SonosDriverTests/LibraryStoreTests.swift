@@ -326,4 +326,13 @@ final class LibraryStoreTests: SandboxedTestCase {
         store.setArtworkIfMissing(URL(string: "https://example.com/b.png")!, for: uri)
         XCTAssertEqual(store.listen(uri)?.artURL?.lastPathComponent, "a.png")
     }
+
+    func testImportDoesNotDuplicateTheSamePlaylistUnderAnotherAccount() {
+        var store = store([Listen(title: "Xmas", uri: "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=32",
+                                  metadata: "", artURL: nil)])
+        let sonosCopy = Listen(title: "Xmas", uri: "x-rincon-cpcontainer:1004004cXYZ?sid=284&flags=76&sn=21",
+                               metadata: "", artURL: nil)
+        XCTAssertEqual(importFavorites([sonosCopy], into: &store), 0)
+        XCTAssertEqual(store.listens.count, 1)
+    }
 }
