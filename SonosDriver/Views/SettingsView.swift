@@ -10,6 +10,20 @@ struct SettingsView: View {
     @State private var reloading = false
     @State private var reloadResult: String?
 
+    @State private var copiedDiagnostics = false
+
+    /// Everything in the Diagnostics section as plain text, to paste into a chat.
+    private var diagnosticsText: String {
+        var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
+        if !SonosController.lastSkippedFavorites.isEmpty {
+            parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
+        }
+        if !model.lastPlayFailure.isEmpty { parts.append("Last failed play:\n" + model.lastPlayFailure) }
+        let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
+        if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
+        return parts.joined(separator: "\n\n")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -70,6 +84,18 @@ struct SettingsView: View {
                 }
 
                 Section("Diagnostics") {
+                    HStack {
+                        Button {
+                            UIPasteboard.general.string = diagnosticsText
+                            copiedDiagnostics = true
+                        } label: {
+                            Label(copiedDiagnostics ? "Copied" : "Copy Diagnostics", systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        Spacer()
+                        ShareLink(item: diagnosticsText) { Label("Share", systemImage: "square.and.arrow.up") }
+                            .buttonStyle(.borderless)
+                    }
                     LabeledContent("Build", value: AppInfo.build)
                     if !SonosController.lastSkippedFavorites.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
