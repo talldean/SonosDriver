@@ -346,8 +346,8 @@ final class AppModel: ObservableObject {
                 try await SonosController.setGroupMute(group, !base.isMuted)
             case .toggleRepeat:
                 if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingRepeat(base.playMode)) }
-            case .refresh:
-                break   // the refresh below is the whole job
+            case .refresh, .startedFromWidget:
+                break   // the refresh below is the whole job (startedFromWidget returns earlier)
             }
         } catch {
             // Nothing to show on the Lock Screen; the refresh below shows the real state.
