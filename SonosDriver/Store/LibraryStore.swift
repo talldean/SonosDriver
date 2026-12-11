@@ -1,0 +1,178 @@
+import Foundation
+
+/// The source picker at the top of the home screen.
+enum SourceFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case youTubeMusic = "YouTube Music"
+    case tuneIn = "TuneIn"
+
+    var id: String { rawValue }
+}
+
+/// The app's own library of stations and playlists, with play history. Stored on the phone.
+struct LibraryStore {
+    private static let fileURL = URL.documentsDirectory.appendingPathComponent("library.json")
+    private(set) var listens: [Listen] = []
+
+    init() {
+        if let data = try? Data(contentsOf: Self.fileURL),
+           let decoded = try? JSONDecoder().decode([Listen].self, from: data) {
+            listens = decoded
+        }
+    }
+
+    private init(listens: [Listen]) { self.listens = listens }
+
+    /// A read-only view of the library limited to one source. Every home section is computed
+    /// from `listens`, so filtering here filters them all. Never saved.
+    func filtered(by source: SourceFilter) -> LibraryStore {
+        source == .all ? self : LibraryStore(listens: listens.filter { $0.service == source.rawValue })
+    }
+
+    /// Same idea for the genre chips; nil means all genres.
+    func filtered(by genre: Genre?) -> LibraryStore {
+        guard let genre else { return self }
+        return LibraryStore(listens: listens.filter { $0.effectiveGenre == genre })
+    }
+
+    func contains(_ uri: String) -> Bool { listen(uri) != nil }
+
+    func listen(_ uri: String) -> Listen? {
+        if let exact = listens.first(where: { $0.uri == uri }) { return exact }
+        // Stations match by TuneIn ID, since the speaker and old favorites use other URI forms.
+        guard let id = TuneIn.guideID(in: uri) else { return nil }
+        return listens.first { $0.kind == .station && TuneIn.guideID(in: $0.uri) == id }
+    }
+
+    /// Adds or updates a listen. Keeps history and favorite flag if it already exists.
+    mutating func upsert(_ incoming: Listen, favorite: Bool? = nil) {
+        let listen = TuneIn.normalized(incoming)
+        if let i = listens.firstIndex(where: { $0.uri == listen.uri }) {
+            var existing = listens[i]
+            existing.title = listen.title
+            existing.metadata = listen.metadata
+            existing.artURL = listen.artURL ?? existing.artURL
+            if let favorite { existing.isFavorite = favorite }
+            listens[i] = existing
+        } else {
+            var new = listen
+            if let favorite { new.isFavorite = favorite }
+            listens.append(new)
+        }
+        save()
+    }
+
+    mutating func recordPlay(_ incoming: Listen) {
+        let listen = TuneIn.normalized(incoming)
+        upsert(listen)
+        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        listens[i].plays.append(Date())
+        if listens[i].plays.count > 200 { listens[i].plays.removeFirst(listens[i].plays.count - 200) }
+        save()
+    }
+
+    mutating func toggleFavorite(_ listen: Listen) {
+        upsert(listen, favorite: !(self.listen(listen.uri)?.isFavorite ?? false))
+    }
+
+    mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
+        let listen = TuneIn.normalized(incoming)
+        upsert(listen)
+        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        listens[i].genre = genre
+        save()
+    }
+
+    mutating func remove(_ listen: Listen) {
+        listens.removeAll { $0.uri == listen.uri }
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(listens) {
+            try? data.write(to: Self.fileURL, options: .atomic)
+        }
+    }
+
+    // MARK: Home screen sections
+
+    /// The last five things you listened to for at least 15 seconds, newest first.
+    /// (The play history behind Suggested waits 30 seconds.)
+    var recent: [Listen] {
+        listens.compactMap { l in (l.lastStarted ?? l.lastPlayed).map { (l, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .prefix(5).map(\.0)
+    }
+
+    mutating func markStarted(_ incoming: Listen) {
+        let listen = TuneIn.normalized(incoming)
+        upsert(listen)
+        guard let i = listens.firstIndex(where: { $0.uri == listen.uri }) else { return }
+        listens[i].lastStarted = Date()
+        save()
+    }
+
+    /// Favorite stations in the order they appear on screen (genre row, then title),
+    /// so Next flips through them left to right, top to bottom.
+    var favoriteStations: [Listen] {
+        favoritesByGenre.flatMap(\.1).filter { $0.kind == .station }
+    }
+
+    var favoritePlaylists: [Listen] {
+        listens.filter { $0.isFavorite && $0.kind != .station }.sorted(by: Self.byTitle)
+    }
+
+    /// What you tend to play at this time of day and day of week, weighted toward recent habits.
+    /// Leaves out the first three items in Recent, so nothing shows up twice on screen.
+    func suggested(now: Date = Date(), genre: Genre? = nil) -> [Listen] {
+        let cal = Calendar.current
+        let nowMinutes = Double(cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now))
+        let isWeekend = cal.isDateInWeekend(now)
+        let inRecent = Set(recent.prefix(3).map(\.uri))
+
+        func score(_ listen: Listen) -> Double {
+            var total = 0.0
+            for play in listen.plays {
+                let mins = Double(cal.component(.hour, from: play) * 60 + cal.component(.minute, from: play))
+                var diff = abs(mins - nowMinutes)
+                diff = min(diff, 1440 - diff)                       // wrap around midnight
+                let timeMatch = exp(-pow(diff / 90, 2))             // within ~1.5 hours counts most
+                let dayMatch = cal.isDateInWeekend(play) == isWeekend ? 1.0 : 0.5
+                let ageDays = now.timeIntervalSince(play) / 86_400
+                let freshness = pow(0.5, ageDays / 30)              // habits fade over a month
+                total += timeMatch * dayMatch * freshness
+            }
+            return total + (listen.isFavorite ? 0.05 : 0)
+        }
+
+        let pool = listens.filter { genre == nil || $0.effectiveGenre == genre }
+        let scored = pool.filter { !inRecent.contains($0.uri) }
+            .map { ($0, score($0)) }
+            .filter { $0.1 > 0.05 }
+            .sorted { $0.1 > $1.1 }
+            .prefix(8)
+            .map(\.0)
+        // Not enough history: top up with favorites (then anything) in this genre.
+        if scored.count >= 4 { return scored }
+        let extras = pool.sorted { ($0.isFavorite ? 0 : 1, $0.title) < ($1.isFavorite ? 0 : 1, $1.title) }
+            .filter { l in !inRecent.contains(l.uri) && !scored.contains { $0.uri == l.uri } }
+        return Array((scored + extras).prefix(8))
+    }
+
+    /// Genres you actually have something in, in a stable order, for the Suggested chips.
+    var genres: [Genre] {
+        let present = Set(listens.map(\.effectiveGenre))
+        return Genre.allCases.filter(present.contains)
+    }
+
+    /// All favorites, stations and playlists together, one row per genre.
+    var favoritesByGenre: [(Genre, [Listen])] {
+        let favorites = listens.filter(\.isFavorite).sorted(by: Self.byTitle)
+        let groups = Dictionary(grouping: favorites, by: \.effectiveGenre)
+        return Genre.allCases.compactMap { g in groups[g].map { (g, $0) } }
+    }
+
+    private static func byTitle(_ a: Listen, _ b: Listen) -> Bool {
+        a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+    }
+}

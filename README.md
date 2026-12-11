@@ -1,0 +1,68 @@
+# Sonos Driver
+
+A personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built favorites-first: open it, tap a favorite, music plays.
+
+## What v0.2 does
+
+The app is built around **listens**: a radio station or a playlist, treated the same way. A TuneIn station and a YouTube Music playlist are both one tap.
+
+- **Home screen**: Suggested, Recent, Favorite Stations, Favorite Playlists.
+- **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month. On day one it shows your favorites.
+- **Genres**: Suggested has genre chips (Right Now, Jazz, Rock, Electronic, …) showing only genres you have something in. Favorite Playlists are grouped into a row per genre; Favorite Stations stay one flat list for flipping. Genre is guessed from the title and description, and you can change it with a long-press → Genre.
+- **Adding things** (the + menu):
+  - *Find a TuneIn Station*: searches TuneIn's public directory, then play or heart a station.
+  - *Save What's Playing*: saves the current room's station as a favorite.
+  - *Import from Sonos Favorites*: a one-time import of your existing stations and playlists. The app does not depend on Sonos Favorites after that.
+- **Station flipping**: while a station is playing, Next/Previous (or a swipe on the now-playing bar) jump to your next/previous favorite station, like car radio presets. On a playlist they skip tracks as usual. A play only counts toward Suggested after a minute, so skipped stations don't skew it.
+- Long-press any tile for **Add/Remove Favorite**, **Play in…** another room, or **Remove**.
+- **Finds your system automatically** with Bonjour (`_sonos._tcp`), or you can type a speaker IP in Settings.
+- **Now playing bar** with art, title/artist (radio shows the current song plus station), previous/play/pause/next, and group volume with mute.
+- **Rooms**: pick which room or group you control, and toggle other rooms into or out of the group.
+
+Your library and play history live on the phone (`library.json` in the app's Documents folder).
+
+### Known gaps (being tested on the real speakers)
+
+- YouTube Music search and browse inside the app: Google may block third-party access to its Sonos music API.
+- Saving a YouTube Music playlist while it plays: Sonos reports a playlist as "the queue", so the original playlist ID has to be recovered another way.
+
+## Run it
+
+1. Install **Xcode 16 or newer** from the Mac App Store.
+2. Open `SonosDriver.xcodeproj`.
+3. Select the **SonosDriver** target → *Signing & Capabilities* → choose your Team (a free Apple ID works; the app then needs re-installing every 7 days). Change the bundle ID if Xcode asks.
+4. Plug in your iPhone (enable Developer Mode on it), pick it as the run destination, press ▶.
+5. On first launch, allow **Local Network** access. If you said no, turn it on in iOS Settings → Sonos Driver.
+
+The iOS Simulator can also reach your speakers when the Mac is on the same network.
+
+## How it works
+
+Sonos speakers expose UPnP/SOAP services on port 1400:
+
+| Need | Service / action |
+|---|---|
+| Rooms and groups | `ZoneGroupTopology#GetZoneGroupState` |
+| Play / pause / skip | `AVTransport#Play`, `Pause`, `Next`, `Previous` (sent to the group coordinator) |
+| Now playing | `AVTransport#GetTransportInfo`, `GetPositionInfo`, `GetMediaInfo` |
+| Volume | `GroupRenderingControl#SetGroupVolume`, `SetGroupMute` |
+| Import Sonos Favorites | `ContentDirectory#Browse` on `FV:2` |
+| TuneIn station by ID | `SetAVTransportURI x-sonosapi-stream:s12345?sid=…` |
+| Play a favorite | streams: `SetAVTransportURI`; playlists: `AddURIToQueue` then play the queue |
+| Grouping | `SetAVTransportURI x-rincon:<coordinator>`, `BecomeCoordinatorOfStandaloneGroup` |
+
+Code layout:
+
+- `SonosDriver/Sonos/` – SOAP client, XML/DIDL parsing, Bonjour discovery, commands
+- `SonosDriver/Store/` – `AppModel` (state, polling every 2 s), `Listen` + `TuneIn` (stations/playlists, TuneIn search), `LibraryStore` (favorites, history, suggestions)
+- `SonosDriver/Views/` – SwiftUI screens
+
+The project uses Xcode 16 folder-synced groups, so new files dropped into `SonosDriver/` are picked up automatically.
+
+## Ideas for next versions
+
+- Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")
+- Lock Screen / Control Center controls via Live Activity
+- Your own collections and tags on top of Sonos favorites
+- Time-of-day suggestions (morning radio, evening playlist)
+- Alarms and sleep timer

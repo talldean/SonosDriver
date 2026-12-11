@@ -1,0 +1,206 @@
+import XCTest
+@testable import SonosDriver
+
+final class LibraryStoreTests: SandboxedTestCase {
+    private func store(_ listens: [Listen]) -> LibraryStore {
+        var store = LibraryStore()
+        XCTAssertTrue(store.listens.isEmpty, "sandbox should start with an empty library")
+        for listen in listens { store.upsert(listen) }
+        return store
+    }
+
+    // MARK: Adding without duplicates
+
+    func testSameStationTwiceIsOneEntry() {
+        var store = store([Fixture.station("s24861", "KEXP")])
+        store.upsert(Fixture.station("s24861", "KEXP 90.3"))
+        XCTAssertEqual(store.listens.count, 1)
+        XCTAssertEqual(store.listens.first?.title, "KEXP 90.3", "title is updated")
+    }
+
+    func testTuneInNewAndClassicAreTheSameStation() {
+        var store = store([Fixture.station("s24861", "KEXP")])
+        store.upsert(Listen(title: "KEXP", uri: "x-sonosapi-stream:s24861?sid=333&flags=8224&sn=26", metadata: "", artURL: nil))
+        XCTAssertEqual(store.listens.count, 1)
+        XCTAssertTrue(store.contains("x-sonosapi-stream:s24861?sid=303&flags=8300&sn=4"),
+                      "the speaker's rewritten URI still finds the station")
+    }
+
+    func testUpdateKeepsFavoriteUnlessAsked() {
+        var store = store([])
+        store.upsert(Fixture.playlist("abc", "Mix"), favorite: true)
+        store.upsert(Fixture.playlist("abc", "Mix renamed"))
+        XCTAssertEqual(store.listens.first?.isFavorite, true)
+        store.upsert(Fixture.playlist("abc", "Mix"), favorite: false)
+        XCTAssertEqual(store.listens.first?.isFavorite, false)
+    }
+
+    /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
+    private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
+        var added = 0
+        for listen in favorites where listen.kind != .other && !store.contains(listen.uri) {
+            store.upsert(listen, favorite: true)
+            added += 1
+        }
+        return added
+    }
+
+    func testImportAddsOnlyNewOnes() {
+        var store = store([Fixture.station("s24861", "KEXP")])
+        let favorites = [
+            Listen(title: "KEXP", uri: "x-sonosapi-stream:s24861?sid=333&flags=8224&sn=26", metadata: "", artURL: nil),
+            Fixture.playlist("abc", "Jazz Mix"),
+            Listen(title: "A song", uri: "x-sonos-http:track.mp4?sid=284", metadata: "", artURL: nil),
+        ]
+        XCTAssertEqual(importFavorites(favorites, into: &store), 1, "only the playlist is new; tracks are skipped")
+        XCTAssertEqual(importFavorites(favorites, into: &store), 0, "running it again adds nothing")
+        XCTAssertEqual(store.listens.count, 2)
+    }
+
+    func testToggleFavoriteAndRemove() {
+        var store = store([Fixture.station("s24861", "KEXP")])
+        store.toggleFavorite(Fixture.station("s24861", "KEXP"))
+        XCTAssertEqual(store.listens.first?.isFavorite, true)
+        store.toggleFavorite(Fixture.station("s24861", "KEXP"))
+        XCTAssertEqual(store.listens.first?.isFavorite, false)
+        store.remove(Fixture.station("s24861", "KEXP"))
+        XCTAssertTrue(store.listens.isEmpty)
+    }
+
+    func testLibraryIsSavedToDisk() {
+        var store = store([])
+        store.upsert(Fixture.station("s24861", "KEXP"), favorite: true)
+        let reloaded = LibraryStore()
+        XCTAssertEqual(reloaded.listens.map(\.title), ["KEXP"])
+        XCTAssertEqual(reloaded.listens.first?.isFavorite, true)
+    }
+
+    func testSetGenre() {
+        var store = store([Fixture.station("s24861", "KEXP")])
+        store.setGenre(.jazz, for: Fixture.station("s24861", "KEXP"))
+        XCTAssertEqual(store.listens.first?.effectiveGenre, .jazz)
+        store.setGenre(nil, for: Fixture.station("s24861", "KEXP"))
+        XCTAssertEqual(store.listens.first?.effectiveGenre, .rock, "back to the guess (KEXP is rock)")
+    }
+
+    // MARK: Recent
+
+    func testRecentIsFiveNewestFirst() {
+        let now = Date()
+        let listens = (1...7).map { i in
+            Fixture.playlist("p\(i)", "P\(i)", lastStarted: now.addingTimeInterval(Double(-i * 60)))
+        }
+        let store = store(listens + [Fixture.playlist("never", "Never played")])
+        XCTAssertEqual(store.recent.map(\.title), ["P1", "P2", "P3", "P4", "P5"])
+    }
+
+    func testRecentUsesLastStartedOverLastPlay() {
+        let now = Date()
+        let store = store([
+            Fixture.playlist("a", "A", plays: [now.addingTimeInterval(-10)], lastStarted: now.addingTimeInterval(-3600)),
+            Fixture.playlist("b", "B", plays: [now.addingTimeInterval(-600)]),
+        ])
+        XCTAssertEqual(store.recent.map(\.title), ["B", "A"])
+    }
+
+    func testMarkStartedAndRecordPlay() {
+        var store = store([Fixture.station("s1111", "Old", favorite: true), Fixture.station("s2222", "New")])
+        store.markStarted(Fixture.station("s1111", "Old"))
+        store.markStarted(Fixture.station("s2222", "New"))
+        XCTAssertEqual(store.recent.map(\.title), ["New", "Old"])
+        store.recordPlay(Fixture.station("s2222", "New"))
+        XCTAssertEqual(store.listen("x-sonosapi-stream:s2222?sid=254&flags=8224&sn=0")?.plays.count, 1)
+        XCTAssertEqual(store.listens.count, 2)
+    }
+
+    // MARK: Suggested
+
+    func testSuggestedLeavesOutTheFirstThreeRecent() {
+        let now = Date()
+        let listens = (1...5).map { i in
+            Fixture.playlist("p\(i)", "P\(i)", lastStarted: now.addingTimeInterval(Double(-i * 60)))
+        }
+        let suggested = store(listens).suggested(now: now).map(\.title)
+        XCTAssertFalse(suggested.contains("P1"))
+        XCTAssertFalse(suggested.contains("P2"))
+        XCTAssertFalse(suggested.contains("P3"))
+        XCTAssertEqual(Set(suggested), ["P4", "P5"])
+    }
+
+    func testSuggestedPrefersWhatYouPlayAtThisTimeOfDay() {
+        let now = Fixture.date(2026, 12, 9, 8, 5)  // Wednesday morning
+        let morning = Fixture.playlist("m", "Morning Show",
+                                       plays: [Fixture.date(2026, 12, 7, 8), Fixture.date(2026, 12, 8, 8)])
+        let evening = Fixture.playlist("e", "Evening Show",
+                                       plays: [Fixture.date(2026, 12, 7, 20), Fixture.date(2026, 12, 8, 20)])
+        // Three things played more recently fill the top of Recent, so neither show is hidden.
+        let fillers = (1...3).map { i in
+            Fixture.playlist("f\(i)", "Filler \(i)", lastStarted: Fixture.date(2026, 12, 9, 7, i))
+        }
+        let suggested = store([evening, morning] + fillers).suggested(now: now).map(\.title)
+        XCTAssertEqual(suggested.first, "Morning Show")
+        XCTAssertFalse(suggested.contains { $0.hasPrefix("Filler") })
+    }
+
+    func testSuggestedTopsUpWithFavoritesFirst() {
+        let suggested = store([
+            Fixture.playlist("a", "Alpha"),
+            Fixture.playlist("z", "Zed", favorite: true),
+        ]).suggested().map(\.title)
+        XCTAssertEqual(suggested, ["Zed", "Alpha"])
+    }
+
+    func testSuggestedHasAtMostEight() {
+        let store = store((1...12).map { Fixture.playlist("p\($0)", "P\($0)") })
+        XCTAssertEqual(store.suggested().count, 8)
+    }
+
+    func testSuggestedHonorsGenre() {
+        let store = store([
+            Fixture.playlist("a", "A", genre: .jazz),
+            Fixture.playlist("b", "B", genre: .rock),
+        ])
+        XCTAssertEqual(store.suggested(genre: .jazz).map(\.title), ["A"])
+    }
+
+    // MARK: Filters and favorites
+
+    func testSourceFilter() {
+        let store = store([Fixture.station("s24861", "KEXP"), Fixture.playlist("abc", "Mix")])
+        XCTAssertEqual(store.filtered(by: SourceFilter.all).listens.count, 2)
+        XCTAssertEqual(store.filtered(by: SourceFilter.tuneIn).listens.map(\.title), ["KEXP"])
+        XCTAssertEqual(store.filtered(by: SourceFilter.youTubeMusic).listens.map(\.title), ["Mix"])
+    }
+
+    func testGenreFilter() {
+        let store = store([
+            Fixture.station("s1111", "A", genre: .jazz),
+            Fixture.station("s2222", "B", genre: .rock),
+        ])
+        XCTAssertEqual(store.filtered(by: Genre?.none).listens.count, 2)
+        XCTAssertEqual(store.filtered(by: Genre.jazz).listens.map(\.title), ["A"])
+    }
+
+    func testFavoritesByGenreOrder() {
+        let store = store([
+            Fixture.station("s1111", "rock b", genre: .rock, favorite: true),
+            Fixture.playlist("x", "Rock A", genre: .rock, favorite: true),
+            Fixture.station("s2222", "Jazz", genre: .jazz, favorite: true),
+            Fixture.station("s3333", "Not a favorite", genre: .jazz),
+        ])
+        let rows = store.favoritesByGenre
+        XCTAssertEqual(rows.map(\.0), [.jazz, .rock], "rows follow the Genre list order")
+        XCTAssertEqual(rows.map { $0.1.map(\.title) }, [["Jazz"], ["Rock A", "rock b"]], "titles sorted, ignoring case")
+        XCTAssertEqual(store.favoriteStations.map(\.title), ["Jazz", "rock b"])
+        XCTAssertEqual(store.favoritePlaylists.map(\.title), ["Rock A"])
+    }
+
+    func testGenresOnlyListsWhatYouHave() {
+        let store = store([
+            Fixture.station("s1111", "A", genre: .rock),
+            Fixture.station("s2222", "B", genre: .jazz),
+            Fixture.station("s3333", "C", genre: .rock),
+        ])
+        XCTAssertEqual(store.genres, [.jazz, .rock])
+    }
+}

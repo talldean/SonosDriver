@@ -1,0 +1,273 @@
+import SwiftUI
+
+/// Main screen: Suggested, Recent, and Favorites (stations and playlists together, by genre).
+struct HomeView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var showTuneInSearch = false
+    @State private var toast: String?
+    @AppStorage("sourceFilter") private var source = SourceFilter.all
+
+    var body: some View {
+        let bySource = model.library.filtered(by: source)
+        let genre = model.genreFilter   // nil = All genres
+        let library = bySource.filtered(by: genre)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if model.library.listens.isEmpty {
+                    emptyState
+                } else {
+                    // Applies to every section below.
+                    Picker("Source", selection: $source) {
+                        ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .padding(.horizontal)
+
+                    // Genre chips, also applying to every section below.
+                    genreChips(bySource.genres)
+
+                    if library.listens.isEmpty {
+                        Text(genre == nil ? "No \(source.rawValue) channels yet."
+                                          : "No \(genre!.rawValue) channels yet.")
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    } else {
+                        row("Suggested", library.suggested())
+                        row("Recent", library.recent)
+                        favoritesByGenre(library)
+                    }
+                }
+            }
+            .padding(.vertical)
+        }
+        // Attached to the scroll view itself so the last row can scroll fully above the bar.
+        .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { addMenu }
+        }
+        .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
+        .onChange(of: source) { _, _ in model.genreFilter = nil }
+        .overlay(alignment: .top) {
+            if let toast {
+                Text(toast)
+                    .font(.footnote)
+                    .padding(12)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .padding()
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { self.toast = nil }
+            }
+        }
+        .animation(.default, value: toast)
+    }
+
+    private var addMenu: some View {
+        Menu {
+            Button { showTuneInSearch = true } label: {
+                Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            Button {
+                Task { show(await model.saveCurrent()) }
+            } label: {
+                Label("Save What's Playing", systemImage: "heart")
+            }
+            Button {
+                Task {
+                    await addNewFromSonos()
+                }
+            } label: {
+                Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
+            }
+        } label: {
+            Label("Add", systemImage: "plus")
+        }
+    }
+
+    /// Pulls in anything added to Sonos Favorites since last time (from the + menu).
+    /// Only adds new items; existing ones (and genres you've set) are left alone.
+    private func addNewFromSonos() async {
+        let n = await model.importSonosFavorites()
+        show(n == 0 ? "No new channels in Sonos Favorites." : "Added \(n) new channels from Sonos Favorites.")
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No channels yet", systemImage: "music.note.house")
+        } description: {
+            Text("Add channels from TuneIn and YouTube Music. The app learns what you play and when, and suggests it next time.")
+        } actions: {
+            Button("Find a TuneIn Channel") { showTuneInSearch = true }
+                .buttonStyle(.borderedProminent)
+            Button("Add From Sonos Favorites") {
+                Task {
+                    let n = await model.importSonosFavorites()
+                    show(n == 0 ? "No channels found in Sonos Favorites." : "Added \(n) channels.")
+                }
+            }
+        }
+        .padding(.top, 60)
+    }
+
+    /// All / Jazz / Rock / … — only genres you have something in (for the current source).
+    private func genreChips(_ genres: [Genre]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                chip("All", selected: model.genreFilter == nil) { model.genreFilter = nil }
+                ForEach(genres) { g in
+                    chip(g.rawValue, selected: model.genreFilter == g) {
+                        model.genreFilter = model.genreFilter == g ? nil : g
+                    }
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    /// Favorites: stations and playlists together, one sideways row per genre.
+    private func favoritesByGenre(_ library: LibraryStore) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header("Favorites")
+            let rows = library.favoritesByGenre
+            if rows.isEmpty {
+                Text("Long-press a channel and choose Add to Favorites, or use + to find TuneIn channels and add from Sonos Favorites.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+            } else {
+                ForEach(rows, id: \.0) { genre, items in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(genre.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                        tiles(items)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every section uses the same tile size, in a row you scroll sideways.
+    static let tileWidth: CGFloat = 140
+
+    private func tiles(_ items: [Listen]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 14) {
+                ForEach(items) { ListenTile(listen: $0).frame(width: Self.tileWidth) }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(selected ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                .foregroundStyle(selected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func row(_ title: String, _ items: [Listen]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                header(title)
+                tiles(items)
+            }
+        }
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title).font(.title3.bold()).padding(.horizontal)
+    }
+
+    private func show(_ message: String) {
+        toast = message
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if toast == message { toast = nil }
+        }
+    }
+}
+
+struct ListenTile: View {
+    @EnvironmentObject var model: AppModel
+    let listen: Listen
+
+    var body: some View {
+        Button { model.play(listen) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ArtworkView(url: listen.artURL)
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay(alignment: .bottomLeading) {
+                        Image(systemName: listen.kind == .station ? "antenna.radiowaves.left.and.right" : "music.note.list")
+                            .font(.caption2)
+                            .padding(5)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .padding(6)
+                    }
+                Text(listen.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(listen.service)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            let favorite = model.isFavorite(listen)
+            Button { model.toggleFavorite(listen) } label: {
+                Label(favorite ? "Remove from Favorites" : "Add to Favorites",
+                      systemImage: favorite ? "heart.slash" : "heart")
+            }
+            Menu("Play in…") {
+                ForEach(model.groups) { group in
+                    Button(group.displayName) { model.play(listen, on: group) }
+                }
+            }
+            Menu("Genre: \(model.genre(of: listen).rawValue)") {
+                ForEach(Genre.alphabetical) { genre in
+                    Button {
+                        model.setGenre(genre, for: listen)
+                    } label: {
+                        if model.genre(of: listen) == genre { Label(genre.rawValue, systemImage: "checkmark") }
+                        else { Text(genre.rawValue) }
+                    }
+                }
+            }
+            Button(role: .destructive) { model.remove(listen) } label: {
+                Label("Remove Channel", systemImage: "trash")
+            }
+        }
+    }
+}
+
+struct ArtworkView: View {
+    let url: URL?
+
+    var body: some View {
+        // Overlay keeps the image from changing the frame the caller set.
+        Color.secondary.opacity(0.15)
+            .overlay {
+                if let url {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        } else {
+                            placeholder
+                        }
+                    }
+                } else {
+                    placeholder
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var placeholder: some View {
+        Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.secondary)
+    }
+}

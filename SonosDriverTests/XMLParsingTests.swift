@@ -1,0 +1,103 @@
+import XCTest
+@testable import SonosDriver
+
+final class XMLValuesTests: XCTestCase {
+    func testReadsSOAPOutputArgumentsWithoutPrefixes() {
+        let xml = """
+        <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>\
+        <u:GetTransportInfoResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">\
+        <CurrentTransportState>PLAYING</CurrentTransportState><CurrentSpeed>1</CurrentSpeed>\
+        </u:GetTransportInfoResponse></s:Body></s:Envelope>
+        """
+        let values = XMLValues.parse(xml)
+        XCTAssertEqual(values["CurrentTransportState"], "PLAYING")
+        XCTAssertEqual(values["CurrentSpeed"], "1")
+    }
+
+    func testDecodesEscapedDIDLInsideAValue() {
+        let xml = "<r><CurrentURIMetaData>&lt;DIDL-Lite&gt;&lt;item id=&quot;1&quot;/&gt;&lt;/DIDL-Lite&gt;</CurrentURIMetaData></r>"
+        XCTAssertEqual(XMLValues.parse(xml)["CurrentURIMetaData"], "<DIDL-Lite><item id=\"1\"/></DIDL-Lite>")
+    }
+
+    func testFirstValueWinsWhenANameRepeats() {
+        XCTAssertEqual(XMLValues.parse("<r><A>first</A><A>second</A></r>")["A"], "first")
+    }
+}
+
+final class DIDLParserTests: XCTestCase {
+    private let favorites = """
+    <DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" \
+    xmlns:r="urn:schemas-rinconnetworks-com:metadata-1-0/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/">\
+    <item id="FV:2/13" parentID="FV:2" restricted="false"><dc:title>KEXP 90.3</dc:title>\
+    <upnp:class>object.itemobject.item.sonos-favorite</upnp:class>\
+    <upnp:albumArtURI>http://art/first.png</upnp:albumArtURI><upnp:albumArtURI>http://art/second.png</upnp:albumArtURI>\
+    <r:description>TuneIn</r:description>\
+    <res protocolInfo="x-sonosapi-stream:*:*:*">x-sonosapi-stream:s32500?sid=254&amp;flags=8224&amp;sn=0</res>\
+    <r:resMD>&lt;DIDL-Lite&gt;&lt;/DIDL-Lite&gt;</r:resMD></item>\
+    <container id="FV:2/14" parentID="FV:2"><dc:title>  Chill Mix  </dc:title></container>\
+    </DIDL-Lite>
+    """
+
+    func testParsesItemsAndContainers() {
+        let items = DIDLParser.parse(favorites)
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items[0].id, "FV:2/13")
+        XCTAssertEqual(items[0].parentID, "FV:2")
+        XCTAssertEqual(items[0].title, "KEXP 90.3")
+        XCTAssertEqual(items[0].uri, "x-sonosapi-stream:s32500?sid=254&flags=8224&sn=0")
+        XCTAssertEqual(items[0].description, "TuneIn")
+        XCTAssertEqual(items[0].resMD, "<DIDL-Lite></DIDL-Lite>")
+        XCTAssertEqual(items[0].upnpClass, "object.itemobject.item.sonos-favorite")
+    }
+
+    func testKeepsTheFirstAlbumArt() {
+        XCTAssertEqual(DIDLParser.parse(favorites).first?.albumArtURI, "http://art/first.png")
+    }
+
+    func testTrimsWhitespace() {
+        XCTAssertEqual(DIDLParser.parse(favorites).last?.title, "Chill Mix")
+    }
+
+    func testReadsTrackMetadata() {
+        let xml = """
+        <DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" \
+        xmlns:r="urn:schemas-rinconnetworks-com:metadata-1-0/"><item id="-1" parentID="-1">\
+        <dc:title>Song</dc:title><dc:creator>Artist</dc:creator><upnp:album>Album</upnp:album>\
+        <r:streamContent>Artist - Song</r:streamContent></item></DIDL-Lite>
+        """
+        let item = DIDLParser.parse(xml).first
+        XCTAssertEqual(item?.creator, "Artist")
+        XCTAssertEqual(item?.album, "Album")
+        XCTAssertEqual(item?.streamContent, "Artist - Song")
+    }
+
+    func testEmptyInputGivesNoItems() {
+        XCTAssertTrue(DIDLParser.parse("").isEmpty)
+        XCTAssertTrue(DIDLParser.parse("<DIDL-Lite></DIDL-Lite>").isEmpty)
+    }
+}
+
+final class ZoneGroupParserTests: XCTestCase {
+    func testParsesGroupsMembersAndHosts() {
+        let xml = """
+        <ZoneGroupState><ZoneGroups>\
+        <ZoneGroup Coordinator="RINCON_A" ID="RINCON_A:1">\
+        <ZoneGroupMember UUID="RINCON_A" Location="http://192.168.4.54:1400/xml/device_description.xml" ZoneName="Office"/>\
+        <ZoneGroupMember UUID="RINCON_B" Location="http://192.168.4.55:1400/xml/device_description.xml" ZoneName="Office" Invisible="1"/>\
+        <ZoneGroupMember UUID="RINCON_X" ZoneName="No Location"/>\
+        </ZoneGroup>\
+        <ZoneGroup Coordinator="RINCON_C" ID="RINCON_C:2">\
+        <ZoneGroupMember UUID="RINCON_C" Location="http://192.168.4.60:1400/xml/device_description.xml" ZoneName="Kitchen"/>\
+        </ZoneGroup></ZoneGroups></ZoneGroupState>
+        """
+        let groups = ZoneGroupParser.parse(xml)
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].id, "RINCON_A:1")
+        XCTAssertEqual(groups[0].coordinator, "RINCON_A")
+        XCTAssertEqual(groups[0].members.map(\.uuid), ["RINCON_A", "RINCON_B"], "a member with no Location is skipped")
+        XCTAssertEqual(groups[0].members[0].host, "192.168.4.54")
+        XCTAssertFalse(groups[0].members[0].invisible)
+        XCTAssertTrue(groups[0].members[1].invisible)
+        XCTAssertEqual(groups[1].members.first?.name, "Kitchen")
+    }
+}

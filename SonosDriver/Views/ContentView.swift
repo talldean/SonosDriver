@@ -1,0 +1,62 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var showRooms = false
+    @State private var showSettings = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch model.connection {
+                case .searching:
+                    VStack(spacing: 16) {
+                        ProgressView()
+                        Text("Looking for your Sonos…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("No Sonos found", systemImage: "hifispeaker.slash")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Try Again") { Task { await model.connect() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                case .connected:
+                    HomeView()
+                }
+            }
+            .navigationTitle(model.selectedGroup?.displayName ?? "Sonos")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showRooms = true } label: {
+                        Label("Rooms", systemImage: "hifispeaker.2")
+                    }
+                    .disabled(model.connection != .connected)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showRooms) { RoomsView() }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .alert("TuneIn Pro needs attention", isPresented: $model.showTuneInReauthorize) {
+            Button("Open Sonos App") { model.openSonosApp() }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.")
+        }
+        .alert("Sonos", isPresented: Binding(
+            get: { model.lastError != nil },
+            set: { if !$0 { model.lastError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.lastError ?? "")
+        }
+    }
+}

@@ -1,0 +1,160 @@
+import Foundation
+
+/// The unit of listening in this app: a radio station or a playlist.
+/// A TuneIn station and a YouTube Music playlist are treated the same way.
+struct Listen: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case station, playlist, other }
+
+    var id: String { uri }
+    var title: String
+    var subtitle: String = ""
+    var uri: String
+    var metadata: String
+    var artURL: URL?
+    var kind: Kind
+    var service: String
+    var isFavorite = false
+    var plays: [Date] = []
+    var genre: Genre?      // set by you; otherwise guessed (see Genre.swift)
+    var lastStarted: Date? // when you last tapped play on it (drives Recent)
+
+    var lastPlayed: Date? { plays.last }
+
+    /// Containers (playlists, albums) go through the queue; streams play directly.
+    var needsQueue: Bool {
+        uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
+            || uri.hasPrefix("file:///jffs/settings/savedqueues")
+    }
+
+    init(title: String, subtitle: String = "", uri: String, metadata: String, artURL: URL?, serviceHint: String = "") {
+        self.title = title
+        self.subtitle = subtitle
+        self.uri = uri
+        self.metadata = metadata
+        self.artURL = artURL
+        self.kind = Self.kind(for: uri)
+        self.service = Self.service(uri: uri, metadata: metadata, hint: serviceHint)
+    }
+
+    static func kind(for uri: String) -> Kind {
+        let streamPrefixes = ["x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "x-sonosapi-hls:", "aac:", "hls-radio:"]
+        if streamPrefixes.contains(where: uri.hasPrefix) { return .station }
+        if uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
+            || uri.hasPrefix("file:///jffs/settings/savedqueues") { return .playlist }
+        return .other
+    }
+
+    /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
+    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio"]
+
+    static func service(uri: String, metadata: String, hint: String) -> String {
+        if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
+            .queryItems?.first(where: { $0.name == "sid" })?.value,
+           let name = knownServiceIDs[sid] {
+            return name
+        }
+        let text = (hint + " " + uri + " " + metadata).lowercased()
+        if text.contains("tunein") || uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
+        if text.contains("youtube") { return "YouTube Music" }
+        if text.contains("sirius") { return "SiriusXM" }
+        if text.contains("soma") { return "SomaFM" }
+        if text.contains("soundcloud") { return "SoundCloud" }
+        if text.contains("sonos radio") { return "Sonos Radio" }
+        return hint.isEmpty ? "Other" : hint
+    }
+}
+
+enum TuneIn {
+    /// Builds a playable TuneIn station from its guide ID (e.g. "s24861").
+    /// Uses classic TuneIn (sid 254), which plays anonymously. Tested on Dean's speakers:
+    /// KEXP and s24861 played this way, while "TuneIn (New)" (sid 333) URIs were rejected with UPnP error 402.
+    static func station(guideID: String, title: String, subtitle: String, artURL: URL?) -> Listen {
+        let uri = "x-sonosapi-stream:\(guideID)?sid=254&flags=8224&sn=0"
+        let meta = """
+        <DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" \
+        xmlns:r="urn:schemas-rinconnetworks-com:metadata-1-0/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/">\
+        <item id="F00092020\(guideID)" parentID="L" restricted="true"><dc:title>\(title.xmlEscaped)</dc:title>\
+        <upnp:class>object.item.audioItem.audioBroadcast</upnp:class>\
+        <desc id="cdudn" nameSpace="urn:schemas-rinconnetworks-com:metadata-1-0/">SA_RINCON65031_</desc></item></DIDL-Lite>
+        """
+        var listen = Listen(title: title, subtitle: subtitle, uri: uri, metadata: meta, artURL: artURL, serviceHint: "TuneIn")
+        listen.kind = .station
+        return listen
+    }
+
+    /// The TuneIn guide ID in a station URI, e.g. "s24861". The speaker rewrites station URIs
+    /// (to a Sonos Radio form), so we compare stations by this ID rather than by the whole URI.
+    static func guideID(in uri: String) -> String? {
+        guard let r = uri.range(of: #"(?<=stream:|%3a|:)s\d{3,}"#, options: .regularExpression) else { return nil }
+        return String(uri[r])
+    }
+
+    /// Your TuneIn Pro account on Sonos ("TuneIn (New)", service 333). Playing through it avoids
+    /// TuneIn's ads. Values come from your speakers (Dec 7 test) and are re-learned from any
+    /// TuneIn (New) favorite you import.
+    static var proAccountSerial: String {
+        get { UserDefaults.standard.string(forKey: "tuneInProSN") ?? "26" }
+        set { UserDefaults.standard.set(newValue, forKey: "tuneInProSN") }
+    }
+
+    /// The same station, addressed through your TuneIn Pro account instead of anonymous TuneIn.
+    static func proVersion(of listen: Listen) -> Listen? {
+        guard listen.kind == .station, let id = guideID(in: listen.uri),
+              listen.uri.hasPrefix("x-sonosapi-stream:") else { return nil }
+        var pro = listen
+        pro.uri = "x-sonosapi-stream:\(id)?sid=333&flags=8224&sn=\(proAccountSerial)"
+        pro.metadata = listen.metadata.replacingOccurrences(
+            of: #"SA_RINCON\d+_[^<]*"#, with: "SA_RINCON85255_X_#Svc85255-0-Token", options: .regularExpression)
+        return pro
+    }
+
+    /// Stores every TuneIn station in one canonical form (classic TuneIn), so a station is never in the
+    /// library twice. Playback upgrades it to your Pro account when possible (see SonosController.play).
+    static func normalized(_ listen: Listen) -> Listen {
+        if listen.uri.contains("sid=333"), let sn = URLComponents(string: listen.uri.replacingOccurrences(of: ":", with: "/"))?
+            .queryItems?.first(where: { $0.name == "sn" })?.value {
+            proAccountSerial = sn
+        }
+        guard listen.service == "TuneIn" || listen.uri.contains("sid=333"),
+              let id = guideID(in: listen.uri) else { return listen }
+        var station = TuneIn.station(guideID: id, title: listen.title, subtitle: listen.subtitle, artURL: listen.artURL)
+        station.isFavorite = listen.isFavorite
+        station.genre = listen.genre
+        return station
+    }
+
+    struct SearchResult: Identifiable {
+        let id: String      // guide ID
+        let title: String
+        let subtitle: String
+        let artURL: URL?
+    }
+
+    /// TuneIn's public directory search (no account needed).
+    static func search(_ query: String) async throws -> [SearchResult] {
+        var comps = URLComponents(string: "https://opml.radiotime.com/Search.ashx")!
+        comps.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "types", value: "station"),
+            URLQueryItem(name: "render", value: "json"),
+        ]
+        let (data, _) = try await URLSession.shared.data(from: comps.url!)
+        struct Response: Decodable {
+            struct Item: Decodable {
+                let type: String?
+                let item: String?
+                let text: String?
+                let subtext: String?
+                let image: String?
+                let guide_id: String?
+            }
+            let body: [Item]
+        }
+        let response = try JSONDecoder().decode(Response.self, from: data)
+        return response.body.compactMap { item in
+            guard item.item == "station", let id = item.guide_id, let title = item.text else { return nil }
+            return SearchResult(id: id, title: title, subtitle: item.subtext ?? "",
+                                artURL: item.image.flatMap(URL.init(string:)))
+        }
+    }
+}

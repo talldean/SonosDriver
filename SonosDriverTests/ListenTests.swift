@@ -1,0 +1,84 @@
+import XCTest
+@testable import SonosDriver
+
+final class ListenKindAndServiceTests: XCTestCase {
+    func testStreamsAreStations() {
+        for uri in ["x-sonosapi-stream:s24861?sid=254", "x-sonosapi-radio:abc", "x-rincon-mp3radio://x/y.mp3",
+                    "x-sonosapi-hls:abc", "aac://x", "hls-radio://x"] {
+            XCTAssertEqual(Listen.kind(for: uri), .station, uri)
+        }
+    }
+
+    func testContainersArePlaylistsAndGoThroughTheQueue() {
+        for uri in ["x-rincon-cpcontainer:1006004cabc?sid=284&flags=76&sn=32", "x-rincon-playlist:RINCON_A#S://x",
+                    "file:///jffs/settings/savedqueues.rsq#3"] {
+            XCTAssertEqual(Listen.kind(for: uri), .playlist, uri)
+            XCTAssertTrue(Listen(title: "P", uri: uri, metadata: "", artURL: nil).needsQueue, uri)
+        }
+        XCTAssertFalse(Fixture.station("s24861", "KEXP").needsQueue)
+    }
+
+    func testOtherURIs() {
+        XCTAssertEqual(Listen.kind(for: "x-sonos-http:track.mp4?sid=284"), .other)
+        XCTAssertEqual(Listen.kind(for: "x-rincon-queue:RINCON_A#0"), .other)
+    }
+
+    func testServiceFromSid() {
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=254&sn=0", metadata: "", hint: ""), "TuneIn")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=333&sn=26", metadata: "", hint: ""), "TuneIn")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006004cabc?sid=284&flags=76&sn=32", metadata: "", hint: ""),
+                       "YouTube Music")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:abc?sid=303&sn=1", metadata: "", hint: ""), "Sonos Radio")
+    }
+
+    func testServiceFromTextWhenNoKnownSid() {
+        XCTAssertEqual(Listen.service(uri: "x-rincon-mp3radio://ice.somafm.com/groovesalad", metadata: "", hint: ""), "SomaFM")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-hls:abc?sid=37", metadata: "SiriusXM", hint: ""), "SiriusXM")
+        XCTAssertEqual(Listen.service(uri: "aac://example", metadata: "", hint: ""), "Other")
+        XCTAssertEqual(Listen.service(uri: "aac://example", metadata: "", hint: "Mixcloud"), "Mixcloud")
+    }
+}
+
+final class TuneInTests: SandboxedTestCase {
+    func testGuideIDFromTheDifferentURIForms() {
+        XCTAssertEqual(TuneIn.guideID(in: "x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"), "s24861")
+        XCTAssertEqual(TuneIn.guideID(in: "x-sonosapi-stream:s24861?sid=333&flags=8224&sn=26"), "s24861")
+        XCTAssertEqual(TuneIn.guideID(in: "x-sonosapi-hls:station%3as24861?sid=303"), "s24861")
+        XCTAssertNil(TuneIn.guideID(in: "x-rincon-cpcontainer:1006004cabc?sid=284"))
+        XCTAssertNil(TuneIn.guideID(in: "x-sonosapi-stream:s12?sid=254"), "guide IDs have at least 3 digits")
+    }
+
+    func testStationIsClassicTuneIn() {
+        let station = TuneIn.station(guideID: "s24861", title: "Rock & Roll", subtitle: "Seattle", artURL: nil)
+        XCTAssertEqual(station.uri, "x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0")
+        XCTAssertEqual(station.kind, .station)
+        XCTAssertEqual(station.service, "TuneIn")
+        XCTAssertTrue(station.metadata.contains("Rock &amp; Roll"), "title is XML-escaped in the metadata")
+        XCTAssertTrue(station.metadata.contains("SA_RINCON65031_"))
+    }
+
+    func testNormalizedTurnsTuneInNewIntoClassic() {
+        var pro = Listen(title: "KEXP", uri: "x-sonosapi-stream:s32500?sid=333&flags=8224&sn=26",
+                         metadata: "<desc>SA_RINCON85255_X_#Svc85255-0-Token</desc>", artURL: nil)
+        pro.isFavorite = true
+        pro.genre = .rock
+        let normal = TuneIn.normalized(pro)
+        XCTAssertEqual(normal.uri, "x-sonosapi-stream:s32500?sid=254&flags=8224&sn=0")
+        XCTAssertTrue(normal.isFavorite)
+        XCTAssertEqual(normal.genre, .rock)
+        XCTAssertEqual(TuneIn.proAccountSerial, "26", "learns the Pro account serial from the import")
+    }
+
+    func testNormalizedLeavesPlaylistsAlone() {
+        let playlist = Fixture.playlist("abc", "Jazz Mix")
+        XCTAssertEqual(TuneIn.normalized(playlist), playlist)
+    }
+
+    func testProVersion() {
+        TuneIn.proAccountSerial = "7"
+        let pro = TuneIn.proVersion(of: Fixture.station("s24861", "KEXP"))
+        XCTAssertEqual(pro?.uri, "x-sonosapi-stream:s24861?sid=333&flags=8224&sn=7")
+        XCTAssertEqual(pro?.metadata.contains("SA_RINCON85255_X_#Svc85255-0-Token"), true)
+        XCTAssertNil(TuneIn.proVersion(of: Fixture.playlist("abc", "Mix")))
+    }
+}

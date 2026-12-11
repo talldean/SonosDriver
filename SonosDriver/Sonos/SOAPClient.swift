@@ -1,0 +1,94 @@
+import Foundation
+
+/// Minimal UPnP/SOAP client for the local Sonos API on port 1400.
+enum SonosService {
+    case avTransport, renderingControl, groupRenderingControl, contentDirectory, zoneGroupTopology
+
+    var path: String {
+        switch self {
+        case .avTransport: return "/MediaRenderer/AVTransport/Control"
+        case .renderingControl: return "/MediaRenderer/RenderingControl/Control"
+        case .groupRenderingControl: return "/MediaRenderer/GroupRenderingControl/Control"
+        case .contentDirectory: return "/MediaServer/ContentDirectory/Control"
+        case .zoneGroupTopology: return "/ZoneGroupTopology/Control"
+        }
+    }
+
+    var urn: String {
+        switch self {
+        case .avTransport: return "urn:schemas-upnp-org:service:AVTransport:1"
+        case .renderingControl: return "urn:schemas-upnp-org:service:RenderingControl:1"
+        case .groupRenderingControl: return "urn:schemas-upnp-org:service:GroupRenderingControl:1"
+        case .contentDirectory: return "urn:schemas-upnp-org:service:ContentDirectory:1"
+        case .zoneGroupTopology: return "urn:schemas-upnp-org:service:ZoneGroupTopology:1"
+        }
+    }
+}
+
+enum SonosError: LocalizedError {
+    case badResponse(Int, String)
+    case noSpeakers
+
+    var errorDescription: String? {
+        switch self {
+        case .badResponse(let code, let body):
+            if let upnp = XMLValues.parse(body)["errorCode"] {
+                return "Sonos returned error \(upnp) (HTTP \(code))."
+            }
+            return "Sonos returned HTTP \(code)."
+        case .noSpeakers:
+            return "No Sonos speakers found on this network."
+        }
+    }
+}
+
+struct SOAPClient {
+    let host: String  // e.g. "192.168.1.20"
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 6
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
+    var baseURL: URL { URL(string: "http://\(host):1400")! }
+
+    /// Sends a SOAP action and returns the flat map of leaf element values in the response.
+    @discardableResult
+    func call(_ service: SonosService, _ action: String, _ args: [(String, String)] = []) async throws -> [String: String] {
+        var request = URLRequest(url: baseURL.appendingPathComponent(service.path))
+        request.httpMethod = "POST"
+        request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
+        request.setValue("\"\(service.urn)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
+
+        let argXML = args.map { "<\($0.0)>\($0.1.xmlEscaped)</\($0.0)>" }.joined()
+        let body = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">\
+        <s:Body><u:\(action) xmlns:u="\(service.urn)">\(argXML)</u:\(action)></s:Body></s:Envelope>
+        """
+        request.httpBody = body.data(using: .utf8)
+
+        let (data, response) = try await Self.session.data(for: request)
+        let text = String(decoding: data, as: UTF8.self)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw SonosError.badResponse(status, text) }
+        return XMLValues.parse(text)
+    }
+
+    func get(_ path: String) async throws -> String {
+        let (data, _) = try await Self.session.data(from: baseURL.appendingPathComponent(path))
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+extension String {
+    var xmlEscaped: String {
+        self.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
+}

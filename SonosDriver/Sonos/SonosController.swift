@@ -1,0 +1,297 @@
+import Foundation
+
+/// High-level Sonos commands over the local UPnP API.
+/// Transport and group volume commands go to the group's coordinator.
+struct SonosController {
+
+    // MARK: Topology
+
+    static func fetchGroups(via host: String) async throws -> [SonosGroup] {
+        let result = try await SOAPClient(host: host).call(.zoneGroupTopology, "GetZoneGroupState")
+        let raw = ZoneGroupParser.parse(result["ZoneGroupState"] ?? "")
+        return raw.compactMap { group -> SonosGroup? in
+            let visible = group.members.filter { !$0.invisible }
+            guard let coord = group.members.first(where: { $0.uuid == group.coordinator }) else { return nil }
+            let members = visible.map { SonosPlayer(id: $0.uuid, name: $0.name, host: $0.host) }
+            guard !members.isEmpty else { return nil }  // e.g. a lone Sub or Boost
+            return SonosGroup(id: group.id,
+                              coordinator: SonosPlayer(id: coord.uuid, name: coord.name, host: coord.host),
+                              members: members)
+        }
+        .sorted { $0.coordinator.name.localizedCaseInsensitiveCompare($1.coordinator.name) == .orderedAscending }
+    }
+
+    // MARK: Transport
+
+    static func play(_ group: SonosGroup) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Play", [("InstanceID", "0"), ("Speed", "1")])
+    }
+
+    static func pause(_ group: SonosGroup) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Pause", [("InstanceID", "0")])
+    }
+
+    static func next(_ group: SonosGroup) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Next", [("InstanceID", "0")])
+    }
+
+    static func previous(_ group: SonosGroup) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Previous", [("InstanceID", "0")])
+    }
+
+    // MARK: Volume (whole group)
+
+    static func groupVolume(_ group: SonosGroup) async throws -> (Int, Bool) {
+        let client = SOAPClient(host: group.coordinator.host)
+        let vol = try await client.call(.groupRenderingControl, "GetGroupVolume", [("InstanceID", "0")])
+        let mute = try await client.call(.groupRenderingControl, "GetGroupMute", [("InstanceID", "0")])
+        return (Int(vol["CurrentVolume"] ?? "") ?? 0, mute["CurrentMute"] == "1")
+    }
+
+    static func setGroupVolume(_ group: SonosGroup, _ volume: Int) async throws {
+        let client = SOAPClient(host: group.coordinator.host)
+        // Snapshot keeps the relative balance between rooms when changing group volume.
+        try await client.call(.groupRenderingControl, "SnapshotGroupVolume", [("InstanceID", "0")])
+        try await client.call(.groupRenderingControl, "SetGroupVolume",
+                              [("InstanceID", "0"), ("DesiredVolume", String(max(0, min(100, volume))))])
+    }
+
+    // MARK: Volume (one speaker)
+
+    static func playerVolume(_ player: SonosPlayer) async throws -> (Int, Bool) {
+        let client = SOAPClient(host: player.host)
+        let vol = try await client.call(.renderingControl, "GetVolume", [("InstanceID", "0"), ("Channel", "Master")])
+        let mute = try await client.call(.renderingControl, "GetMute", [("InstanceID", "0"), ("Channel", "Master")])
+        return (Int(vol["CurrentVolume"] ?? "") ?? 0, mute["CurrentMute"] == "1")
+    }
+
+    static func playerMuted(_ player: SonosPlayer) async throws -> Bool {
+        let mute = try await SOAPClient(host: player.host).call(.renderingControl, "GetMute", [("InstanceID", "0"), ("Channel", "Master")])
+        return mute["CurrentMute"] == "1"
+    }
+
+    static func setPlayerVolume(_ player: SonosPlayer, _ volume: Int) async throws {
+        try await SOAPClient(host: player.host).call(.renderingControl, "SetVolume", [
+            ("InstanceID", "0"), ("Channel", "Master"), ("DesiredVolume", String(max(0, min(100, volume)))),
+        ])
+    }
+
+    static func setPlayerMute(_ player: SonosPlayer, _ muted: Bool) async throws {
+        try await SOAPClient(host: player.host).call(.renderingControl, "SetMute", [
+            ("InstanceID", "0"), ("Channel", "Master"), ("DesiredMute", muted ? "1" : "0"),
+        ])
+    }
+
+    static func setGroupMute(_ group: SonosGroup, _ muted: Bool) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.groupRenderingControl, "SetGroupMute",
+                                                                 [("InstanceID", "0"), ("DesiredMute", muted ? "1" : "0")])
+    }
+
+    // MARK: Now playing
+
+    static func nowPlaying(_ group: SonosGroup) async throws -> NowPlaying {
+        let client = SOAPClient(host: group.coordinator.host)
+        let transport = try await client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")])
+        let position = try await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+
+        var np = NowPlaying()
+        np.state = PlaybackState(rawValue: transport["CurrentTransportState"] ?? "") ?? .unknown
+
+        let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
+        np.sourceURI = media?["CurrentURI"] ?? ""
+        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first   // the station / container
+        let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
+        let host = group.coordinator.host
+        let streamContent = track?.streamContent ?? ""
+        np.raw = [
+            ("Source URI", np.sourceURI),
+            ("Source title", source?.title ?? ""),
+            ("Track URI", position["TrackURI"] ?? ""),
+            ("Track title", track?.title ?? ""),
+            ("Track artist", track?.creator ?? ""),
+            ("Track album", track?.album ?? ""),
+            ("Stream content", streamContent),
+            ("Duration", position["TrackDuration"] ?? ""),
+            ("TuneIn route", lastTuneInRoute),
+        ]
+
+        if np.isStation || !streamContent.isEmpty {
+            // Radio: the top line is always the station's name. Stations push all sorts of things into
+            // the track fields (file names, promo IDs like "bump_sonic_promo"), so only real names are used.
+            let names = [source?.title, track?.title, track?.album].compactMap { $0 }
+            np.title = names.first(where: isDisplayName) ?? "Radio"
+            // Second line: the current song, when the station sends a real one.
+            var songs = [streamContent]
+            if let creator = track?.creator, let title = track?.title,
+               isDisplayName(creator), isDisplayName(title), creator != np.title, title != np.title {
+                songs.append("\(creator) - \(title)")
+            }
+            np.artist = songs.first { isDisplayName($0) && $0 != np.title } ?? ""
+            np.album = ""
+            np.albumArtURL = absoluteURL(source?.albumArtURI ?? track?.albumArtURI, host: host)
+        } else if let track {
+            np.title = isDisplayName(track.title) ? track.title : (source?.title ?? "")
+            np.artist = track.creator ?? ""
+            np.album = track.album ?? ""
+            np.albumArtURL = absoluteURL(track.albumArtURI ?? source?.albumArtURI, host: host)
+        }
+        if let volume = try? await groupVolume(group) {
+            np.volume = volume.0
+            np.isMuted = volume.1
+        }
+        // Like the Sonos app, the main bar shows muted only when every speaker in the group is muted.
+        if group.members.count > 1 {
+            var allMuted = true
+            for player in group.members {
+                if let m = try? await playerMuted(player), !m { allMuted = false; break }
+            }
+            np.isMuted = allMuted
+        }
+        return np
+    }
+
+    // MARK: Sonos Favorites (one-time import source)
+
+    static func sonosFavorites(via host: String) async throws -> [Listen] {
+        let result = try await SOAPClient(host: host).call(.contentDirectory, "Browse", [
+            ("ObjectID", "FV:2"),
+            ("BrowseFlag", "BrowseDirectChildren"),
+            ("Filter", "*"),
+            ("StartingIndex", "0"),
+            ("RequestedCount", "500"),
+            ("SortCriteria", ""),
+        ])
+        return DIDLParser.parse(result["Result"] ?? "").compactMap { item in
+            guard let uri = item.uri, !item.title.isEmpty else { return nil }
+            // The playlist's own metadata sometimes hints at a genre in its parent ID (e.g. "PLAYLISTS:jazz").
+            let inner = DIDLParser.parse(item.resMD ?? "").first
+            let hint = [item.description, inner?.parentID].compactMap { $0 }.joined(separator: " ")
+            return Listen(title: item.title, subtitle: hint, uri: uri, metadata: item.resMD ?? "",
+                          artURL: absoluteURL(item.albumArtURI, host: host),
+                          serviceHint: item.description ?? "")
+        }
+    }
+
+    // MARK: Playing a station or playlist
+
+    static func play(_ listen: Listen, on group: SonosGroup) async throws {
+        let client = SOAPClient(host: group.coordinator.host)
+        if listen.needsQueue {
+            // Playlists: replace the queue, then play from the top.
+            try await client.call(.avTransport, "RemoveAllTracksFromQueue", [("InstanceID", "0")])
+            try await client.call(.avTransport, "AddURIToQueue", [
+                ("InstanceID", "0"),
+                ("EnqueuedURI", listen.uri),
+                ("EnqueuedURIMetaData", listen.metadata),
+                ("DesiredFirstTrackNumberEnqueued", "0"),
+                ("EnqueueAsNext", "0"),
+            ])
+            try await client.call(.avTransport, "SetAVTransportURI", [
+                ("InstanceID", "0"),
+                ("CurrentURI", "x-rincon-queue:\(group.coordinator.id)#0"),
+                ("CurrentURIMetaData", ""),
+            ])
+            try? await client.call(.avTransport, "Seek", [("InstanceID", "0"), ("Unit", "TRACK_NR"), ("Target", "1")])
+        } else {
+            // TuneIn stations: try your TuneIn Pro account first (no ads). If the speaker refuses it,
+            // for example while that account needs reauthorizing in the Sonos app, fall back to
+            // anonymous TuneIn, which always plays but has ads.
+            if let pro = TuneIn.proVersion(of: listen) {
+                do {
+                    try await client.call(.avTransport, "SetAVTransportURI", [
+                        ("InstanceID", "0"), ("CurrentURI", pro.uri), ("CurrentURIMetaData", pro.metadata),
+                    ])
+                    try await play(group)
+                    lastTuneInRoute = "TuneIn Pro"
+                    tuneInProRefused = false
+                    return
+                } catch {
+                    lastTuneInRoute = "Anonymous TuneIn (Pro refused: \(error.localizedDescription))"
+                    tuneInProRefused = true
+                }
+            }
+            // Stations play directly.
+            try await client.call(.avTransport, "SetAVTransportURI", [
+                ("InstanceID", "0"),
+                ("CurrentURI", listen.uri),
+                ("CurrentURIMetaData", listen.metadata),
+            ])
+        }
+        try await play(group)
+    }
+
+    /// How the last TuneIn station was played, shown in Settings › Diagnostics.
+    static var lastTuneInRoute = "—"
+    /// Set when the speaker refused your TuneIn Pro account on the last station play.
+    /// Usually means the account needs reauthorizing in the Sonos app.
+    static var tuneInProRefused = false
+
+    /// What the group is playing right now, as something we can save and replay.
+    /// Works for stations. A playlist started in the Sonos app shows up as the queue,
+    /// which doesn't say which playlist it came from, so that returns nil for now.
+    static func currentListen(_ group: SonosGroup) async throws -> Listen? {
+        let client = SOAPClient(host: group.coordinator.host)
+        let media = try await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
+        guard let uri = media["CurrentURI"], !uri.isEmpty, !uri.hasPrefix("x-rincon-queue:"),
+              !uri.hasPrefix("x-rincon:") else { return nil }
+        let meta = media["CurrentURIMetaData"] ?? ""
+        let item = DIDLParser.parse(meta).first
+        let position = try? await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+        let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
+        let title = item?.title.isEmpty == false ? item!.title : (track?.title ?? "Saved channel")
+        return Listen(title: title, uri: uri, metadata: meta,
+                      artURL: absoluteURL(item?.albumArtURI ?? track?.albumArtURI, host: group.coordinator.host))
+    }
+
+    // MARK: Grouping
+
+    /// Makes `player` join the group led by `coordinator`.
+    static func join(_ player: SonosPlayer, to coordinator: SonosPlayer) async throws {
+        try await SOAPClient(host: player.host).call(.avTransport, "SetAVTransportURI", [
+            ("InstanceID", "0"),
+            ("CurrentURI", "x-rincon:\(coordinator.id)"),
+            ("CurrentURIMetaData", ""),
+        ])
+    }
+
+    /// Takes `player` out of its group so it plays on its own.
+    static func ungroup(_ player: SonosPlayer) async throws {
+        try await SOAPClient(host: player.host).call(.avTransport, "BecomeCoordinatorOfStandaloneGroup", [("InstanceID", "0")])
+    }
+
+    /// Hands the group led by `coordinator` to `newCoordinator` and drops `coordinator` from it.
+    /// The music keeps playing on the rest of the group.
+    static func handOff(from coordinator: SonosPlayer, to newCoordinator: SonosPlayer) async throws {
+        try await SOAPClient(host: coordinator.host).call(.avTransport, "DelegateGroupCoordinationTo", [
+            ("InstanceID", "0"),
+            ("NewCoordinator", newCoordinator.id),
+            ("RejoinGroup", "0"),
+        ])
+    }
+
+    // MARK: Helpers
+
+    /// Whether text is fit to show as a name, rather than an identifier the speaker or station leaked:
+    /// URIs, file names ("wrct-hi.mp3"), promo/bumper IDs ("bump_sonic_promo"), Sonos status codes.
+    static func isDisplayName(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t.hasPrefix("x-") || t.hasPrefix("ZPSTR_") || t.contains("://") { return false }
+        if looksLikeStreamName(t) { return false }
+        if !t.contains(" ") && t.contains("_") { return false }   // snake_case IDs
+        return true
+    }
+
+    /// True for titles that are really a stream's file name, like "wrct-hi.mp3".
+    static func looksLikeStreamName(_ title: String) -> Bool {
+        let lower = title.lowercased()
+        guard !lower.contains(" ") else { return false }
+        return [".mp3", ".aac", ".m3u", ".m3u8", ".pls", ".ogg", ".flac", ".asx", "/stream", ".aacp"]
+            .contains { lower.hasSuffix($0) || lower.contains($0 + "?") }
+    }
+
+    private static func absoluteURL(_ string: String?, host: String) -> URL? {
+        guard let string, !string.isEmpty else { return nil }
+        if string.hasPrefix("http") { return URL(string: string) }
+        return URL(string: "http://\(host):1400\(string.hasPrefix("/") ? "" : "/")\(string)")
+    }
+}
