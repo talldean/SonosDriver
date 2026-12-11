@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "0.65 · Dec 11 · Merge duplicate channels"
+    static let build = "0.66 · Dec 11 · Skip doubled Sonos Favorites"
 }

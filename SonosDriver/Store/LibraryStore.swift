@@ -71,6 +71,32 @@ struct LibraryStore {
         return identity(of: listen.uri)
     }
 
+    /// Same service and same title, ignoring case and spacing. Sonos Favorites can hold the same
+    /// thing twice under two different links (a SoundCloud mix saved twice, for example), and
+    /// those two links share nothing else.
+    static func titleKey(of listen: Listen) -> String {
+        let words = listen.title.lowercased().split(whereSeparator: { $0.isWhitespace })
+        return listen.service + "|" + words.joined(separator: " ")
+    }
+
+    /// Sonos Favorites with repeats dropped: the same item under another account link or flags,
+    /// or the same title from the same service. The first one wins.
+    static func withoutDuplicates(_ favorites: [Listen]) -> [Listen] {
+        var seen = Set<String>()
+        return favorites.filter { l in
+            let keys = [matchKey(of: TuneIn.normalized(l)), "title|" + titleKey(of: l)]
+            if keys.contains(where: seen.contains) { return false }
+            seen.formUnion(keys)
+            return true
+        }
+    }
+
+    /// Whether the library already has a favorite with this service and title.
+    func hasFavorite(titled listen: Listen) -> Bool {
+        let key = Self.titleKey(of: listen)
+        return listens.contains { $0.isFavorite && Self.titleKey(of: $0) == key }
+    }
+
     /// A URI without the account-specific parts of its query: "x-rincon-cpcontainer:1004004cABC|284".
     static func identity(of uri: String) -> String {
         var base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
@@ -203,10 +229,11 @@ struct LibraryStore {
             listens[i].artistGenre = nil
             listens[i].artistGenreChecked = nil
         }
-        for incoming in sonosFavorites where incoming.kind != .other && !incoming.isDiscontinued {
+        for incoming in Self.withoutDuplicates(sonosFavorites) where incoming.kind != .other && !incoming.isDiscontinued {
             // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.
             let existing = listen(incoming.uri)
             if let existing, existing.isFavorite { continue }   // a kept favorite stays as it is
+            if existing == nil && hasFavorite(titled: incoming) { continue }   // same title, other link
             upsert(existing ?? incoming, favorite: true, fromSonos: true)
         }
         save()
@@ -267,26 +294,45 @@ struct LibraryStore {
                 merged.append(l)
                 continue
             }
-            var keep = merged[i]
-            // Prefer the favorite's URI and title, since that's the copy you chose.
-            if l.isFavorite && !keep.isFavorite {
-                keep.uri = l.uri; keep.metadata = l.metadata; keep.title = l.title
-                keep.fromSonos = l.fromSonos
-            }
-            keep.isFavorite = keep.isFavorite || l.isFavorite
-            keep.plays = Array((keep.plays + l.plays).sorted().suffix(200))
-            keep.lastStarted = [keep.lastStarted, l.lastStarted].compactMap { $0 }.max()
-            keep.genre = keep.genre ?? l.genre
-            keep.artURL = keep.artURL ?? l.artURL
-            keep.tuneInGenre = keep.tuneInGenre ?? l.tuneInGenre
-            keep.tuneInLookedUp = keep.tuneInLookedUp ?? l.tuneInLookedUp
-            keep.artistGenre = keep.artistGenre ?? l.artistGenre
-            keep.artistGenreChecked = keep.artistGenreChecked ?? l.artistGenreChecked
-            merged[i] = keep
+            merged[i] = Self.combine(merged[i], l)
         }
-        let removed = listens.count - merged.count
-        listens = merged
+        // Second pass: two favorites from Sonos Favorites with the same service and title are the
+        // same thing saved twice there under different links. Favorites you added here are left alone.
+        var byTitle: [Listen] = []
+        var titlePosition: [String: Int] = [:]
+        for l in merged {
+            guard l.isFavorite, l.fromSonos != false else { byTitle.append(l); continue }
+            let key = Self.titleKey(of: l)
+            guard let i = titlePosition[key] else {
+                titlePosition[key] = byTitle.count
+                byTitle.append(l)
+                continue
+            }
+            byTitle[i] = Self.combine(byTitle[i], l)
+        }
+        let removed = listens.count - byTitle.count
+        listens = byTitle
         return removed
+    }
+
+    /// Two copies of one channel as one: the favorite's URI and title (else the first's), every
+    /// play, the latest start, and the first genre, picture and lookups either one has.
+    private static func combine(_ first: Listen, _ l: Listen) -> Listen {
+        var keep = first
+        if l.isFavorite && !keep.isFavorite {
+            keep.uri = l.uri; keep.metadata = l.metadata; keep.title = l.title
+            keep.fromSonos = l.fromSonos
+        }
+        keep.isFavorite = keep.isFavorite || l.isFavorite
+        keep.plays = Array((keep.plays + l.plays).sorted().suffix(200))
+        keep.lastStarted = [keep.lastStarted, l.lastStarted].compactMap { $0 }.max()
+        keep.genre = keep.genre ?? l.genre
+        keep.artURL = keep.artURL ?? l.artURL
+        keep.tuneInGenre = keep.tuneInGenre ?? l.tuneInGenre
+        keep.tuneInLookedUp = keep.tuneInLookedUp ?? l.tuneInLookedUp
+        keep.artistGenre = keep.artistGenre ?? l.artistGenre
+        keep.artistGenreChecked = keep.artistGenreChecked ?? l.artistGenreChecked
+        return keep
     }
 
     private func save() {

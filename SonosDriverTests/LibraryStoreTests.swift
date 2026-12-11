@@ -75,10 +75,43 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(LibraryStore().listens.count, 2, "the merge was saved")
     }
 
+    /// The same mix saved twice in Sonos Favorites, under two unrelated links.
+    private static let savedTwice = [
+        Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: "x-sonos-http:track%3a111.mp3?sid=160&flags=8224&sn=7", metadata: "", artURL: nil),
+        Listen(title: "Sam Feldt -  Winterdromen (mixtape)", uri: "x-sonos-http:track%3a222.mp3?sid=160&flags=8224&sn=7", metadata: "", artURL: nil),
+    ]
+
+    func testSonosFavoritesSavedTwiceImportOnce() {
+        XCTAssertEqual(LibraryStore.withoutDuplicates(Self.savedTwice).count, 1)
+        var store = store([])
+        XCTAssertEqual(importFavorites(Self.savedTwice, into: &store), 1)
+        XCTAssertEqual(importFavorites(Self.savedTwice, into: &store), 0, "a second import adds nothing")
+        XCTAssertEqual(store.replaceFavorites(with: Self.savedTwice), 1)
+        XCTAssertEqual(store.replaceSonosFavorites(with: Self.savedTwice), 1)
+        XCTAssertEqual(store.listens.count, 1)
+    }
+
+    func testSameTitleFromDifferentServicesIsKept() {
+        let other = Listen(title: "Sam Feldt - Winterdromen (Mixtape)", uri: "x-sonosapi-hls-static:abc?sid=284&flags=8&sn=32", metadata: "", artURL: nil)
+        XCTAssertEqual(LibraryStore.withoutDuplicates([Self.savedTwice[0], other]).count, 2)
+    }
+
+    func testFavoritesSavedTwiceAreMergedOnLaunch() throws {
+        var a = Self.savedTwice[0], b = Self.savedTwice[1]
+        a.isFavorite = true; a.fromSonos = true
+        b.isFavorite = true; b.fromSonos = true
+        b.plays = [Fixture.date(2026, 12, 2, 9)]
+        try JSONEncoder().encode([a, b]).write(to: SandboxedState.libraryURL)
+        let store = LibraryStore()
+        XCTAssertEqual(store.listens.count, 1)
+        XCTAssertEqual(store.listens.first?.plays.count, 1, "plays from the copy are kept")
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0
-        for listen in favorites where listen.kind != .other && !store.contains(listen.uri) {
+        for listen in LibraryStore.withoutDuplicates(favorites)
+        where listen.kind != .other && !store.contains(listen.uri) && !store.hasFavorite(titled: listen) {
             store.upsert(listen, favorite: true)
             added += 1
         }

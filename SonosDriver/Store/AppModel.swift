@@ -564,7 +564,9 @@ final class AppModel: ObservableObject {
         var result = ImportResult()
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return result }
-        for listen in favorites where listen.kind != .other && !listen.isDiscontinued && !library.contains(listen.uri) {
+        for listen in LibraryStore.withoutDuplicates(favorites)
+        where listen.kind != .other && !listen.isDiscontinued && !library.contains(listen.uri)
+            && !library.hasFavorite(titled: listen) {
             library.upsert(listen, favorite: true, fromSonos: true)
             result.added += 1
             if listen.service == "YouTube Music" && listen.needsQueue
