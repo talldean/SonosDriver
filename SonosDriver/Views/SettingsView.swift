@@ -45,6 +45,12 @@ struct SettingsView: View {
 
                 Section("Diagnostics") {
                     LabeledContent("Build", value: AppInfo.build)
+                    if !model.lastPlayFailure.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Last failed play").font(.caption).foregroundStyle(.secondary)
+                            Text(model.lastPlayFailure).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
                     ForEach(Array(model.nowPlaying.raw.enumerated()), id: \.offset) { _, field in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(field.0).font(.caption).foregroundStyle(.secondary)

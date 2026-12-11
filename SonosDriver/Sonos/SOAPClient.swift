@@ -29,6 +29,12 @@ enum SonosError: LocalizedError {
     case badResponse(Int, String)
     case noSpeakers
 
+    /// The UPnP error code in the speaker's reply, such as "800" or "714".
+    var upnpCode: String? {
+        if case .badResponse(_, let body) = self { return XMLValues.parse(body)["errorCode"] }
+        return nil
+    }
+
     var errorDescription: String? {
         switch self {
         case .badResponse(let code, let body):

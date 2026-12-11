@@ -347,10 +347,47 @@ final class AppModel: ObservableObject {
         nowPlaying.artist = ""
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
-        perform { try await SonosController.play(listen, on: group) }
+        Task {
+            do {
+                try await playWithRecovery(listen, on: group)
+                checkTuneInPro()
+                try? await Task.sleep(for: .milliseconds(400))
+                await refreshNowPlaying()
+            } catch {
+                let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
+                lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)"
+                await refreshNowPlaying()
+                if listen.needsQueue { unplayable = listen } else { report(error) }
+            }
+        }
     }
 
     private var historyTask: Task<Void, Never>?
+
+    // MARK: Playlists that won't play
+
+    /// A playlist the speaker refused; ContentView explains and offers to remove it.
+    @Published var unplayable: Listen?
+    /// The last failed play, with its URI and the speaker's error, for Settings › Diagnostics.
+    @Published var lastPlayFailure = ""
+
+    /// Plays, and if the speaker refuses a playlist (YouTube Music answers some with UPnP error
+    /// 800), tries again with a fresh copy from Sonos Favorites in case ours is out of date, then
+    /// by handing the playlist straight to the speaker. Throws the first error if nothing works.
+    private func playWithRecovery(_ listen: Listen, on group: SonosGroup) async throws {
+        do {
+            try await SonosController.play(listen, on: group)
+        } catch let firstError where listen.needsQueue {
+            if let host = anyHost, let favorites = try? await SonosController.sonosFavorites(via: host),
+               let fresh = favorites.first(where: { $0.title == listen.title && $0.service == listen.service }),
+               fresh.uri != listen.uri || fresh.metadata != listen.metadata,
+               (try? await SonosController.play(fresh, on: group)) != nil {
+                return
+            }
+            if (try? await SonosController.playDirectly(listen, on: group)) != nil { return }
+            throw firstError
+        }
+    }
 
     // MARK: Matching what the speaker reports back to the library
 

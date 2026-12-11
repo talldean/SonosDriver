@@ -68,7 +68,7 @@ Kept current with every change: done items come off, new ones go on.
 3. A smoother placeholder when a channel has no image
 4. Handle an unusually large number of genres
 5. Explain and improve how Suggested picks things
-6. Handle errors for missing YouTube Music playlists
+6. Find out why some YouTube Music playlists won't play ("101 Christmas Songs": error 800); the app now retries and explains
 7. Consider a push server to keep the Lock Screen controls up to date
 
 ## Lock Screen and Dynamic Island

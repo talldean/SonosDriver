@@ -221,6 +221,16 @@ struct SonosController {
         try await play(group)
     }
 
+    /// Last resort for a playlist the queue refused: hand the container straight to the transport.
+    /// Some services accept this even when AddURIToQueue fails.
+    static func playDirectly(_ listen: Listen, on group: SonosGroup) async throws {
+        let client = SOAPClient(host: group.coordinator.host)
+        try await client.call(.avTransport, "SetAVTransportURI", [
+            ("InstanceID", "0"), ("CurrentURI", listen.uri), ("CurrentURIMetaData", listen.metadata),
+        ])
+        try await play(group)
+    }
+
     /// How the last TuneIn station was played, shown in Settings › Diagnostics.
     static var lastTuneInRoute = "—"
     /// Set when the speaker refused your TuneIn Pro account on the last station play.

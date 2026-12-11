@@ -52,6 +52,15 @@ struct ContentView: View {
         } message: {
             Text("Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.")
         }
+        .alert("This Playlist Won't Play", isPresented: Binding(
+            get: { model.unplayable != nil },
+            set: { if !$0 { model.unplayable = nil } }
+        ), presenting: model.unplayable) { listen in
+            Button("Remove From SonosDriver", role: .destructive) { model.remove(listen) }
+            Button("Keep It", role: .cancel) {}
+        } message: { listen in
+            Text("\(listen.service) wouldn't play “\(listen.title)”. It may have been removed or made private, or it may belong to a different account linked to your Sonos.\n\nIf it doesn't play in the Sonos app either, it's gone and you can remove it here.")
+        }
         .alert("Sonos", isPresented: Binding(
             get: { model.lastError != nil },
             set: { if !$0 { model.lastError = nil } }
