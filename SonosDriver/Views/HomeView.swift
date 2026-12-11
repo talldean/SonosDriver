@@ -12,6 +12,8 @@ struct HomeView: View {
     private var isLandscape: Bool { verticalSizeClass == .compact }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
+    /// Favorites shuffle: nil = normal order; a seed = shuffled (a new seed each time it's turned on).
+    @State private var shuffleSeed: UInt64?
 
     var body: some View {
         let bySource = model.visibleLibrary.filtered(by: source)
@@ -201,8 +203,23 @@ struct HomeView: View {
     /// Favorites: stations and playlists together, one sideways row per genre.
     private func favoritesByGenre(_ library: LibraryStore) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            header("Favorites")
-            let rows = library.favoritesByGenre
+            HStack {
+                header("Favorites")
+                Spacer()
+                Button {
+                    shuffleSeed = shuffleSeed == nil ? UInt64.random(in: 1...UInt64.max) : nil
+                } label: {
+                    Image(systemName: "shuffle")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(shuffleSeed == nil ? Color.secondary : Color.white)
+                        .padding(7)
+                        .background(shuffleSeed == nil ? Color.clear : Color.accentColor, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(shuffleSeed == nil ? "Shuffle Favorites" : "Stop shuffling Favorites")
+                .padding(.trailing)
+            }
+            let rows = shuffleSeed.map { library.favoritesByGenre(shuffledWith: $0) } ?? library.favoritesByGenre
             if rows.isEmpty {
                 Text("Long-press a channel and choose Add to Favorites, or use + to find TuneIn channels and add from Sonos Favorites.")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)

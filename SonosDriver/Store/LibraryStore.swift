@@ -585,6 +585,27 @@ struct LibraryStore {
         return Self.genreOrder.compactMap { g in groups[g].map { (g, $0) } }
     }
 
+    /// Favorites rows with each row's channels in a random order. The same seed always gives
+    /// the same order, so the 2-second refresh doesn't keep reshuffling; a new seed reshuffles.
+    func favoritesByGenre(shuffledWith seed: UInt64) -> [(Genre, [Listen])] {
+        favoritesByGenre.map { genre, items in (genre, Self.shuffled(items, seed: seed)) }
+    }
+
+    static func shuffled(_ items: [Listen], seed: UInt64) -> [Listen] {
+        items.sorted { a, b in
+            let ka = shuffleKey(a.id, seed), kb = shuffleKey(b.id, seed)
+            return ka != kb ? ka < kb : a.id < b.id
+        }
+    }
+
+    /// FNV-1a of the id mixed with the seed (stable across launches, unlike hashValue).
+    private static func shuffleKey(_ id: String, _ seed: UInt64) -> UInt64 {
+        var h: UInt64 = 0xcbf29ce484222325 ^ seed
+        for byte in id.utf8 { h = (h ^ UInt64(byte)) &* 0x100000001b3 }
+        h ^= h >> 33; h = h &* 0xff51afd7ed558ccd; h ^= h >> 33   // spread the bits
+        return h
+    }
+
     private static func byTitle(_ a: Listen, _ b: Listen) -> Bool {
         a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
     }

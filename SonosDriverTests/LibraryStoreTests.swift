@@ -574,4 +574,25 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertTrue(store.listens.allSatisfy { $0.plays.isEmpty && $0.lastStarted == nil })
         XCTAssertEqual(store.listen(tagged.uri)?.genre, .jazz)
     }
+
+    // MARK: Favorites shuffle
+
+    func testShuffleKeepsTheSameChannelsAndIsStableForASeed() {
+        let items = (1...12).map { Fixture.station("s\($0)", "Station \($0)") }
+        let a = LibraryStore.shuffled(items, seed: 42)
+        XCTAssertEqual(Set(a.map(\.id)), Set(items.map(\.id)), "nothing added or lost")
+        XCTAssertEqual(a.map(\.id), LibraryStore.shuffled(items, seed: 42).map(\.id), "same seed, same order")
+        XCTAssertNotEqual(a.map(\.id), items.map(\.id), "order actually changes")
+        XCTAssertNotEqual(a.map(\.id), LibraryStore.shuffled(items, seed: 7).map(\.id), "new seed, new order")
+    }
+
+    func testShuffledFavoritesKeepTheirGenreRows() {
+        let store = store((1...6).map { Fixture.station("s\($0)", "Station \($0)", favorite: true) })
+        let normal = store.favoritesByGenre
+        let shuffled = store.favoritesByGenre(shuffledWith: 99)
+        XCTAssertEqual(normal.map(\.0), shuffled.map(\.0), "same genre rows in the same order")
+        for (n, s) in zip(normal, shuffled) {
+            XCTAssertEqual(Set(n.1.map(\.id)), Set(s.1.map(\.id)))
+        }
+    }
 }
