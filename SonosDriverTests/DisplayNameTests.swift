@@ -65,7 +65,7 @@ final class SonosModelsTests: XCTestCase {
 
     func testGeneratedArtworkColorIsStable() {
         XCTAssertEqual(GeneratedArtwork.hue(for: "WBGO"), GeneratedArtwork.hue(for: "wbgo"))
-        XCTAssertTrue((0..<1).contains(GeneratedArtwork.hue(for: "Soul Jazz")))
+        XCTAssertTrue((0.0..<1.0).contains(GeneratedArtwork.hue(for: "Soul Jazz")))
     }
 
 }

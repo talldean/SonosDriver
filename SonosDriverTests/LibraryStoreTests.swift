@@ -321,8 +321,9 @@ final class LibraryStoreTests: SandboxedTestCase {
         var store = store([])
         let station = Fixture.station("s1111", "No Logo")
         store.upsert(station)
-        store.setArtworkIfMissing(URL(string: "https://example.com/a.png")!, for: station.uri)
-        store.setArtworkIfMissing(URL(string: "https://example.com/b.png")!, for: station.uri)
-        XCTAssertEqual(store.listen(station.uri)?.artURL?.lastPathComponent, "a.png")
+        let uri = store.listens[0].uri   // as stored
+        store.setArtworkIfMissing(URL(string: "https://example.com/a.png")!, for: uri)
+        store.setArtworkIfMissing(URL(string: "https://example.com/b.png")!, for: uri)
+        XCTAssertEqual(store.listen(uri)?.artURL?.lastPathComponent, "a.png")
     }
 }
