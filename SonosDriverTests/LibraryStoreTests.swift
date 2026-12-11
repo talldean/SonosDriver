@@ -107,6 +107,30 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.first?.plays.count, 1, "plays from the copy are kept")
     }
 
+    // MARK: Settings › Sources
+
+    func testTurnedOffSourceIsHiddenNotDeleted() {
+        let cloud = Listen(title: "Sam Feldt - Winterdromen", uri: "x-sonos-http:track%3a1.mp3?sid=160&flags=8224&sn=5", metadata: "", artURL: nil)
+        var store = store([Fixture.station("s24861", "KEXP", favorite: true), Fixture.playlist("abc", "Mix", favorite: true)])
+        store.upsert(cloud, favorite: true)
+        XCTAssertEqual(store.enabledOnly(disabled: ["SoundCloud"]).listens.count, 2)
+        XCTAssertFalse(store.enabledOnly(disabled: ["SoundCloud"]).listens.contains { $0.service == "SoundCloud" })
+        XCTAssertEqual(store.listens.count, 3, "nothing is deleted")
+
+        LibraryStore.disabledSources = ["SoundCloud", "TuneIn"]
+        XCTAssertEqual(store.enabledOnly().listens.map(\.service), ["YouTube Music"])
+        LibraryStore.disabledSources = []
+        XCTAssertEqual(store.enabledOnly().listens.count, 3, "turning it back on brings everything back")
+    }
+
+    func testSourcesListIsAlphabeticalAndIncludesOthers() {
+        var store = store([])
+        store.upsert(Listen(title: "Hits", uri: "x-sonosapi-radio:abc?sid=303&flags=8300&sn=1", metadata: "", artURL: nil))
+        let sources = store.allSources
+        XCTAssertEqual(sources, sources.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+        XCTAssertTrue(sources.contains("SoundCloud") && sources.contains("TuneIn") && sources.contains("YouTube Music"))
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0

@@ -10,7 +10,7 @@ struct ChannelSearchView: View {
     var body: some View {
         NavigationStack {
             List {
-                let matches = Self.matches(for: query, in: model.library.listens, genre: model.genre(of:))
+                let matches = Self.matches(for: query, in: model.visibleLibrary.listens, genre: model.genre(of:))
                 if !query.isEmpty && matches.isEmpty {
                     Text("None of your channels match “\(query)”.").foregroundStyle(.secondary)
                 }

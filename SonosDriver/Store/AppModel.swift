@@ -18,6 +18,24 @@ final class AppModel: ObservableObject {
     @Published var groups: [SonosGroup] = []
     @Published var nowPlaying = NowPlaying()
     @Published var library = LibraryStore()
+
+    /// What the app shows and steps through: the library minus sources turned off in Settings.
+    var visibleLibrary: LibraryStore { library.enabledOnly() }
+
+    func isSourceEnabled(_ service: String) -> Bool { !LibraryStore.disabledSources.contains(service) }
+
+    /// Turns a source on or off (Settings › Sources). Off hides its channels everywhere; nothing is deleted.
+    func setSource(_ service: String, enabled: Bool) {
+        objectWillChange.send()
+        if enabled { LibraryStore.disabledSources.remove(service) }
+        else {
+            LibraryStore.disabledSources.insert(service)
+            // Don't leave the home screen filtered to a source that's now hidden.
+            if UserDefaults.standard.string(forKey: "sourceFilter") == service {
+                UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
+            }
+        }
+    }
     @Published var lastError: String?
 
     private static let defaults = UserDefaults.standard
@@ -291,7 +309,7 @@ final class AppModel: ObservableObject {
 
     /// Favorites in home screen order for the given filters.
     func favorites(in context: PlayContext) -> [Listen] {
-        library.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
     }
 
     /// Favorites in the order shown on the home screen, honoring the current Source and genre filters.

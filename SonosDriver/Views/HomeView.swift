@@ -14,7 +14,7 @@ struct HomeView: View {
     @AppStorage("sourceFilter") private var source = SourceFilter.all
 
     var body: some View {
-        let bySource = model.library.filtered(by: source)
+        let bySource = model.visibleLibrary.filtered(by: source)
         let genre = model.genreFilter   // nil = All genres
         let library = bySource.filtered(by: genre)
         ScrollView {
@@ -82,7 +82,7 @@ struct HomeView: View {
     /// All, plus each source you have channels from (and the selected one, so it never vanishes).
     private var visibleSources: [SourceFilter] {
         [.all] + LibraryStore.sourceOrder.filter { option in
-            option == source || model.library.listens.contains { $0.service == option.rawValue }
+            option == source || model.visibleLibrary.listens.contains { $0.service == option.rawValue }
         }
     }
 

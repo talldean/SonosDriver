@@ -48,6 +48,19 @@ struct SettingsView: View {
                     .disabled(reloading)
                 }
 
+                Section {
+                    ForEach(model.library.allSources, id: \.self) { service in
+                        Toggle(service, isOn: Binding(
+                            get: { model.isSourceEnabled(service) },
+                            set: { model.setSource(service, enabled: $0) }
+                        ))
+                    }
+                } header: {
+                    Text("Sources")
+                } footer: {
+                    Text("Turning a source off hides its channels everywhere until you turn it back on. Nothing is deleted.")
+                }
+
                 Section("Diagnostics") {
                     LabeledContent("Build", value: AppInfo.build)
                     if !model.lastPlayFailure.isEmpty {

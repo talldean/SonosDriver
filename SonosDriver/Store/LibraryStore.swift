@@ -52,6 +52,26 @@ struct LibraryStore {
         source == .all ? self : LibraryStore(listens: listens.filter { $0.service == source.rawValue })
     }
 
+    /// The library without channels from sources you turned off in Settings › Sources. Never
+    /// saved, so turning a source back on brings everything back as it was.
+    func enabledOnly(disabled: Set<String> = LibraryStore.disabledSources) -> LibraryStore {
+        disabled.isEmpty ? self : LibraryStore(listens: listens.filter { !disabled.contains($0.service) })
+    }
+
+    /// Sources (service names, like "SoundCloud") turned off in Settings › Sources.
+    static var disabledSources: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "disabledSources") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "disabledSources") }
+    }
+
+    /// Every source for Settings › Sources: the ones the app knows plus any others in the
+    /// library (Sonos Radio, for example), A–Z.
+    var allSources: [String] {
+        let known = SourceFilter.allCases.filter { $0 != .all }.map(\.rawValue)
+        return Set(known + listens.map(\.service)).filter { !$0.isEmpty }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     /// Same idea for the genre chips; nil means all genres.
     func filtered(by genre: Genre?) -> LibraryStore {
         guard let genre else { return self }
