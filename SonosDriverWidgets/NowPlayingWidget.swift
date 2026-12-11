@@ -287,6 +287,18 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
 
 // MARK: Views
 
+/// Shows play or pause from the toggle's state, which iOS flips the instant it's tapped.
+private struct PlayPauseToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Image(systemName: configuration.isOn ? "pause.fill" : "play.fill")
+                .font(.title2)
+                .frame(minWidth: 30, minHeight: 30)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct NowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "NowPlayingWidget", intent: NowPlayingWidgetConfiguration.self,
@@ -387,9 +399,10 @@ private struct NowPlayingWidgetView: View {
                     Spacer()
                 }
             }
-            Button(intent: WidgetControlIntent(.playPause, host: state.host)) {
-                icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
-            }
+            // A toggle, so iOS flips the icon as soon as it's tapped; it runs in the app,
+            // which also brings up the Lock Screen controls when it starts playback.
+            Toggle(isOn: state.isPlaying, intent: WidgetPlayPauseIntent(host: state.host)) { EmptyView() }
+                .toggleStyle(PlayPauseToggleStyle())
             Spacer()
             if state.isQueue {
                 Button(intent: WidgetControlIntent(.nextTrack, host: state.host)) { icon("forward.fill", .body) }

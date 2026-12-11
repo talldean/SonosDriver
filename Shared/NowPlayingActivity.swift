@@ -22,7 +22,7 @@ struct NowPlayingAttributes: ActivityAttributes {
 
 /// What a Live Activity button asks the app to do.
 enum PlaybackAction: String, AppEnum {
-    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute, toggleRepeat, refresh
+    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute, toggleRepeat, refresh, startedFromWidget
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Playback Action"
     static var caseDisplayRepresentations: [PlaybackAction: DisplayRepresentation] = [
@@ -36,6 +36,7 @@ enum PlaybackAction: String, AppEnum {
         .toggleMute: "Mute or Unmute",
         .toggleRepeat: "Repeat On or Off",
         .refresh: "Refresh",
+        .startedFromWidget: "Show Lock Screen Controls",
     ]
 }
 
@@ -44,6 +45,8 @@ enum PlaybackAction: String, AppEnum {
 @MainActor
 enum PlaybackActionHandler {
     static var perform: (@MainActor (PlaybackAction) async -> Void)?
+    /// For startedFromWidget: the speaker (group coordinator) the widget started.
+    static var widgetHost: String?
 
     static func run(_ action: PlaybackAction) async {
         await perform?(action)
@@ -66,6 +69,41 @@ struct PlaybackIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         await PlaybackActionHandler.run(action)
+        return .result()
+    }
+}
+
+/// The Home Screen widget's play/pause. It's a toggle, so iOS flips the icon the moment it's
+/// tapped, and a LiveActivityIntent, so it runs in the app, which lets starting playback also
+/// bring up the Lock Screen controls (a widget can't start a Live Activity itself).
+struct WidgetPlayPauseIntent: SetValueIntent, LiveActivityIntent {
+    static var title: LocalizedStringResource = "Play or Pause Sonos Room"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Playing") var value: Bool
+    @Parameter(title: "Speaker") var host: String
+
+    init() {}
+    init(host: String) { self.host = host }
+
+    func perform() async throws -> some IntentResult {
+        let client = SOAPClient(host: host)
+        let args = [("InstanceID", "0")]
+        if value {
+            try await client.call(.avTransport, "Play", args + [("Speed", "1")])
+        } else {
+            try await client.call(.avTransport, "Pause", args)
+        }
+        // Wait (up to about 6 s) for the speaker to report it, so the widget doesn't flip back.
+        for _ in 0..<12 {
+            let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
+            if (state == "PLAYING" || state == "TRANSITIONING") == value { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        if value {
+            await MainActor.run { PlaybackActionHandler.widgetHost = host }
+            await PlaybackActionHandler.run(.startedFromWidget)
+        }
         return .result()
     }
 }

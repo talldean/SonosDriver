@@ -260,6 +260,8 @@ final class AppModel: ObservableObject {
 
     private lazy var liveActivity = LiveActivityController()
     private var lastWidgetKey = ""
+    /// True while a LiveActivityIntent from the widget runs; iOS lets those start a Live Activity.
+    private var startLiveActivityInBackground = false
 
     /// Sends what's playing to the Live Activity. Starts one when something is playing and the
     /// app is in the foreground (iOS only allows starting one from there).
@@ -286,7 +288,7 @@ final class AppModel: ObservableObject {
             artwork: nil
         )
         let foreground = UIApplication.shared.applicationState == .active
-        await liveActivity.update(state, artURL: np.albumArtURL, canStart: foreground && np.isPlaying)
+        await liveActivity.update(state, artURL: np.albumArtURL, canStart: (foreground || startLiveActivityInBackground) && np.isPlaying)
     }
 
     /// How long a tapped Lock Screen button keeps its new look before the speakers' real state
@@ -303,7 +305,7 @@ final class AppModel: ObservableObject {
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(np.playMode)
         case .volumeUp: np.volume = min(100, np.volume + 5)
         case .volumeDown: np.volume = max(0, np.volume - 5)
-        case .nextTrack, .previousTrack, .nextChannel, .previousChannel, .refresh: return nil
+        case .nextTrack, .previousTrack, .nextChannel, .previousChannel, .refresh, .startedFromWidget: return nil
         }
         return np
     }
@@ -311,6 +313,7 @@ final class AppModel: ObservableObject {
     /// Runs a Live Activity button. Waits for the speaker each step, because iOS may suspend
     /// the app again as soon as this returns.
     func handle(_ action: PlaybackAction) async {
+        if action == .startedFromWidget { await showLiveActivityForWidget(); return }
         // Show the press right away from what the Lock Screen was showing, then act on that.
         let shown = nowPlaying
         let predicted = shown.title.isEmpty ? nil : Self.optimistic(shown, after: action)
@@ -356,6 +359,24 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(for: .milliseconds(400))
         }
         await refreshNowPlaying()
+        stopPollingIfInBackground()
+    }
+
+    /// The widget started playback: follow its room and bring up the Lock Screen controls.
+    private func showLiveActivityForWidget() async {
+        if connection != .connected || selectedGroup == nil { await connect() }
+        if let host = PlaybackActionHandler.widgetHost,
+           let group = groups.first(where: { $0.coordinator.host == host }),
+           group.coordinator.name != selectedGroup?.coordinator.name {
+            selectedRoomName = group.coordinator.name
+            lastStartedListen = nil
+            playContext = nil
+        }
+        PlaybackActionHandler.widgetHost = nil
+        liveActivityHeldUntil = nil
+        startLiveActivityInBackground = true
+        await refreshNowPlaying()
+        startLiveActivityInBackground = false
         stopPollingIfInBackground()
     }
 
