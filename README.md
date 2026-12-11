@@ -71,7 +71,7 @@ Kept current with every change: done items come off, new ones go on.
 6. Create an Explore section for Channels not in any Favorites yet
 7. Make the landscape layout more usable on a phone
 8. Make sure it works well on iPad in portrait and landscape
-9. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
+9. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them). Since 1.00, any Audible book you play in the Sonos app is added automatically; a full import would need the Sonos cloud API (developer account and sign-in)
 
 ## How genres are picked
 

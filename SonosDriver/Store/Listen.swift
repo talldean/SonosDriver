@@ -47,6 +47,11 @@ struct Listen: Codable, Identifiable, Hashable {
     /// (seen on Dean's speakers: CurrentURI x-rincon-cpcontainer:101340c8reftitle%3a…?sid=239).
     var playsDirectly: Bool { service == "Audible" && uri.hasPrefix("x-rincon-cpcontainer:") }
 
+    /// An Audible book link, as the speaker reports it while one plays.
+    static func isAudibleBook(_ uri: String) -> Bool {
+        uri.hasPrefix("x-rincon-cpcontainer:") && LibraryStore.queryValue("sid", in: uri) == "239"
+    }
+
     /// Single-track URI forms. SoundCloud favorites are usually one long track or mix.
     static let trackPrefixes = ["x-sonos-http:", "x-sonosapi-hls-static:", "x-sonos-spotify:"]
 

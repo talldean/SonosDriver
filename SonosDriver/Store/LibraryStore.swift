@@ -319,7 +319,14 @@ struct LibraryStore {
         save()
     }
 
+    /// Audible books you removed, so playing one again in the Sonos app doesn't bring it back.
+    static var removedAudibleBooks: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "removedAudibleBooks") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "removedAudibleBooks") }
+    }
+
     mutating func remove(_ listen: Listen) {
+        if Listen.isAudibleBook(listen.uri) { Self.removedAudibleBooks.insert(listen.uri) }
         let key = Self.matchKey(of: listen)
         listens.removeAll { $0.uri == listen.uri || Self.matchKey(of: $0) == key }
         save()

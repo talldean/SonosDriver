@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var lastError: String?
+    /// A short message for the home screen's toast, from work the model did on its own.
+    @Published var toastMessage: String?
 
     private static let defaults = UserDefaults.standard
     @Published var selectedRoomName = UserDefaults.standard.string(forKey: "selectedRoomName") ?? "" {
@@ -148,6 +150,7 @@ final class AppModel: ObservableObject {
         if np != nowPlaying { nowPlaying = np }
         rememberPlaylistArtwork(np)
         learnFromAirplay(np)
+        addAudibleBookIfNew(np)
         await syncLiveActivity()
     }
 
@@ -165,6 +168,27 @@ final class AppModel: ObservableObject {
         guard !artists.isEmpty else { return }
         let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.isSingleTrack ? 1 : 2)
         library.setArtistGenre(genre, for: saved.uri)
+    }
+
+    /// Audible books checked already this session, so each is looked at once.
+    private var seenAudibleBooks: Set<String> = []
+
+    /// The speakers' Sonos Favorites list leaves Audible books out, so they can't be imported.
+    /// Instead, any Audible book playing (started from the Sonos app, say) is added as a favorite
+    /// channel the first time SonosDriver sees it. Removing one in SonosDriver keeps it out.
+    private func addAudibleBookIfNew(_ np: NowPlaying) {
+        let uri = np.sourceURI
+        guard Listen.isAudibleBook(uri), !seenAudibleBooks.contains(uri), let group = selectedGroup else { return }
+        seenAudibleBooks.insert(uri)
+        guard !library.contains(uri), !LibraryStore.removedAudibleBooks.contains(uri) else { return }
+        Task {
+            guard let book = try? await SonosController.currentListen(group), book.uri == uri else {
+                seenAudibleBooks.remove(uri)   // try again on a later poll
+                return
+            }
+            library.upsert(book, favorite: true, fromSonos: false)
+            toastMessage = "Added the Audible book “\(book.title)” to your channels."
+        }
     }
 
     /// The artist last counted for a station, so each song is counted once, not on every poll.

@@ -127,6 +127,12 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertFalse(Fixture.station("s24861", "KEXP").learnsGenreFromArtists, "TuneIn has its own genres")
     }
 
+    func testAudibleBookLinks() {
+        XCTAssertTrue(Listen.isAudibleBook("x-rincon-cpcontainer:101340c8reftitle%3aB004G7VN04_com?sid=239&flags=16584&sn=13"))
+        XCTAssertFalse(Listen.isAudibleBook("x-sonosapi-hls-static:refchapter%3aB004G7VN04_1?sid=239&flags=24616&sn=13"), "a chapter, not the book")
+        XCTAssertFalse(Listen.isAudibleBook("x-rincon-cpcontainer:1006004cabc?sid=284&flags=76&sn=32"))
+    }
+
     func testSoundCloudTrackIsAPlayableChannel() {
         let mix = Listen(title: "Rinse FM Podcast", uri: "x-sonos-http:track%3a123456.mp3?sid=160&flags=8224&sn=5",
                          metadata: "", artURL: nil)

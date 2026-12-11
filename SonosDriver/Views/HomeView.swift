@@ -66,6 +66,11 @@ struct HomeView: View {
         .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
         .sheet(isPresented: $showChannelSearch) { ChannelSearchView() }
         .onChange(of: source) { _, _ in model.genreFilter = nil }
+        .onChange(of: model.toastMessage) { _, message in
+            guard let message else { return }
+            show(message)
+            model.toastMessage = nil
+        }
         .onChange(of: visibleSources, initial: true) { _, sources in
             if !sources.contains(source) { source = .all }
         }
