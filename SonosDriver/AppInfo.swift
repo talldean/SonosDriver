@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "0.77 · Dec 11 · Audiobooks genre"
+    static let build = "0.78 · Dec 11 · Sonos button in top bar"
 }

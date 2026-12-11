@@ -58,6 +58,10 @@ struct HomeView: View {
                 ToolbarItem(placement: .principal) { compactRoomButton }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button { model.openSonosApp() } label: { SonosAppGlyph() }
+                    .accessibilityLabel("Open Sonos App")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
             }
             ToolbarItem(placement: .topBarTrailing) { addMenu }
@@ -389,5 +393,31 @@ struct GeneratedArtwork: View {
         case 1: return String(words[0].prefix(2)).uppercased()
         default: return (String(words[0].prefix(1)) + String(words[1].prefix(1))).uppercased()
         }
+    }
+}
+
+/// A small stand-in for the Sonos app's icon (a black rounded square with "SONOS" in white),
+/// drawn here rather than bundling Sonos's logo. Used for the Open Sonos App button.
+struct SonosAppGlyph: View {
+    var size: CGFloat = 26
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+            .fill(.black)
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                    .strokeBorder(.white.opacity(0.35), lineWidth: 0.5)   // visible on a dark bar too
+            )
+            .overlay(
+                Text("SONOS")
+                    .font(.system(size: size * 0.24, weight: .heavy))
+                    .kerning(size * 0.02)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, size * 0.08)
+            )
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
