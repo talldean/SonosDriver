@@ -68,12 +68,11 @@ Kept current with every change: done items come off, new ones go on.
 3. Make it work on other people's Sonos systems
 4. Explain and improve how Suggested picks things
 5. Consider a push server to keep the Lock Screen controls up to date
-6. Make sure no channel ever shows up twice (0.66 also skips things saved twice in Sonos Favorites and merges them on launch; verify on the phone)
-7. Create an Explore section for Channels not in any Favorites yet
-8. Make the landscape layout more usable on a phone
-9. Make sure it works well on iPad in portrait and landscape
-10. Support the "Cafe Music BGM channel" Sonos Favorite: it's an artist, a channel of channels (object.container.person.musicArtist, no link to play), not a single playlist
-11. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
+6. Create an Explore section for Channels not in any Favorites yet
+7. Make the landscape layout more usable on a phone
+8. Make sure it works well on iPad in portrait and landscape
+9. Support the "Cafe Music BGM channel" Sonos Favorite: it's an artist, a channel of channels (object.container.person.musicArtist, no link to play), not a single playlist
+10. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them), so for now play the book in the Sonos app and use + › Save What's Playing
 
 ## Turning sources and genres off
 
