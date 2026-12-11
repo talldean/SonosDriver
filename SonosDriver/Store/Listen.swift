@@ -17,6 +17,9 @@ struct Listen: Codable, Identifiable, Hashable {
     var plays: [Date] = []
     var genre: Genre?      // set by you; otherwise guessed (see Genre.swift)
     var lastStarted: Date? // when you last tapped play on it (drives Recent)
+    /// Where the favorite came from: true = imported from Sonos Favorites, false = added in this
+    /// app (TuneIn search, Save What's Playing, the heart). nil = saved before this was tracked.
+    var fromSonos: Bool?
 
     var lastPlayed: Date? { plays.last }
 

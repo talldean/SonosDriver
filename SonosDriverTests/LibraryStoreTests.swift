@@ -230,4 +230,50 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.count, 1, "re-favorited without a duplicate")
         XCTAssertEqual(store.listens.first?.isFavorite, true)
     }
+
+    // MARK: Clear Sonos Favorites and Reload
+
+    func testOriginIsRecorded() {
+        var store = store([])
+        store.upsert(Fixture.station("s1111", "Imported"), favorite: true, fromSonos: true)
+        store.upsert(Fixture.station("s2222", "Searched"))
+        store.toggleFavorite(Fixture.station("s2222", "Searched"))
+        XCTAssertEqual(store.listen(Fixture.station("s1111", "Imported").uri)?.fromSonos, true)
+        XCTAssertEqual(store.listen(Fixture.station("s2222", "Searched").uri)?.fromSonos, false, "hearted in the app")
+    }
+
+    func testReplaceSonosFavoritesKeepsAppAddedOnesWithTheirGenres() {
+        var store = store([])
+        store.upsert(Fixture.station("s1111", "Old Sonos"), favorite: true, fromSonos: true)
+        let mine = Fixture.station("s2222", "Mine")
+        store.upsert(mine, favorite: true)            // added in the app
+        store.setGenre(.jazz, for: mine)
+        let count = store.replaceSonosFavorites(with: [Fixture.station("s3333", "New Sonos")])
+        XCTAssertEqual(count, 2)
+        XCTAssertFalse(store.contains(Fixture.station("s1111", "Old Sonos").uri))
+        XCTAssertEqual(store.listen(mine.uri)?.isFavorite, true)
+        XCTAssertEqual(store.listen(mine.uri)?.genre, .jazz, "genre kept")
+        XCTAssertEqual(store.listen(Fixture.station("s3333", "New Sonos").uri)?.fromSonos, true)
+    }
+
+    func testOlderFavoritesCountAsSonosOnlyWhenTheyMatchASonosFavorite() {
+        var store = store([
+            Fixture.station("s1111", "Legacy In Sonos", favorite: true),
+            Fixture.station("s2222", "Legacy Not In Sonos", favorite: true),
+        ])
+        store.setGenre(.rock, for: Fixture.station("s1111", "Legacy In Sonos"))
+        XCTAssertNil(store.listens.first?.fromSonos, "Fixture favorites predate origin tracking")
+        store.replaceSonosFavorites(with: [Fixture.station("s1111", "Legacy In Sonos")])
+        let inSonos = store.listen(Fixture.station("s1111", "Legacy In Sonos").uri)
+        XCTAssertEqual(inSonos?.isFavorite, true)
+        XCTAssertNil(inSonos?.genre, "treated as from Sonos, so its genre is cleared")
+        XCTAssertEqual(store.listen(Fixture.station("s2222", "Legacy Not In Sonos").uri)?.isFavorite, true, "kept as app-added")
+    }
+
+    func testReplaceAllFavoritesStillDropsAppAddedOnes() {
+        var store = store([])
+        store.upsert(Fixture.station("s2222", "Mine"), favorite: true)
+        store.replaceFavorites(with: [])
+        XCTAssertTrue(store.listens.isEmpty)
+    }
 }

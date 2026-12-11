@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var confirmReload = false
+    @State private var confirmSonosReload = false
     @State private var reloading = false
     @State private var reloadResult: String?
 
@@ -32,7 +33,11 @@ struct SettingsView: View {
                         dismiss()
                         Task { await model.connect() }
                     }
-                    Button(reloading ? "Reloading Favorites…" : "Clear All Favorites and Reload") {
+                    Button("Clear Sonos Favorites and Reload") {
+                        confirmSonosReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
+                    Button("Clear All Favorites and Reload") {
                         confirmReload = true
                     }
                     .disabled(reloading || model.connection != .connected)
@@ -55,10 +60,16 @@ struct SettingsView: View {
             }
         }
         .alert("Clear All Favorites?", isPresented: $confirmReload) {
-            Button("Clear and Reload", role: .destructive) { reload() }
+            Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes every favorite channel and the genres that were set on them, then reloads your favorites from Sonos Favorites.\n\nYour play history will be kept.")
+        }
+        .alert("Clear Sonos Favorites?", isPresented: $confirmSonosReload) {
+            Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes every favorite channel that came from Sonos Favorites and the genres that were set on them, then reloads them from Sonos Favorites. Favorites you added in SonosDriver are kept.\n\nYour play history will be kept.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },
@@ -71,12 +82,13 @@ struct SettingsView: View {
         .preferredColorScheme(appearance.colorScheme)
     }
 
-    private func reload() {
+    private func reload(keepAppAdded: Bool) {
         reloading = true
         Task {
-            let count = await model.clearFavoritesAndReload()
+            let count = keepAppAdded ? await model.clearSonosFavoritesAndReload()
+                                     : await model.clearFavoritesAndReload()
             reloading = false
-            reloadResult = count.map { "Reloaded \($0) favorite channels from Sonos Favorites." }
+            reloadResult = count.map { "Reloaded from Sonos Favorites. You now have \($0) favorite channels." }
                 ?? "Couldn't read Sonos Favorites, so nothing was changed."
         }
     }

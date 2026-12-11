@@ -45,18 +45,27 @@ struct LibraryStore {
     }
 
     /// Adds or updates a listen. Keeps history and favorite flag if it already exists.
-    mutating func upsert(_ incoming: Listen, favorite: Bool? = nil) {
+    /// `fromSonos` records where a favorite came from; when it's left out and this call turns a
+    /// non-favorite into a favorite, the favorite counts as added in this app.
+    mutating func upsert(_ incoming: Listen, favorite: Bool? = nil, fromSonos: Bool? = nil) {
         let listen = TuneIn.normalized(incoming)
+        func applyOrigin(_ l: inout Listen, wasFavorite: Bool) {
+            if let fromSonos { l.fromSonos = fromSonos }
+            else if favorite == true && !wasFavorite { l.fromSonos = false }
+        }
         if let i = listens.firstIndex(where: { $0.uri == listen.uri }) {
             var existing = listens[i]
+            let wasFavorite = existing.isFavorite
             existing.title = listen.title
             existing.metadata = listen.metadata
             existing.artURL = listen.artURL ?? existing.artURL
             if let favorite { existing.isFavorite = favorite }
+            applyOrigin(&existing, wasFavorite: wasFavorite)
             listens[i] = existing
         } else {
             var new = listen
             if let favorite { new.isFavorite = favorite }
+            applyOrigin(&new, wasFavorite: false)
             listens.append(new)
         }
         save()
@@ -88,20 +97,41 @@ struct LibraryStore {
         save()
     }
 
-    /// "Clear All Favorites and Reload" in Settings: forgets every favorite (and the genres you
-    /// set on them), then makes exactly the given Sonos Favorites the favorites. Channels with
+    /// "Clear All Favorites and Reload" in Settings: forgets every favorite (and the genres that
+    /// were set on them), then makes exactly the given Sonos Favorites the favorites. Channels with
     /// play history stay in the library as non-favorites so Recent and Suggested keep working.
     /// Returns how many favorites there are afterwards.
     @discardableResult
     mutating func replaceFavorites(with sonosFavorites: [Listen]) -> Int {
-        listens.removeAll { $0.isFavorite && $0.plays.isEmpty && $0.lastStarted == nil }
-        for i in listens.indices where listens[i].isFavorite {
+        reload(sonosFavorites, keep: { _ in false })
+    }
+
+    /// "Clear Sonos Favorites and Reload": the same, except favorites added in this app are kept,
+    /// with their genres. Favorites saved before origins were tracked count as from Sonos when
+    /// they match one of the given Sonos Favorites, and as added in this app otherwise.
+    @discardableResult
+    mutating func replaceSonosFavorites(with sonosFavorites: [Listen]) -> Int {
+        let sonos = LibraryStore(listens: sonosFavorites.map(TuneIn.normalized))
+        return reload(sonosFavorites, keep: { l in
+            switch l.fromSonos {
+            case true?: return false
+            case false?: return true
+            case nil: return !sonos.contains(l.uri)
+            }
+        })
+    }
+
+    private mutating func reload(_ sonosFavorites: [Listen], keep: (Listen) -> Bool) -> Int {
+        listens.removeAll { $0.isFavorite && !keep($0) && $0.plays.isEmpty && $0.lastStarted == nil }
+        for i in listens.indices where listens[i].isFavorite && !keep(listens[i]) {
             listens[i].isFavorite = false
             listens[i].genre = nil
         }
         for incoming in sonosFavorites where incoming.kind != .other {
             // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.
-            upsert(listen(incoming.uri) ?? incoming, favorite: true)
+            let existing = listen(incoming.uri)
+            if let existing, existing.isFavorite { continue }   // a kept favorite stays as it is
+            upsert(existing ?? incoming, favorite: true, fromSonos: true)
         }
         save()
         return listens.filter(\.isFavorite).count

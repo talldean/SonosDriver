@@ -27,6 +27,8 @@ red()   { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
 step()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()   { red "Error: $*"; exit 1; }
+# Plays a macOS system sound. Never fails the script.
+beep()  { command -v afplay >/dev/null 2>&1 && afplay "/System/Library/Sounds/$1.aiff" >/dev/null 2>&1 || true; }
 
 command -v xcodebuild >/dev/null || die "xcodebuild not found. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app"
 xcrun --find devicectl >/dev/null 2>&1 || die "xcrun devicectl not found. It needs Xcode 15 or later."
@@ -57,6 +59,9 @@ if [[ "${1:-}" == "--list" ]]; then
   list_devices | awk -F'\t' '{printf "%-30s %-12s %s\n", $3, $4, $1}'
   exit 0
 fi
+
+# From here on: Basso if anything fails, Glass once the app is running on the phone.
+trap 'rc=$?; if [[ $rc -ne 0 ]]; then beep Basso; fi' EXIT
 
 # ---- 1. Pull ------------------------------------------------------------------
 if [[ -z "${NO_PULL:-}" ]]; then
@@ -125,8 +130,11 @@ xcrun devicectl device install app --device "$DEVICE_ID" "$APP" \
   || die "Install failed. Unlock the phone and try again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
 
 step "Launching"
-if ! xcrun devicectl device process launch --device "$DEVICE_ID" --terminate-existing "$BUNDLE_ID"; then
+if xcrun devicectl device process launch --device "$DEVICE_ID" --terminate-existing "$BUNDLE_ID"; then
+  beep Glass
+else
   red "Installed, but couldn't launch it (the phone is probably locked, or the developer profile isn't trusted yet). Open SonosDriver on the phone yourself."
+  beep Basso
 fi
 
 green ""

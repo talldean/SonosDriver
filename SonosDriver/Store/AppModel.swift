@@ -350,7 +350,7 @@ final class AppModel: ObservableObject {
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return 0 }
         var added = 0
         for listen in favorites where listen.kind != .other && !library.contains(listen.uri) {
-            library.upsert(listen, favorite: true)
+            library.upsert(listen, favorite: true, fromSonos: true)
             added += 1
         }
         return added
@@ -362,6 +362,13 @@ final class AppModel: ObservableObject {
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return nil }
         return library.replaceFavorites(with: favorites)
+    }
+
+    /// Same, but keeps favorites that were added in this app (and their genres).
+    func clearSonosFavoritesAndReload() async -> Int? {
+        guard let host = anyHost,
+              let favorites = try? await SonosController.sonosFavorites(via: host) else { return nil }
+        return library.replaceSonosFavorites(with: favorites)
     }
 
     // MARK: Grouping
