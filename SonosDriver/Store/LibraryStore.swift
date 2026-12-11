@@ -2,10 +2,11 @@ import Foundation
 
 /// The source picker at the top of the home screen.
 enum SourceFilter: String, CaseIterable, Identifiable {
+    // All first, then alphabetical; the picker shows them in this order.
     case all = "All"
-    case youTubeMusic = "YouTube Music"
-    case tuneIn = "TuneIn"
     case soundCloud = "SoundCloud"
+    case tuneIn = "TuneIn"
+    case youTubeMusic = "YouTube Music"
 
     var id: String { rawValue }
 }
