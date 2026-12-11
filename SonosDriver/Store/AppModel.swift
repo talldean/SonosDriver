@@ -547,7 +547,7 @@ final class AppModel: ObservableObject {
         /// The note to add after "Added N channels." when it applies.
         var genreNote: String { youTubePlaylists == 0 ? "" : " " + ImportResult.youTubeGenreNote }
 
-        static let youTubeGenreNote = "YouTube Music playlists get a better genre the first time you play them."
+        static let youTubeGenreNote = "Mixed genres get more accurate over time. Once you play a Channel the first time, genres may improve based on what it's streaming."
     }
 
     /// Favorite YouTube Music playlists still waiting for their first play to learn a genre
