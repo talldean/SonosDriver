@@ -20,7 +20,7 @@ struct SpeakerVolumesView: View {
                         HStack(spacing: 12) {
                             Button { toggleMute(player) } label: {
                                 Image(systemName: muted[player.id] == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                    .foregroundStyle(muted[player.id] == true ? Color.secondary : Color.primary)
+                                    .foregroundStyle(muted[player.id] == true ? Color.mutedRed : Color.primary)
                                     .frame(width: 28)
                             }
                             .buttonStyle(.plain)
@@ -28,6 +28,7 @@ struct SpeakerVolumesView: View {
                                 get: { Double(levels[player.id] ?? 0) },
                                 set: { setVolume(player, Int($0.rounded())) }
                             ), in: 0...100)
+                            .tint(muted[player.id] == true ? Color.mutedRed : nil)
                             Text("\(levels[player.id] ?? 0)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)

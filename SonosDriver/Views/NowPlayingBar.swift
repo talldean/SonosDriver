@@ -79,7 +79,7 @@ struct NowPlayingBar: View {
             HStack(spacing: 10) {
                 Button { model.toggleMute() } label: {
                     Image(systemName: np.isMuted ? "speaker.slash.fill" : "speaker.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(np.isMuted ? Color.mutedRed : Color.secondary)
                 }
                 .buttonStyle(.plain)
                 Slider(
@@ -100,6 +100,7 @@ struct NowPlayingBar: View {
                         }
                     }
                 )
+                .tint(np.isMuted ? Color.mutedRed : nil)
                 Text("\(Int((dragVolume ?? Double(np.volume)).rounded()))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

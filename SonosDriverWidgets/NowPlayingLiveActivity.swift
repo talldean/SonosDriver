@@ -135,7 +135,7 @@ private struct VolumeRow: View {
                 Image(systemName: "minus").frame(width: 24, height: 24)
             }
             ProgressView(value: Double(state.volume), total: 100)
-                .tint(.orange)
+                .tint(state.isMuted ? Color.mutedRed : .orange)
             Button(intent: PlaybackIntent(.volumeUp)) {
                 Image(systemName: "plus").frame(width: 24, height: 24)
             }
