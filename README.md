@@ -73,6 +73,7 @@ Kept current with every change: done items come off, new ones go on.
 7. Make the landscape layout more usable on a phone
 8. Make sure it works well on iPad in portrait and landscape
 9. Import Audible books from Sonos Favorites. The speakers' own favorites list leaves them out (only Sonos's cloud has them). Since 1.00, any Audible book you play in the Sonos app is added automatically; a full import would need the Sonos cloud API (developer account and sign-in)
+10. Soul Jazz is a playlist: see if we can pull its track names and the playlist name into the title
 
 ## How Audible is different
 
