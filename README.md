@@ -6,7 +6,7 @@ A personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your h
 
 The app is built around **listens**: a radio station or a playlist, treated the same way. A TuneIn station and a YouTube Music playlist are both one tap.
 
-- **Home screen**: Suggested, New Channels, Recent Plays, Favorite Stations, Favorite Playlists. New Channels shows up to five favorites added in the last 48 hours that you haven't played yet (playing one long enough to land in Recent takes it out); it's hidden when empty. Clear and Reload doesn't count as adding.
+- **Home screen**: Suggested Listens, New Channels, Recent Plays, Favorite Stations, Favorite Playlists. New Channels shows up to five favorites added in the last 48 hours that you haven't played yet (playing one long enough to land in Recent takes it out); it's hidden when empty. Clear and Reload doesn't count as adding.
 - **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month. On day one it shows your favorites.
 - **Genres**: Suggested has genre chips (Right Now, Jazz, Rock, Electronic, …) showing only genres you have something in. Favorite Playlists are grouped into a row per genre; Favorite Stations stay one flat list for flipping. Genre is guessed from the title and description, and you can change it with a long-press → Genre.
 - **Adding things** (the + menu):
