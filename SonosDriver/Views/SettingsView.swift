@@ -89,7 +89,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears Recent and all play counts, so Suggested and the order of sources and genres start over.\n\nChannels you played but never made a favorite will be removed.\n\nYour favorites and their genres will be kept.")
+            Text("This clears Recent and all play counts. That data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nYour favorite channels and their genres will be kept.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },
