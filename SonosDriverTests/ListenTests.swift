@@ -120,9 +120,9 @@ final class TuneInTests: SandboxedTestCase {
         let station = Listen(title: "Sonos Presents: Hip-Hop", uri: "x-sonosapi-radio:sonos%3aRADIO%3ahiphop?sid=303&flags=8300&sn=4", metadata: "", artURL: nil)
         XCTAssertEqual(station.kind, .station, "station-style controls")
         XCTAssertEqual(station.service, SourceFilter.sonosRadio.rawValue)
-        XCTAssertFalse(station.learnsGenreFromArtists, "its name already says Hip-Hop")
-        let vague = Listen(title: "Sonos Sound System", uri: "x-sonosapi-radio:sonos%3aRADIO%3asss?sid=303&flags=8300&sn=4", metadata: "", artURL: nil)
-        XCTAssertTrue(vague.learnsGenreFromArtists, "learns from the artist on air the first time")
+        XCTAssertTrue(station.learnsGenreFromArtists, "learns from what it plays")
+        XCTAssertEqual(station.effectiveGenre, .hipHop, "the name is the starting point")
+        XCTAssertFalse(Fixture.station("s24861", "KEXP").learnsGenreFromArtists, "TuneIn has its own genres")
     }
 
     func testSoundCloudTrackIsAPlayableChannel() {

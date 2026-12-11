@@ -135,29 +135,45 @@ final class AppModel: ObservableObject {
         if Date() < pendingVolumeUntil { np.volume = nowPlaying.volume }
         if np != nowPlaying { nowPlaying = np }
         rememberPlaylistArtwork(np)
+        learnFromAirplay(np)
         await syncLiveActivity()
     }
 
     // MARK: Genres from artists
 
-    /// The first time a channel from a service with no genres of its own plays (YouTube Music,
-    /// SoundCloud, Sonos Radio, ...), reads the artists in the queue it loaded, plus for a single track the
-    /// artist in its title, and asks Apple which genre they're in. The majority becomes the
-    /// channel's genre unless you set one.
+    /// The first time a playlist or track from a service with no genres of its own plays
+    /// (YouTube Music, SoundCloud, ...), reads the artists in the queue it loaded, plus for a single
+    /// track the artist in its title, and asks which genre they're in. The majority becomes the
+    /// channel's genre unless you set one. Radio stations learn over time instead (learnFromAirplay).
     private func learnArtistGenre(of listen: Listen, on group: SonosGroup) async {
-        guard let saved = library.listen(listen.uri), saved.learnsGenreFromArtists,
+        guard let saved = library.listen(listen.uri), saved.learnsGenreFromArtists, saved.kind == .playlist,
               saved.artistGenreChecked == nil else { return }
-        var artists: [String]
-        if saved.kind == .station {
-            // Radio has no queue: use the artist on air right now (refreshed just before this).
-            artists = isCurrent(saved) && !nowPlaying.artist.isEmpty ? [nowPlaying.artist] : []
-        } else {
-            artists = (try? await SonosController.queueArtists(group)) ?? []
-            if saved.isSingleTrack { artists = Listen.artists(inTitle: saved.title) + artists }
-        }
+        var artists = (try? await SonosController.queueArtists(group)) ?? []
+        if saved.isSingleTrack { artists = Listen.artists(inTitle: saved.title) + artists }
         guard !artists.isEmpty else { return }
-        let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.kind == .playlist && !saved.isSingleTrack ? 2 : 1)
+        let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.isSingleTrack ? 1 : 2)
         library.setArtistGenre(genre, for: saved.uri)
+    }
+
+    /// The artist last counted for a station, so each song is counted once, not on every poll.
+    private var lastAirplayArtist = ""
+
+    /// While a radio station from a service with no genres of its own (Sonos Radio, ...) plays,
+    /// each new song's artist is looked up (cached per artist) and counted toward the station's
+    /// genre. Works the same for any such station source.
+    private func learnFromAirplay(_ np: NowPlaying) {
+        let artist = np.artist.trimmingCharacters(in: .whitespaces)
+        guard !artist.isEmpty, np.isPlaying, artist != lastAirplayArtist,
+              let station = currentLibraryListen(for: np.sourceURI), station.kind == .station,
+              station.learnsGenreFromArtists else { return }
+        lastAirplayArtist = artist
+        let uri = station.uri
+        Task {
+            // One vote per song, even when several artists share it.
+            if let genre = await ArtistGenres.genre(forArtists: Listen.splitArtists(artist), minimumVotes: 1) {
+                library.addAirplayVote(genre, for: uri)
+            }
+        }
     }
 
     func clearPlayHistory() {
@@ -611,7 +627,7 @@ final class AppModel: ObservableObject {
     /// (and with no genre you set). Used by the reload buttons in Settings.
     var favoritesAwaitingGenre: Int {
         library.listens.filter {
-            $0.isFavorite && $0.learnsGenreFromArtists && $0.artistGenreChecked == nil && $0.genre == nil
+            $0.isFavorite && $0.learnsGenreFromArtists && $0.kind == .playlist && $0.artistGenreChecked == nil && $0.genre == nil
         }.count
     }
 
@@ -624,7 +640,7 @@ final class AppModel: ObservableObject {
             && !library.hasFavorite(titled: listen) {
             library.upsert(listen, favorite: true, fromSonos: true)
             result.added += 1
-            if listen.learnsGenreFromArtists { result.awaitingGenre += 1 }
+            if listen.learnsGenreFromArtists && listen.kind == .playlist { result.awaitingGenre += 1 }
         }
         return result
     }

@@ -28,6 +28,9 @@ struct Listen: Codable, Identifiable, Hashable {
     var artistGenre: Genre?
     /// When the app last worked that out, so it does it only once.
     var artistGenreChecked: Date?
+    /// For radio from services with no genres of their own (Sonos Radio): how many songs heard on
+    /// this station were by artists of each genre. Builds up over time; see LibraryStore.addAirplayVote.
+    var airplayVotes: [Genre: Int]?
 
     var lastPlayed: Date? { plays.last }
 
@@ -55,15 +58,10 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Whether this channel's genre is learned from its artists (see ArtistGenres). Playlists and
     /// single tracks from any service without genres of its own: YouTube Music, SoundCloud, and
     /// future ones automatically.
-    /// Radio stations from such services (Sonos Radio) only do this when their name doesn't
-    /// already suggest a genre, and then use the artist playing when they start.
+    /// Playlists and tracks learn once, the first time they play. Radio stations from such
+    /// services (Sonos Radio) learn over time instead, from the artists they play (airplay votes).
     var learnsGenreFromArtists: Bool {
-        guard !Self.servicesWithGenres.contains(service), !isDiscontinued else { return false }
-        switch kind {
-        case .playlist: return true
-        case .station: return Genre.guess(from: title + " " + subtitle) == .mixed
-        case .other: return false
-        }
+        !Self.servicesWithGenres.contains(service) && !isDiscontinued && kind != .other
     }
 
     var isSingleTrack: Bool { Self.trackPrefixes.contains(where: uri.hasPrefix) }
@@ -73,7 +71,12 @@ struct Listen: Codable, Identifiable, Hashable {
     static func artists(inTitle title: String) -> [String] {
         guard let dash = [" - ", " – ", " — "].compactMap({ title.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound })
         else { return [] }
-        var names = [String(title[..<dash.lowerBound])]
+        return splitArtists(String(title[..<dash.lowerBound]))
+    }
+
+    /// "A & B", "A x B", "A feat. B", "A, B" → ["A", "B"].
+    static func splitArtists(_ text: String) -> [String] {
+        var names = [text]
         for separator in [" & ", " x ", " X ", " feat. ", " ft. ", " featuring ", ", "] {
             names = names.flatMap { $0.components(separatedBy: separator) }
         }

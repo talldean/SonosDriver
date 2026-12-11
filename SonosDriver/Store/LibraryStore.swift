@@ -197,6 +197,30 @@ struct LibraryStore {
         save()
     }
 
+    /// Songs a station must play by artists of one genre before that becomes its genre.
+    static let airplayVotesNeeded = 5
+
+    /// Counts one song heard on a station, by an artist of `genre`. Once one genre has at least
+    /// `airplayVotesNeeded` songs and at least 40% of all of them (with no tie), it becomes the
+    /// station's learned genre, and keeps being re-decided as more songs are heard. A genre you
+    /// set yourself still wins (see effectiveGenre).
+    mutating func addAirplayVote(_ genre: Genre, for uri: String) {
+        guard let i = index(of: uri) else { return }
+        var votes = listens[i].airplayVotes ?? [:]
+        votes[genre, default: 0] += 1
+        listens[i].airplayVotes = votes
+        if let winner = Self.airplayWinner(votes) { listens[i].artistGenre = winner }
+        listens[i].artistGenreChecked = Date()
+        save()
+    }
+
+    static func airplayWinner(_ votes: [Genre: Int]) -> Genre? {
+        let total = votes.values.reduce(0, +)
+        guard let top = ArtistGenres.winner(of: votes, minimumVotes: airplayVotesNeeded),
+              Double(votes[top] ?? 0) >= 0.4 * Double(total) else { return nil }
+        return top
+    }
+
     mutating func setArtistGenre(_ genre: Genre?, for uri: String) {
         guard let i = index(of: uri) else { return }
         listens[i].artistGenre = genre
@@ -264,6 +288,7 @@ struct LibraryStore {
             listens[i].tuneInLookedUp = nil
             listens[i].artistGenre = nil
             listens[i].artistGenreChecked = nil
+            listens[i].airplayVotes = nil
         }
         for incoming in Self.withoutDuplicates(sonosFavorites) where incoming.kind != .other && !incoming.isDiscontinued {
             // Reuse an existing entry (matched by TuneIn ID too) so history isn't duplicated.

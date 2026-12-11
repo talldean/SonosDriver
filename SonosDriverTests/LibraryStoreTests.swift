@@ -134,6 +134,37 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.channelsBySource["TuneIn"], 1)
     }
 
+    // MARK: Radio genres from airplay (Sonos Radio)
+
+    private static let radioURI = "x-sonosapi-radio:sonos%3aRADIO%3asss?sid=303&flags=8300&sn=4"
+
+    func testAirplayVotesSetGenreOnlyOnceThereAreEnough() {
+        var store = store([Listen(title: "Sonos Sound System", uri: Self.radioURI, metadata: "", artURL: nil)])
+        for _ in 0..<4 { store.addAirplayVote(.hipHop, for: Self.radioURI) }
+        XCTAssertNil(store.listen(Self.radioURI)?.artistGenre, "4 songs isn't enough")
+        store.addAirplayVote(.hipHop, for: Self.radioURI)
+        XCTAssertEqual(store.listen(Self.radioURI)?.effectiveGenre, .hipHop)
+        for _ in 0..<7 { store.addAirplayVote(.rnb, for: Self.radioURI) }
+        XCTAssertEqual(store.listen(Self.radioURI)?.effectiveGenre, .rnb, "keeps updating as songs add up")
+        XCTAssertEqual(store.listen(Self.radioURI)?.airplayVotes?[.hipHop], 5)
+    }
+
+    func testAirplayNeedsAClearMajorityAndNeverBeatsYourPick() {
+        XCTAssertNil(LibraryStore.airplayWinner([.rock: 5, .pop: 4, .jazz: 4]), "5 of 13 is under 40%")
+        XCTAssertEqual(LibraryStore.airplayWinner([.rock: 6, .pop: 4, .jazz: 4]), .rock)
+        var store = store([Listen(title: "Sonos Sound System", uri: Self.radioURI, metadata: "", artURL: nil)])
+        let station = store.listens[0]
+        store.setGenre(.jazz, for: station)
+        for _ in 0..<6 { store.addAirplayVote(.rock, for: Self.radioURI) }
+        XCTAssertEqual(store.listen(Self.radioURI)?.effectiveGenre, .jazz)
+    }
+
+    func testAirplayVotesSurviveSaving() throws {
+        var store = store([Listen(title: "Sonos Sound System", uri: Self.radioURI, metadata: "", artURL: nil)])
+        store.addAirplayVote(.chill, for: Self.radioURI)
+        XCTAssertEqual(LibraryStore().listen(Self.radioURI)?.airplayVotes, [.chill: 1])
+    }
+
     /// Mirrors AppModel.importSonosFavorites ("Add New From Sonos Favorites"), which needs a speaker to run.
     private func importFavorites(_ favorites: [Listen], into store: inout LibraryStore) -> Int {
         var added = 0

@@ -75,7 +75,7 @@ Kept current with every change: done items come off, new ones go on.
 
 ## How genres are picked
 
-In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; a radio station only when its name doesn't suggest a genre, using the artist on air when it starts), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name; otherwise Mixed.
+In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for channels from services with no genres of their own (YouTube Music, SoundCloud, Sonos Radio, and any added later; radio stations instead count the genre of each song's artist while they play, and once one genre has at least 5 songs and 40% of them it becomes the station's genre, re-decided as more songs are heard), the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, then MusicBrainz, then Wikidata when Apple doesn't know the artist; they only receive artist names; a single track also uses the artist before the dash in its title, like "Sam Feldt - Winterdromen"); otherwise keywords in the name; otherwise Mixed.
 
 ## Lock Screen and Dynamic Island
 
