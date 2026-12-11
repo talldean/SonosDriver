@@ -242,8 +242,12 @@ private struct NowPlayingWidgetView: View {
             }
             if family == .systemSmall { titles }
             Spacer(minLength: 0)
+            // Medium: volume in the middle, transport at the bottom, evenly spaced.
+            if !state.host.isEmpty, family != .systemSmall {
+                volumeRow
+                Spacer(minLength: 0)
+            }
             if !state.host.isEmpty { controls }
-            if !state.host.isEmpty, family != .systemSmall { volumeRow }
         }
         .foregroundStyle(.white)
     }
