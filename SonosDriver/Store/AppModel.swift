@@ -4,6 +4,10 @@ import UIKit
 
 @MainActor
 final class AppModel: ObservableObject {
+    /// The app's one model. Live Activity buttons reach it here, even when iOS starts the app
+    /// in the background without showing any screen.
+    static let shared = AppModel()
+
     enum ConnectionState: Equatable {
         case searching
         case connected
@@ -111,6 +115,61 @@ final class AppModel: ObservableObject {
         // Don't let a poll yank the slider while the user is dragging it.
         if Date() < pendingVolumeUntil { np.volume = nowPlaying.volume }
         if np != nowPlaying { nowPlaying = np }
+        await syncLiveActivity()
+    }
+
+    // MARK: Live Activity (Lock Screen and Dynamic Island)
+
+    private lazy var liveActivity = LiveActivityController()
+
+    /// Sends what's playing to the Live Activity. Starts one when something is playing and the
+    /// app is in the foreground (iOS only allows starting one from there).
+    func syncLiveActivity() async {
+        let np = nowPlaying
+        guard !np.title.isEmpty || np.isPlaying else { return }
+        let state = NowPlayingAttributes.ContentState(
+            title: np.title.isEmpty ? "Nothing playing" : np.title,
+            source: nowPlayingSource,
+            room: selectedGroup?.displayName ?? "",
+            isPlaying: np.isPlaying,
+            canSkipTracks: canSkipTracks,
+            volume: np.volume,
+            isMuted: np.isMuted,
+            artwork: nil
+        )
+        let foreground = UIApplication.shared.applicationState == .active
+        await liveActivity.update(state, artURL: np.albumArtURL, canStart: foreground && np.isPlaying)
+    }
+
+    /// Runs a Live Activity button. Waits for the speaker each step, because iOS may suspend
+    /// the app again as soon as this returns.
+    func handle(_ action: PlaybackAction) async {
+        if connection != .connected || selectedGroup == nil { await connect() }
+        guard let group = selectedGroup else { return }
+        await refreshNowPlaying()   // the app may have been asleep; start from the real state
+        do {
+            switch action {
+            case .playPause:
+                if nowPlaying.isPlaying { try await SonosController.pause(group) }
+                else { try await SonosController.play(group) }
+            case .nextTrack:
+                try await SonosController.next(group)
+            case .previousTrack:
+                try await SonosController.previous(group)
+            case .nextChannel, .previousChannel:
+                stepFavorite(by: action == .nextChannel ? 1 : -1)
+                try? await Task.sleep(for: .seconds(1.5))   // play() finishes in the background
+            case .volumeUp, .volumeDown:
+                let step = action == .volumeUp ? 5 : -5
+                try await SonosController.setGroupVolume(group, min(100, max(0, nowPlaying.volume + step)))
+            case .toggleMute:
+                try await SonosController.setGroupMute(group, !nowPlaying.isMuted)
+            }
+        } catch {
+            // Nothing to show on the Lock Screen; the refresh below shows the real state.
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        await refreshNowPlaying()
     }
 
     // MARK: Controls

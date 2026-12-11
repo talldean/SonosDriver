@@ -66,18 +66,22 @@ Kept current with every change: done items come off, new ones go on.
 1. Spotify and Apple Music support
 2. Work on other people's Sonos systems
 3. Smoother placeholder when a channel has no image
-4. Lock screen controls
-5. Handle an unusually large number of genres
-6. Explain and improve how Suggested picks
-7. CarPlay
-8. Handle 500 errors for missing YouTube Music playlists
-9. Decide what happens when a removed channel is still a Sonos Favorite
-10. Make Mute easier to see
+4. Handle an unusually large number of genres
+5. Explain and improve how Suggested picks
+6. CarPlay
+7. Handle 500 errors for missing YouTube Music playlists
+8. Decide what happens when a removed channel is still a Sonos Favorite
+9. Make Mute easier to see
+
+## Lock Screen and Dynamic Island
+
+While something plays, the app shows a Live Activity with the same controls as the Now Playing bar: channel and track skip, play/pause, mute, and volume - / +, plus a button at the top right that opens the app. It's built by the SonosDriverWidgets extension (code shared with the app is in `Shared/`).
+
+It updates while the app is open, and after you press one of its buttons (iOS wakes the app briefly to run it). Changes made elsewhere, such as a new track in a playlist or the Sonos app, show up the next time either happens, since live updates while the app is asleep would need a push server. It works with a free Personal Team; no App Group or paid account is needed.
 
 ## Ideas for next versions
 
 - Home Screen widget and Siri / Shortcuts actions ("Play Jazz in the Kitchen")
-- Lock Screen / Control Center controls via Live Activity
 - Your own collections and tags on top of Sonos favorites
 - Time-of-day suggestions (morning radio, evening playlist)
 - Alarms and sleep timer

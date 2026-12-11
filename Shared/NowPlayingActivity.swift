@@ -1,0 +1,67 @@
+import ActivityKit
+import AppIntents
+import Foundation
+
+// Shared by the app and the widget extension (Lock Screen / Dynamic Island Live Activity).
+
+/// The Live Activity's data. Everything it shows lives in ContentState, which the app updates.
+struct NowPlayingAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var title: String
+        var source: String          // "YouTube Music", "TuneIn Radio", or ""
+        var room: String            // "Bedroom + 1"
+        var isPlaying: Bool
+        var canSkipTracks: Bool     // playlists only; stations hide the track buttons
+        var volume: Int
+        var isMuted: Bool
+        var artwork: Data?          // a tiny JPEG thumbnail (Live Activities can't load URLs)
+    }
+}
+
+/// What a Live Activity button asks the app to do.
+enum PlaybackAction: String, AppEnum {
+    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Playback Action"
+    static var caseDisplayRepresentations: [PlaybackAction: DisplayRepresentation] = [
+        .playPause: "Play or Pause",
+        .nextChannel: "Next Channel",
+        .previousChannel: "Previous Channel",
+        .nextTrack: "Next Track",
+        .previousTrack: "Previous Track",
+        .volumeUp: "Volume Up",
+        .volumeDown: "Volume Down",
+        .toggleMute: "Mute or Unmute",
+    ]
+}
+
+/// The app sets `perform` at launch. Live Activity intents always run in the app's process
+/// (iOS launches the app in the background if needed), so the widget never calls this itself.
+@MainActor
+enum PlaybackActionHandler {
+    static var perform: (@MainActor (PlaybackAction) async -> Void)?
+
+    static func run(_ action: PlaybackAction) async {
+        await perform?(action)
+    }
+}
+
+/// Every button on the Live Activity runs this intent with its action.
+struct PlaybackIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Control Sonos"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Action")
+    var action: PlaybackAction
+
+    init() {}
+
+    init(_ action: PlaybackAction) {
+        self.action = action
+    }
+
+    func perform() async throws -> some IntentResult {
+        await PlaybackActionHandler.run(action)
+        return .result()
+    }
+}

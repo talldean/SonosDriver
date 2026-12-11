@@ -1,0 +1,158 @@
+import ActivityKit
+import AppIntents
+import SwiftUI
+import UIKit
+import WidgetKit
+
+/// Lock Screen and Dynamic Island version of the Now Playing bar.
+struct NowPlayingLiveActivity: Widget {
+    static let openAppURL = URL(string: "sonosdriver://open")!
+
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: NowPlayingAttributes.self) { context in
+            LockScreenNowPlaying(state: context.state)
+                .padding(14)
+                .activityBackgroundTint(Color.black.opacity(0.55))
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(Self.openAppURL)
+        } dynamicIsland: { context in
+            let state = context.state
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Artwork(data: state.artwork).frame(width: 44, height: 44)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    TitleBlock(state: state)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    OpenAppButton()
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 6) {
+                        TransportRow(state: state)
+                        VolumeRow(state: state)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: "hifispeaker.fill")
+            } compactTrailing: {
+                Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
+            } minimal: {
+                Image(systemName: "hifispeaker.fill")
+            }
+            .widgetURL(Self.openAppURL)
+        }
+    }
+}
+
+private struct LockScreenNowPlaying: View {
+    let state: NowPlayingAttributes.ContentState
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Artwork(data: state.artwork).frame(width: 44, height: 44)
+                TitleBlock(state: state)
+                Spacer(minLength: 0)
+                OpenAppButton()
+            }
+            TransportRow(state: state)
+            VolumeRow(state: state)
+        }
+        .foregroundStyle(.white)
+    }
+}
+
+private struct TitleBlock: View {
+    let state: NowPlayingAttributes.ContentState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(state.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Text([state.source, state.room].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Top-right button that opens the app.
+private struct OpenAppButton: View {
+    var body: some View {
+        Link(destination: NowPlayingLiveActivity.openAppURL) {
+            Image(systemName: "arrow.up.forward.app")
+                .font(.title3)
+                .frame(width: 36, height: 36)
+        }
+    }
+}
+
+private struct TransportRow: View {
+    let state: NowPlayingAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 26) {
+            control(.previousChannel, "backward.end.fill", font: .title3)
+            if state.canSkipTracks { control(.previousTrack, "backward.fill", font: .body) }
+            control(.playPause, state.isPlaying ? "pause.fill" : "play.fill", font: .title)
+            if state.canSkipTracks { control(.nextTrack, "forward.fill", font: .body) }
+            control(.nextChannel, "forward.end.fill", font: .title3)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func control(_ action: PlaybackAction, _ symbol: String, font: Font) -> some View {
+        Button(intent: PlaybackIntent(action)) {
+            Image(systemName: symbol).font(font).frame(minWidth: 32, minHeight: 32)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A slider can't be dragged on the Lock Screen, so volume is - and + buttons around a level bar.
+private struct VolumeRow: View {
+    let state: NowPlayingAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(intent: PlaybackIntent(.toggleMute)) {
+                Image(systemName: state.isMuted ? "speaker.slash.fill" : "speaker.fill")
+                    .frame(width: 24, height: 24)
+            }
+            Button(intent: PlaybackIntent(.volumeDown)) {
+                Image(systemName: "minus").frame(width: 24, height: 24)
+            }
+            ProgressView(value: Double(state.volume), total: 100)
+                .tint(.orange)
+            Button(intent: PlaybackIntent(.volumeUp)) {
+                Image(systemName: "plus").frame(width: 24, height: 24)
+            }
+            Text("\(state.volume)")
+                .font(.caption.monospacedDigit())
+                .frame(width: 26, alignment: .trailing)
+        }
+        .buttonStyle(.plain)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.white.opacity(0.85))
+    }
+}
+
+private struct Artwork: View {
+    let data: Data?
+
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.white.opacity(0.15)
+                    .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
