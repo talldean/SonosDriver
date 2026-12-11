@@ -66,13 +66,12 @@ Kept current with every change: done items come off, new ones go on.
 1. Support Spotify and Apple Music
 2. Handle an unusually large number of sources
 3. Make it work on other people's Sonos systems
-4. Handle an unusually large number of genres
-5. Explain and improve how Suggested picks things
-6. Consider a push server to keep the Lock Screen controls up to date
-7. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
-8. Create an Explore section for Channels not in any Favorites yet
-9. Make the landscape layout more usable on a phone
-10. Make sure it works well on iPad in portrait and landscape
+4. Explain and improve how Suggested picks things
+5. Consider a push server to keep the Lock Screen controls up to date
+6. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
+7. Create an Explore section for Channels not in any Favorites yet
+8. Make the landscape layout more usable on a phone
+9. Make sure it works well on iPad in portrait and landscape
 
 ## How genres are picked
 
