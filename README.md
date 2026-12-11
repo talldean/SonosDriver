@@ -87,6 +87,7 @@ Kept current with every change: done items come off, new ones go on.
 18. Backup and sync: Favorites in iCloud so they survive a reinstall and show up on the iPad.
 19. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
 20. Look at app groups with paid accounts to join widgets to main app more smoothly.
+21. Report a bug functionality/feedback somewhere.
 
 ## How Audible is different
 
