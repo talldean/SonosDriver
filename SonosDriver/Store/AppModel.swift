@@ -122,13 +122,17 @@ final class AppModel: ObservableObject {
 
     // MARK: Genres from artists
 
-    /// The first time a playlist plays, reads the artists in the queue it loaded and asks Apple
-    /// which genre they're in. The majority becomes the playlist's genre unless you set one.
+    /// The first time a channel from a service with no genres of its own plays (YouTube Music,
+    /// SoundCloud, ...), reads the artists in the queue it loaded, plus for a single track the
+    /// artist in its title, and asks Apple which genre they're in. The majority becomes the
+    /// channel's genre unless you set one.
     private func learnArtistGenre(of listen: Listen, on group: SonosGroup) async {
-        guard listen.needsQueue, !Listen.trackPrefixes.contains(where: listen.uri.hasPrefix),
-              let saved = library.listen(listen.uri), saved.artistGenreChecked == nil,
-              let artists = try? await SonosController.queueArtists(group), !artists.isEmpty else { return }
-        let genre = await ArtistGenres.genre(forArtists: artists)
+        guard let saved = library.listen(listen.uri), saved.learnsGenreFromArtists,
+              saved.artistGenreChecked == nil else { return }
+        var artists = (try? await SonosController.queueArtists(group)) ?? []
+        if saved.isSingleTrack { artists = Listen.artists(inTitle: saved.title) + artists }
+        guard !artists.isEmpty else { return }
+        let genre = await ArtistGenres.genre(forArtists: artists, minimumVotes: saved.isSingleTrack ? 1 : 2)
         library.setArtistGenre(genre, for: saved.uri)
     }
 
@@ -538,25 +542,23 @@ final class AppModel: ObservableObject {
     }
 
     /// One-time import of stations and playlists from Sonos Favorites. Returns how many were added.
-    /// How many channels an import added, and how many of them are YouTube Music playlists
-    /// (whose genre is only a first guess until they play once).
+    /// How many channels an import added, and how many of them learn their genre from their
+    /// artists (whose genre is only a first guess until they play once).
     struct ImportResult {
         var added = 0
-        var youTubePlaylists = 0
+        var awaitingGenre = 0
 
         /// The note to add after "Added N channels." when it applies.
-        var genreNote: String { youTubePlaylists == 0 ? "" : " " + ImportResult.youTubeGenreNote }
+        var genreNote: String { awaitingGenre == 0 ? "" : " " + ImportResult.genreImprovesNote }
 
-        static let youTubeGenreNote = "Mixed genres get more accurate over time. Once you play a Channel the first time, genres may improve based on what it's streaming."
+        static let genreImprovesNote = "Mixed genres get more accurate over time. Once you play a Channel the first time, genres may improve based on what it's streaming."
     }
 
-    /// Favorite YouTube Music playlists still waiting for their first play to learn a genre
+    /// Favorites still waiting for their first play to learn a genre from their artists
     /// (and with no genre you set). Used by the reload buttons in Settings.
-    var youTubePlaylistsAwaitingGenre: Int {
+    var favoritesAwaitingGenre: Int {
         library.listens.filter {
-            $0.isFavorite && $0.service == "YouTube Music" && $0.needsQueue
-                && !Listen.trackPrefixes.contains(where: $0.uri.hasPrefix)
-                && $0.artistGenreChecked == nil && $0.genre == nil
+            $0.isFavorite && $0.learnsGenreFromArtists && $0.artistGenreChecked == nil && $0.genre == nil
         }.count
     }
 
@@ -569,8 +571,7 @@ final class AppModel: ObservableObject {
             && !library.hasFavorite(titled: listen) {
             library.upsert(listen, favorite: true, fromSonos: true)
             result.added += 1
-            if listen.service == "YouTube Music" && listen.needsQueue
-                && !Listen.trackPrefixes.contains(where: listen.uri.hasPrefix) { result.youTubePlaylists += 1 }
+            if listen.learnsGenreFromArtists { result.awaitingGenre += 1 }
         }
         return result
     }

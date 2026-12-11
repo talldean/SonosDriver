@@ -48,6 +48,31 @@ struct Listen: Codable, Identifiable, Hashable {
         self.service = Self.service(uri: uri, metadata: metadata, hint: serviceHint)
     }
 
+    /// Services whose own API already says each channel's genre (TuneIn). Everything else learns
+    /// a genre from its artists the first time it plays. Add a service here when we read its genres.
+    static let servicesWithGenres: Set<String> = ["TuneIn"]
+
+    /// Whether this channel's genre is learned from its artists (see ArtistGenres). Playlists and
+    /// single tracks from any service without genres of its own: YouTube Music, SoundCloud, and
+    /// future ones automatically.
+    var learnsGenreFromArtists: Bool {
+        kind == .playlist && !Self.servicesWithGenres.contains(service) && !isDiscontinued
+    }
+
+    var isSingleTrack: Bool { Self.trackPrefixes.contains(where: uri.hasPrefix) }
+
+    /// Artists named in a title like "Sam Feldt - Winterdromen (Mixtape)" or "A & B - Live Set":
+    /// the part before the first dash, split on "&", " x ", "feat." and commas. Empty if there's no dash.
+    static func artists(inTitle title: String) -> [String] {
+        guard let dash = [" - ", " – ", " — "].compactMap({ title.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound })
+        else { return [] }
+        var names = [String(title[..<dash.lowerBound])]
+        for separator in [" & ", " x ", " X ", " feat. ", " ft. ", " featuring ", ", "] {
+            names = names.flatMap { $0.components(separatedBy: separator) }
+        }
+        return names.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
     static func kind(for uri: String) -> Kind {
         let streamPrefixes = ["x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "x-sonosapi-hls:", "aac:", "hls-radio:"]
         if streamPrefixes.contains(where: uri.hasPrefix) { return .station }

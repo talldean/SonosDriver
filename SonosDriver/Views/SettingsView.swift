@@ -108,7 +108,7 @@ struct SettingsView: View {
             let count = keepAppAdded ? await model.clearSonosFavoritesAndReload()
                                      : await model.clearFavoritesAndReload()
             reloading = false
-            let note = model.youTubePlaylistsAwaitingGenre > 0 ? "\n\n" + AppModel.ImportResult.youTubeGenreNote : ""
+            let note = model.favoritesAwaitingGenre > 0 ? "\n\n" + AppModel.ImportResult.genreImprovesNote : ""
             reloadResult = count.map { "Reloaded from Sonos Favorites. You now have \($0) favorite channels." + note }
                 ?? "Couldn't read Sonos Favorites, so nothing was changed."
         }

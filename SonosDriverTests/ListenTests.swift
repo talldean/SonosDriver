@@ -94,6 +94,25 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertFalse(Fixture.playlist("a", "A").isDiscontinued)
     }
 
+    func testArtistsFromTitle() {
+        XCTAssertEqual(Listen.artists(inTitle: "Sam Feldt - Winterdromen (Mixtape)"), ["Sam Feldt"])
+        XCTAssertEqual(Listen.artists(inTitle: "Bob Moses & RÜFÜS DU SOL - Live Set"), ["Bob Moses", "RÜFÜS DU SOL"])
+        XCTAssertEqual(Listen.artists(inTitle: "Fred again.. x Skrillex – Rumble"), ["Fred again..", "Skrillex"])
+        XCTAssertEqual(Listen.artists(inTitle: "Rinse FM Podcast"), [])
+    }
+
+    func testWhichChannelsLearnGenreFromArtists() {
+        let soundCloud = Listen(title: "Sam Feldt - Winterdromen", uri: "x-sonos-http:track%3a1.mp3?sid=160&flags=8224&sn=5", metadata: "", artURL: nil)
+        XCTAssertTrue(soundCloud.learnsGenreFromArtists)
+        XCTAssertTrue(Fixture.playlist("abc", "Mix").learnsGenreFromArtists, "YouTube Music playlists")
+        XCTAssertFalse(Fixture.station("s24861", "KEXP").learnsGenreFromArtists, "TuneIn has its own genres")
+    }
+
+    func testOneVoteIsEnoughForASingleTrack() {
+        XCTAssertNil(ArtistGenres.winner(of: [.electronic: 1]))
+        XCTAssertEqual(ArtistGenres.winner(of: [.electronic: 1], minimumVotes: 1), .electronic)
+    }
+
     func testSoundCloudTrackIsAPlayableChannel() {
         let mix = Listen(title: "Rinse FM Podcast", uri: "x-sonos-http:track%3a123456.mp3?sid=160&flags=8224&sn=5",
                          metadata: "", artURL: nil)
