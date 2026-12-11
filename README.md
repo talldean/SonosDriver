@@ -72,6 +72,7 @@ Kept current with every change: done items come off, new ones go on.
 7. Create an Explore section for Channels not in any Favorites yet
 8. Make the landscape layout more usable on a phone
 9. Make sure it works well on iPad in portrait and landscape
+10. Support the "Cafe Music BGM channel" Sonos Favorite: it's an artist, a channel of channels (object.container.person.musicArtist, no link to play), not a single playlist
 
 ## How genres are picked
 
