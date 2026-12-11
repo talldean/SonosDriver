@@ -29,8 +29,8 @@ struct NowPlayingLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        TransportRow(state: state)
                         VolumeRow(state: state)
+                        TransportRow(state: state)
                     }
                 }
             } compactLeading: {
@@ -49,15 +49,15 @@ private struct LockScreenNowPlaying: View {
     let state: NowPlayingAttributes.ContentState
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {   // even gaps: title, volume, then transport (matches the widget)
             HStack(spacing: 10) {
                 Artwork(data: state.artwork).frame(width: 44, height: 44)
                 TitleBlock(state: state)
                 Spacer(minLength: 0)
                 TopRightButtons(state: state)
             }
-            TransportRow(state: state)
             VolumeRow(state: state)
+            TransportRow(state: state)
         }
         .foregroundStyle(.white)
     }
