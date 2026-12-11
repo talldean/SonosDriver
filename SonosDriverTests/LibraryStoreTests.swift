@@ -50,9 +50,9 @@ final class LibraryStoreTests: SandboxedTestCase {
         let favorites = [
             Listen(title: "KEXP", uri: "x-sonosapi-stream:s24861?sid=333&flags=8224&sn=26", metadata: "", artURL: nil),
             Fixture.playlist("abc", "Jazz Mix"),
-            Listen(title: "A song", uri: "x-sonos-http:track.mp4?sid=284", metadata: "", artURL: nil),
+            Listen(title: "A file", uri: "x-file-cifs://nas/music/song.mp3", metadata: "", artURL: nil),
         ]
-        XCTAssertEqual(importFavorites(favorites, into: &store), 1, "only the playlist is new; tracks are skipped")
+        XCTAssertEqual(importFavorites(favorites, into: &store), 1, "only the playlist is new; local files are skipped")
         XCTAssertEqual(importFavorites(favorites, into: &store), 0, "running it again adds nothing")
         XCTAssertEqual(store.listens.count, 2)
     }

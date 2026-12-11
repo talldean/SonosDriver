@@ -24,10 +24,11 @@ struct Listen: Codable, Identifiable, Hashable {
     var lastPlayed: Date? { plays.last }
 
     /// Containers (playlists, albums) go through the queue; streams play directly.
-    var needsQueue: Bool {
-        uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
-            || uri.hasPrefix("file:///jffs/settings/savedqueues")
-    }
+    /// Single tracks (a SoundCloud mix, a YouTube Music song) also go through the queue.
+    var needsQueue: Bool { Self.kind(for: uri) == .playlist }
+
+    /// Single-track URI forms. SoundCloud favorites are usually one long track or mix.
+    static let trackPrefixes = ["x-sonos-http:", "x-sonosapi-hls-static:", "x-sonos-spotify:"]
 
     init(title: String, subtitle: String = "", uri: String, metadata: String, artURL: URL?, serviceHint: String = "") {
         self.title = title
@@ -43,12 +44,13 @@ struct Listen: Codable, Identifiable, Hashable {
         let streamPrefixes = ["x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "x-sonosapi-hls:", "aac:", "hls-radio:"]
         if streamPrefixes.contains(where: uri.hasPrefix) { return .station }
         if uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
-            || uri.hasPrefix("file:///jffs/settings/savedqueues") { return .playlist }
+            || uri.hasPrefix("file:///jffs/settings/savedqueues")
+            || trackPrefixes.contains(where: uri.hasPrefix) { return .playlist }
         return .other
     }
 
     /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
-    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio"]
+    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud"]
 
     /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
     static let discontinuedServices = ["google play": "Google Play Music (discontinued)"]

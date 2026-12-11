@@ -19,7 +19,7 @@ final class ListenKindAndServiceTests: XCTestCase {
     }
 
     func testOtherURIs() {
-        XCTAssertEqual(Listen.kind(for: "x-sonos-http:track.mp4?sid=284"), .other)
+        XCTAssertEqual(Listen.kind(for: "x-file-cifs://nas/music/song.mp3"), .other)
         XCTAssertEqual(Listen.kind(for: "x-rincon-queue:RINCON_A#0"), .other)
     }
 
@@ -92,5 +92,13 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertEqual(Listen.cleanService("Google Play Music Station"), "Google Play Music (discontinued)")
         XCTAssertEqual(Listen.cleanService("YouTube Music"), "YouTube Music")
         XCTAssertFalse(Fixture.playlist("a", "A").isDiscontinued)
+    }
+
+    func testSoundCloudTrackIsAPlayableChannel() {
+        let mix = Listen(title: "Rinse FM Podcast", uri: "x-sonos-http:track%3a123456.mp3?sid=160&flags=8224&sn=5",
+                         metadata: "", artURL: nil)
+        XCTAssertEqual(mix.kind, .playlist)
+        XCTAssertTrue(mix.needsQueue)
+        XCTAssertEqual(mix.service, "SoundCloud")
     }
 }

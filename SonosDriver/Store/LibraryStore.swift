@@ -5,6 +5,7 @@ enum SourceFilter: String, CaseIterable, Identifiable {
     case all = "All"
     case youTubeMusic = "YouTube Music"
     case tuneIn = "TuneIn"
+    case soundCloud = "SoundCloud"
 
     var id: String { rawValue }
 }

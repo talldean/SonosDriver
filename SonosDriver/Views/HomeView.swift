@@ -23,7 +23,7 @@ struct HomeView: View {
                 } else {
                     // Applies to every section below.
                     Picker("Source", selection: $source) {
-                        ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(visibleSources) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -64,6 +64,13 @@ struct HomeView: View {
             }
         }
         .animation(.default, value: toast)
+    }
+
+    /// All, plus each source you have channels from (and the selected one, so it never vanishes).
+    private var visibleSources: [SourceFilter] {
+        SourceFilter.allCases.filter { option in
+            option == .all || option == source || model.library.listens.contains { $0.service == option.rawValue }
+        }
     }
 
     /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.

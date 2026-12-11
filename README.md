@@ -68,6 +68,7 @@ Kept current with every change: done items come off, new ones go on.
 3. Handle an unusually large number of genres
 4. Explain and improve how Suggested picks things
 5. Consider a push server to keep the Lock Screen controls up to date
+6. Better genre detection
 
 ## Lock Screen and Dynamic Island
 
