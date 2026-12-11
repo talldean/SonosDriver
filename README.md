@@ -72,6 +72,7 @@ Kept current with every change: done items come off, new ones go on.
 7. Handle 500 errors for missing YouTube Music playlists
 8. Decide what happens when a removed channel is still a Sonos Favorite
 9. Make Mute easier to see
+10. Consider adding a push server to keep the Lock Screen controls more up to date (needs a paid developer account for APNs)
 
 ## Lock Screen and Dynamic Island
 
