@@ -133,13 +133,14 @@ enum WidgetSonos {
 // MARK: Buttons
 
 enum WidgetAction: String, AppEnum {
-    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute
+    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute, refresh
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
     static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
         .playPause: "Play or Pause", .nextTrack: "Next Track",
         .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
         .volumeUp: "Volume Up", .volumeDown: "Volume Down", .toggleMute: "Mute or Unmute",
+        .refresh: "Refresh",
     ]
 }
 
@@ -161,6 +162,8 @@ struct WidgetControlIntent: AppIntent {
         let client = SOAPClient(host: host)
         let args = [("InstanceID", "0")]
         switch action {
+        case .refresh:
+            return .result()   // the widget re-reads the speakers after any button
         case .playPause:
             let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
             if state == "PLAYING" || state == "TRANSITIONING" {
@@ -238,7 +241,23 @@ private struct NowPlayingWidgetView: View {
                 art.frame(width: family == .systemSmall ? 40 : 44, height: family == .systemSmall ? 40 : 44)
                 if family != .systemSmall { titles }
                 Spacer(minLength: 0)
-                if state.isQueue, !state.host.isEmpty { repeatButton }
+                HStack(spacing: 4) {
+                    if state.isQueue, !state.host.isEmpty { repeatButton }
+                    // Medium: the Lock Screen's refresh and open-the-app buttons too.
+                    if family != .systemSmall {
+                        Button(intent: WidgetControlIntent(.refresh, host: state.host)) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.plain)
+                        Link(destination: NowPlayingLiveActivity.openAppURL) {
+                            Image(systemName: "arrow.up.forward.app")
+                                .font(.title3)
+                                .frame(width: 30, height: 30)
+                        }
+                    }
+                }
             }
             if family == .systemSmall { titles }
             Spacer(minLength: 0)
