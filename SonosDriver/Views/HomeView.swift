@@ -45,7 +45,7 @@ struct HomeView: View {
                     } else {
                         row("Suggested", library.suggested())
                         row("New Channels", library.newChannels())
-                        row("Recent", library.recent)
+                        row("Recent Plays", library.recent)
                         favoritesByGenre(library)
                     }
                 }
