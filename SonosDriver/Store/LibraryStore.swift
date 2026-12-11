@@ -113,6 +113,22 @@ struct LibraryStore {
         save()
     }
 
+    /// Records what TuneIn said about a station (genre, and a logo if it has none).
+    mutating func setTuneInDetails(genre: Genre?, logo: URL?, for uri: String) {
+        guard let i = listens.firstIndex(where: { $0.uri == uri }) else { return }
+        listens[i].tuneInGenre = genre
+        listens[i].tuneInLookedUp = Date()
+        if listens[i].artURL == nil, let logo { listens[i].artURL = logo }
+        save()
+    }
+
+    mutating func setArtistGenre(_ genre: Genre?, for uri: String) {
+        guard let i = listens.firstIndex(where: { $0.uri == uri }) else { return }
+        listens[i].artistGenre = genre
+        listens[i].artistGenreChecked = Date()
+        save()
+    }
+
     mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)

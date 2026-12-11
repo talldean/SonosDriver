@@ -4,7 +4,7 @@ import Foundation
 enum Genre: String, Codable, CaseIterable, Identifiable {
     case jazz = "Jazz"
     case rock = "Rock"
-    case electronic = "Electronic"
+    case electronic = "Electronic & Dance"
     case hipHop = "Hip-Hop"
     case pop = "Pop"
     case rnb = "R&B & Soul"
@@ -16,6 +16,39 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     case mixed = "Mixed"
 
     var id: String { rawValue }
+
+    /// Reads saved genres, including names from older builds ("Electronic" before 0.55).
+    init(from decoder: Decoder) throws {
+        let name = try decoder.singleValueContainer().decode(String.self)
+        switch name {
+        case "Electronic": self = .electronic
+        default: self = Genre(rawValue: name) ?? .mixed
+        }
+    }
+
+    /// Maps one of TuneIn's genre names ("Adult Alternative", "Public Radio", "Smooth Jazz") onto
+    /// these genres. nil when it doesn't say much ("Variety"), so the name-based guess is used.
+    static func fromTuneIn(_ name: String) -> Genre? { fromCategory(name) }
+
+    /// Maps an outside genre name (TuneIn's, or Apple's for an artist: "Hip-Hop/Rap", "R&B/Soul",
+    /// "Singer/Songwriter") onto these genres. nil when it doesn't say much.
+    static func fromCategory(_ name: String) -> Genre? {
+        let n = name.lowercased()
+        if ["variety", "holiday", "soundtrack", "christian", "children", "vocal", "fitness"].contains(where: n.contains) { return nil }
+        let extra: [(Genre, [String])] = [
+            (.hipHop, ["hip-hop/rap", "rap"]),
+            (.rnb, ["r&b/soul"]),
+            (.country, ["singer/songwriter"]),
+            (.talk, ["public radio", "news", "talk", "sports", "comedy", "religion", "spoken"]),
+            (.rock, ["adult alternative", "aaa", "college"]),
+            (.pop, ["adult contemporary", "top 40", "classic hits", "oldies", "adult hits", "contemporary hit"]),
+            (.latin, ["world", "international", "caribbean", "african", "celtic", "asian"]),
+            (.chill, ["easy listening", "lounge", "new age"]),
+        ]
+        for (genre, words) in extra where words.contains(where: n.contains) { return genre }
+        let guess = Genre.guess(from: name)
+        return guess == .mixed ? nil : guess
+    }
 
     /// A–Z, except News & Talk is always next to last and Mixed always last.
     static var defaultOrder: [Genre] { ranked(by: [:]) }
@@ -61,6 +94,6 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Listen {
-    /// The genre you set, or a guess from the title and description.
-    var effectiveGenre: Genre { genre ?? Genre.guess(from: title + " " + subtitle) }
+    /// The genre you set; else TuneIn's genre for a station; else a guess from the title and description.
+    var effectiveGenre: Genre { genre ?? tuneInGenre ?? artistGenre ?? Genre.guess(from: title + " " + subtitle) }
 }

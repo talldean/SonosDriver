@@ -66,7 +66,7 @@ final class AppModel: ObservableObject {
         }
         connection = .connected
         startPolling()
-        Task { await fillMissingStationLogos() }
+        Task { await lookUpStationsOnTuneIn() }
         return true
     }
 
@@ -120,6 +120,18 @@ final class AppModel: ObservableObject {
         await syncLiveActivity()
     }
 
+    // MARK: Genres from artists
+
+    /// The first time a playlist plays, reads the artists in the queue it loaded and asks Apple
+    /// which genre they're in. The majority becomes the playlist's genre unless you set one.
+    private func learnArtistGenre(of listen: Listen, on group: SonosGroup) async {
+        guard listen.needsQueue, !Listen.trackPrefixes.contains(where: listen.uri.hasPrefix),
+              let saved = library.listen(listen.uri), saved.artistGenreChecked == nil,
+              let artists = try? await SonosController.queueArtists(group), !artists.isEmpty else { return }
+        let genre = await ArtistGenres.genre(forArtists: artists)
+        library.setArtistGenre(genre, for: saved.uri)
+    }
+
     // MARK: Ordering
 
     /// Re-ranks genres and sources by how much you've listened. Called on launch and when the
@@ -141,15 +153,21 @@ final class AppModel: ObservableObject {
 
     private var lookedUpLogos = false
 
-    /// Once per launch, asks TuneIn for the logos of stations saved without one.
-    func fillMissingStationLogos() async {
+    /// Asks TuneIn about each station once, ever: its genre (mapped onto ours) and, if it has
+    /// none, its logo. Runs after connecting; stations already looked up are skipped.
+    func lookUpStationsOnTuneIn() async {
         guard !lookedUpLogos else { return }
         lookedUpLogos = true
-        let missing = library.listens.filter { $0.kind == .station && $0.artURL == nil }.prefix(40)
-        for station in missing {
-            guard let id = TuneIn.guideID(in: station.uri), let logo = await TuneIn.logo(guideID: id) else { continue }
-            library.setArtworkIfMissing(logo, for: station.uri)
+        let todo = library.listens.filter { $0.kind == .station && $0.tuneInLookedUp == nil }.prefix(60)
+        var changed = false
+        for station in todo {
+            guard let id = TuneIn.guideID(in: station.uri),
+                  let details = await TuneIn.describe(guideID: id) else { continue }
+            library.setTuneInDetails(genre: details.genreName.flatMap(Genre.fromTuneIn),
+                                     logo: details.logo, for: station.uri)
+            changed = true
         }
+        if changed { refreshOrdering() }
     }
 
     // MARK: Live Activity (Lock Screen and Dynamic Island)
@@ -394,6 +412,7 @@ final class AppModel: ObservableObject {
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
                 await refreshNowPlaying()
+                await learnArtistGenre(of: listen, on: group)
             } catch {
                 let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
                 lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)"

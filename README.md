@@ -69,9 +69,12 @@ Kept current with every change: done items come off, new ones go on.
 4. Handle an unusually large number of genres
 5. Explain and improve how Suggested picks things
 6. Consider a push server to keep the Lock Screen controls up to date
-7. Better genre detection
-8. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
-9. Create an Explore section for Channels not in any Favorites yet
+7. Make sure Sonos Favorites import never creates duplicate channels (0.50 matches across account links; verify on the phone)
+8. Create an Explore section for Channels not in any Favorites yet
+
+## How genres are picked
+
+In order: the genre you set (long-press a channel); for TuneIn stations, TuneIn's own genre for the station; for playlists, the genre most of its artists share (looked up once, the first time it plays, through Apple's public iTunes Search API, which only receives artist names); otherwise keywords in the name; otherwise Mixed.
 
 ## Lock Screen and Dynamic Island
 

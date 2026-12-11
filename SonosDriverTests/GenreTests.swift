@@ -68,4 +68,52 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(SourceFilter.ranked(by: [:]), [.soundCloud, .tuneIn, .youTubeMusic])
         XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .soundCloud])
     }
+
+    // MARK: Renames and TuneIn genres
+
+    func testOldElectronicNameStillLoads() throws {
+        let decoded = try JSONDecoder().decode([Genre].self, from: Data(#"["Electronic","Jazz","Electronic & Dance"]"#.utf8))
+        XCTAssertEqual(decoded, [.electronic, .jazz, .electronic])
+        XCTAssertEqual(Genre.electronic.rawValue, "Electronic & Dance")
+    }
+
+    func testTuneInGenreNames() {
+        XCTAssertEqual(Genre.fromTuneIn("Public Radio"), .talk)
+        XCTAssertEqual(Genre.fromTuneIn("Adult Alternative"), .rock)
+        XCTAssertEqual(Genre.fromTuneIn("Smooth Jazz"), .jazz)
+        XCTAssertEqual(Genre.fromTuneIn("Dance"), .electronic)
+        XCTAssertNil(Genre.fromTuneIn("Variety"))
+    }
+
+    func testYourGenreBeatsTuneInWhichBeatsTheGuess() {
+        var station = Fixture.station("s1", "Jazz FM")
+        XCTAssertEqual(station.effectiveGenre, .jazz)
+        station.tuneInGenre = .talk
+        XCTAssertEqual(station.effectiveGenre, .talk)
+        station.genre = .rock
+        XCTAssertEqual(station.effectiveGenre, .rock)
+    }
+
+    func testAppleArtistGenreNames() {
+        XCTAssertEqual(Genre.fromCategory("Hip-Hop/Rap"), .hipHop)
+        XCTAssertEqual(Genre.fromCategory("R&B/Soul"), .rnb)
+        XCTAssertEqual(Genre.fromCategory("Alternative"), .rock)
+        XCTAssertEqual(Genre.fromCategory("Electronic"), .electronic)
+        XCTAssertEqual(Genre.fromCategory("Singer/Songwriter"), .country)
+        XCTAssertNil(Genre.fromCategory("Holiday"))
+    }
+
+    func testArtistVoteNeedsAClearWinner() {
+        XCTAssertEqual(ArtistGenres.winner(of: [.jazz: 4, .rock: 1]), .jazz)
+        XCTAssertNil(ArtistGenres.winner(of: [.jazz: 2, .rock: 2]), "tie")
+        XCTAssertNil(ArtistGenres.winner(of: [.jazz: 1]), "one artist isn't enough")
+    }
+
+    func testArtistGenreSitsBetweenTuneInAndTheGuess() {
+        var mix = Fixture.playlist("m", "Jazz Mix")
+        mix.artistGenre = .electronic
+        XCTAssertEqual(mix.effectiveGenre, .electronic)
+        mix.genre = .chill
+        XCTAssertEqual(mix.effectiveGenre, .chill)
+    }
 }

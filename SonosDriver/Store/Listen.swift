@@ -20,6 +20,14 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Where the favorite came from: true = imported from Sonos Favorites, false = added in this
     /// app (TuneIn search, Save What's Playing, the heart). nil = saved before this was tracked.
     var fromSonos: Bool?
+    /// TuneIn's own genre for a station, mapped onto ours. Used when you haven't set one.
+    var tuneInGenre: Genre?
+    /// When the app last asked TuneIn about this station (logo and genre), so it asks only once.
+    var tuneInLookedUp: Date?
+    /// For playlists: the most common genre among its artists (Apple's artist genres). See ArtistGenres.
+    var artistGenre: Genre?
+    /// When the app last worked that out, so it does it only once.
+    var artistGenreChecked: Date?
 
     var lastPlayed: Date? { plays.last }
 
@@ -153,18 +161,49 @@ enum TuneIn {
     }
 
     /// TuneIn's public directory search (no account needed).
-    /// The station's logo from TuneIn's directory, for stations saved without a picture.
-    static func logo(guideID: String) async -> URL? {
+    /// What TuneIn's directory says about a station: its logo and its genre name.
+    struct Details {
+        var logo: URL?
+        var genreName: String?
+    }
+
+    static func describe(guideID: String) async -> Details? {
         var comps = URLComponents(string: "https://opml.radiotime.com/Describe.ashx")!
         comps.queryItems = [URLQueryItem(name: "id", value: guideID), URLQueryItem(name: "render", value: "json")]
         struct Response: Decodable {
-            struct Item: Decodable { let logo: String? }
+            struct Item: Decodable {
+                let logo: String?
+                let genre_id: String?
+                let genre_name: String?
+            }
             let body: [Item]
         }
         guard let data = try? await URLSession.shared.data(from: comps.url!).0,
-              let response = try? JSONDecoder().decode(Response.self, from: data),
-              let logo = response.body.first?.logo, !logo.isEmpty else { return nil }
-        return URL(string: logo)
+              let item = (try? JSONDecoder().decode(Response.self, from: data))?.body.first else { return nil }
+        var genreName = item.genre_name
+        if genreName?.isEmpty != false, let id = item.genre_id {
+            genreName = await genreNames()[id]
+        }
+        return Details(logo: item.logo.flatMap { $0.isEmpty ? nil : URL(string: $0) }, genreName: genreName)
+    }
+
+    /// TuneIn's genre list ("g26" → "Jazz"), fetched once per launch.
+    private static var cachedGenreNames: [String: String]?
+
+    static func genreNames() async -> [String: String] {
+        if let cachedGenreNames { return cachedGenreNames }
+        struct Response: Decodable {
+            struct Item: Decodable { let guide_id: String?; let text: String? }
+            let body: [Item]
+        }
+        let url = URL(string: "https://opml.radiotime.com/Describe.ashx?c=genres&render=json")!
+        var names: [String: String] = [:]
+        if let data = try? await URLSession.shared.data(from: url).0,
+           let response = try? JSONDecoder().decode(Response.self, from: data) {
+            for item in response.body { if let id = item.guide_id, let text = item.text { names[id] = text } }
+        }
+        cachedGenreNames = names
+        return names
     }
 
     static func search(_ query: String) async throws -> [SearchResult] {

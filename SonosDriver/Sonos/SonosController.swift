@@ -232,6 +232,19 @@ struct SonosController {
         try await play(group)
     }
 
+    /// The artists of the first tracks in the room's queue (what a playlist loaded).
+    static func queueArtists(_ group: SonosGroup, count: Int = 10) async throws -> [String] {
+        let result = try await SOAPClient(host: group.coordinator.host).call(.contentDirectory, "Browse", [
+            ("ObjectID", "Q:0"),
+            ("BrowseFlag", "BrowseDirectChildren"),
+            ("Filter", "*"),
+            ("StartingIndex", "0"),
+            ("RequestedCount", String(count)),
+            ("SortCriteria", ""),
+        ])
+        return DIDLParser.parse(result["Result"] ?? "").compactMap { $0.creator }.filter { !$0.isEmpty }
+    }
+
     /// How the last TuneIn station was played, shown in Settings › Diagnostics.
     static var lastTuneInRoute = "—"
     /// Set when the speaker refused your TuneIn Pro account on the last station play.
