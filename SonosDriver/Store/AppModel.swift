@@ -697,7 +697,7 @@ final class AppModel: ObservableObject {
     var nowPlayingSubtitle: String {
         // A station showing its song on top (Pandora) names itself below, like a playlist's Channel.
         if !nowPlaying.station.isEmpty { return nowPlaying.station }
-        ChannelMemory.subtitle(channel: nowPlayingChannel, title: nowPlaying.title, service: nowPlayingSource)
+        return ChannelMemory.subtitle(channel: nowPlayingChannel, title: nowPlaying.title, service: nowPlayingSource)
     }
 
     /// The playlist Channel playing now, or nil for a station or one the app can't name.
