@@ -81,6 +81,7 @@ Kept current with every change: done items come off, new ones go on.
 24. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
 25. Tests: Sonos Favorites import notes shown in Diagnostics.
 26. Tests: reading speaker error codes (802, 714, ...) from failed replies.
+27. Presets: "Save as Preset" is in the wrong spot.
 
 ## How genres are picked
 
