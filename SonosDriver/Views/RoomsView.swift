@@ -21,10 +21,12 @@ struct RoomsView: View {
                                         model.applyPreset(preset)
                                         dismiss()
                                     } label: {
+                                        let active = preset.id == model.activePreset?.id
                                         Text(preset.name)
                                             .font(.subheadline.weight(.medium))
                                             .padding(.horizontal, 14).padding(.vertical, 7)
-                                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                                            .background(active ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                                            .foregroundStyle(active ? Color.white : Color.primary)
                                     }
                                     .buttonStyle(.plain)
                                     .contextMenu {

@@ -210,6 +210,58 @@ final class GroupPresetTests: XCTestCase {
         XCTAssertNil(GroupPresets.preset(matching: ["Office", "Bedroom", "Den"], in: presets), "a room extra isn't either")
     }
 
+    // Dean's overlapping presets: Upstairs, Downstairs, and Everywhere (both).
+    private let upstairs = ["Bedroom", "Bathroom"]
+    private let downstairs = ["Kitchen", "Living Room", "Dining Room"]
+    private var everywhere: [String] { downstairs + upstairs }
+
+    func testDownstairsPlayingGrowsToEverywhere() {
+        let plan = GroupPresets.plan(rooms: everywhere, groups: [downstairs, upstairs, ["Office"]], playing: 0)
+        XCTAssertEqual(plan?.leader, "Kitchen", "the playing leader keeps the music")
+        XCTAssertEqual(plan?.steps, [.join("Bedroom", to: "Kitchen"), .join("Bathroom", to: "Kitchen")])
+    }
+
+    func testEverywherePlayingShrinksToUpstairs() {
+        let plan = GroupPresets.plan(rooms: upstairs, groups: [everywhere, ["Office"]], playing: 0)
+        XCTAssertEqual(plan?.leader, "Bedroom", "a preset room already playing takes over")
+        XCTAssertEqual(plan?.steps, [.handOff(from: "Kitchen", to: "Bedroom"),
+                                     .ungroup("Living Room"), .ungroup("Dining Room")])
+    }
+
+    func testPlayingElsewhereMovesTheMusicToThePreset() {
+        let plan = GroupPresets.plan(rooms: upstairs, groups: [["Office"], ["Bedroom"], ["Bathroom"]], playing: 0)
+        XCTAssertEqual(plan?.leader, "Bedroom")
+        XCTAssertEqual(plan?.steps, [.join("Bedroom", to: "Office"), .handOff(from: "Office", to: "Bedroom"),
+                                     .join("Bathroom", to: "Bedroom")])
+    }
+
+    func testNothingPlayingJustRegroups() {
+        let plan = GroupPresets.plan(rooms: upstairs, groups: [everywhere], playing: nil)
+        XCTAssertEqual(plan?.leader, "Bedroom")
+        XCTAssertEqual(plan?.steps, [.ungroup("Bedroom"), .join("Bathroom", to: "Bedroom")],
+                       "Downstairs is left as it was")
+    }
+
+    func testAlreadyMatchingNeedsNoSteps() {
+        XCTAssertEqual(GroupPresets.plan(rooms: downstairs, groups: [downstairs, upstairs], playing: 0)?.steps, [])
+    }
+
+    func testMissingRoomsAreSkipped() {
+        let plan = GroupPresets.plan(rooms: ["Garage", "Kitchen"], groups: [["Kitchen"]], playing: nil)
+        XCTAssertEqual(plan?.leader, "Kitchen")
+        XCTAssertEqual(plan?.steps, [])
+    }
+
+    func testOverlappingPresetsCanAllBeSaved() {
+        GroupPresets.save(name: "Upstairs", rooms: upstairs)
+        GroupPresets.save(name: "Downstairs", rooms: downstairs)
+        GroupPresets.save(name: "Everywhere", rooms: everywhere)
+        XCTAssertEqual(GroupPresets.all.map(\.name), ["Upstairs", "Downstairs", "Everywhere"])
+        XCTAssertEqual(GroupPresets.preset(matching: everywhere.reversed(), in: GroupPresets.all)?.name, "Everywhere",
+                       "the exact match, not a preset inside it")
+        XCTAssertEqual(GroupPresets.preset(matching: upstairs, in: GroupPresets.all)?.name, "Upstairs")
+    }
+
     func testJoinVolumeCap() {
         XCTAssertEqual(GroupPresets.cappedVolume(current: 70, cap: 40), 40)
         XCTAssertNil(GroupPresets.cappedVolume(current: 25, cap: 40), "quieter speakers are left alone")

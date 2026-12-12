@@ -66,6 +66,51 @@ enum GroupPresets {
         return first
     }
 
+    // MARK: Regrouping plan
+
+    enum Step: Equatable {
+        case join(String, to: String)          // room joins the group led by another room
+        case handOff(from: String, to: String) // leadership moves; the old leader leaves the group
+        case ungroup(String)                   // room plays on its own
+    }
+
+    /// The steps that turn the current groups into the preset's rooms. Presets may overlap
+    /// ("Upstairs", "Downstairs", "Everywhere"): rooms are pulled from whatever group they're in,
+    /// and rooms not in the preset are dropped from the new group but otherwise left alone.
+    /// - groups: each current group's rooms, leader first.
+    /// - playing: the index of the group whose music should move with it, if any.
+    static func plan(rooms: [String], groups: [[String]], playing: Int?) -> (leader: String, steps: [Step])? {
+        let known = Set(groups.flatMap { $0 })
+        let rooms = rooms.filter(known.contains)
+        let playingGroup = playing.flatMap { groups.indices.contains($0) ? groups[$0] : nil }
+        guard let leader = leader(for: rooms, playingGroup: playingGroup, playingLeader: playingGroup?.first) else { return nil }
+        var steps: [Step] = []
+        var leaderGroup: [String]
+        if let playingGroup, let oldLeader = playingGroup.first {
+            leaderGroup = playingGroup
+            if oldLeader != leader {
+                if !leaderGroup.contains(leader) {
+                    steps.append(.join(leader, to: oldLeader))
+                    leaderGroup.append(leader)
+                }
+                steps.append(.handOff(from: oldLeader, to: leader))
+                leaderGroup.removeAll { $0 == oldLeader }
+            }
+        } else if let current = groups.first(where: { $0.contains(leader) }), current.first != leader {
+            steps.append(.ungroup(leader))
+            leaderGroup = [leader]
+        } else {
+            leaderGroup = groups.first { $0.first == leader } ?? [leader]
+        }
+        for room in rooms where !leaderGroup.contains(room) {
+            steps.append(.join(room, to: leader))
+        }
+        for room in leaderGroup where !rooms.contains(room) {
+            steps.append(.ungroup(room))
+        }
+        return (leader, steps)
+    }
+
     // MARK: Max volume for newly grouped speakers
 
     static let maxJoinVolumeKey = "maxJoinVolume"
