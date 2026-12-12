@@ -55,7 +55,7 @@ enum WidgetSonos {
         let chosen = groups[index]
         defaults.set(chosen.coord, forKey: "widgetLastShown")
         defaults.set(choices.filter(\.isPlaying).map(\.id), forKey: "widgetLastPlaying")
-        var np = await nowPlaying(host: chosen.host)
+        var np = await nowPlaying(host: chosen.host, room: chosen.coord)
         np.room = chosen.name
         return np
     }
@@ -64,7 +64,7 @@ enum WidgetSonos {
         (try? await SOAPClient(host: host).call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"] ?? ""
     }
 
-    static func nowPlaying(host: String) async -> WidgetNowPlaying {
+    static func nowPlaying(host: String, room: String = "") async -> WidgetNowPlaying {
         let client = SOAPClient(host: host)
         let args = [("InstanceID", "0")]
         var np = WidgetNowPlaying(host: host)
@@ -85,8 +85,13 @@ enum WidgetSonos {
         let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first
         let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
         if np.isQueue {
+            // Same rule as the app: the track on top, the playlist Channel's name under it
+            // (else the service). The widget learns the Channel from the app via the App Group.
             np.title = track?.title ?? ""
-            np.subtitle = track?.creator ?? ""
+            let trackURI = position?["TrackURI"] ?? ""
+            np.subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
+                                                 title: np.title,
+                                                 service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
         } else {
             // Radio: the station's name on top, the current song (when it sends one) below.
             np.title = [source?.title, track?.title].compactMap { $0 }.first(where: isName) ?? "Radio"

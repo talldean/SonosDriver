@@ -18,46 +18,21 @@ struct HomeView: View {
     @State private var shuffling = false
 
     var body: some View {
-        let bySource = model.visibleLibrary.filtered(by: source)
-        let genre = model.genreFilter   // nil = All genres
-        let library = bySource.filtered(by: genre)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if !isLandscape {
-                    roomHeader
-                        .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
-                }
-
-                if model.library.listens.isEmpty {
-                    emptyState
-                } else {
-                    // Applies to every section below.
-                    Picker("Source", selection: $source) {
-                        ForEach(visibleSources) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .padding(.horizontal)
-
-                    // Genre chips, also applying to every section below.
-                    genreChips(bySource.genres)
-
-                    if library.listens.isEmpty {
-                        Text(genre == nil ? "No \(source.rawValue) channels yet."
-                                          : "No \(genre!.rawValue) channels yet.")
-                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-                    } else {
-                        row("Suggested Listens", library.suggested())
-                        row("New Channels", library.newChannels())
-                        row("Recent Plays", library.recent)
-                        favoritesByGenre(library)
-                    }
+        // Attached to the scroll view itself so the last row can scroll fully above the bar.
+        // Portrait: the controls sit along the bottom. Landscape (iPhone): they float in a panel
+        // on the right, over the Channels (Dean liked it floating, 1.36). No Source filter in
+        // landscape (Dean, 1.37): it shows everything.
+        channels
+            .safeAreaInset(edge: .bottom) {
+                if !isLandscape { NowPlayingBar() }
+            }
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if isLandscape {
+                    NowPlayingBar()
+                        .frame(width: 340)
+                        .frame(maxHeight: .infinity)
                 }
             }
-            .padding(.vertical)
-        }
-        // Attached to the scroll view itself so the last row can scroll fully above the bar.
-        .safeAreaInset(edge: .bottom) { NowPlayingBar() }
         .toolbar {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
@@ -188,6 +163,53 @@ struct HomeView: View {
     }
 
     /// All / Jazz / Rock / … — only genres you have something in (for the current source).
+    /// The scrolling Channels: filters, Suggested, New, Recent and Favorites.
+    private var channels: some View {
+        let bySource = model.visibleLibrary.filtered(by: shownSource)
+        let genre = model.genreFilter   // nil = All genres
+        let library = bySource.filtered(by: genre)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
+                if !isLandscape {
+                    roomHeader
+                        .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
+                }
+
+                if model.library.listens.isEmpty {
+                    emptyState
+                } else {
+                    // Applies to every section below. Portrait only, to leave landscape's height for the Channels.
+                    if !isLandscape {
+                        Picker("Source", selection: $source) {
+                            ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .padding(.horizontal)
+                    }
+
+                    // Genre chips, also applying to every section below.
+                    genreChips(bySource.genres)
+
+                    if library.listens.isEmpty {
+                        Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
+                                          : "No \(genre!.rawValue) channels yet.")
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    } else {
+                        row("Suggested Listens", library.suggested())
+                        row("New Channels", library.newChannels())
+                        row("Recent Plays", library.recent)
+                        favoritesByGenre(library)
+                    }
+                }
+            }
+            .padding(.vertical)
+        }
+    }
+
+    /// The Source filter in effect: yours in portrait, all of them in landscape (no picker there).
+    private var shownSource: SourceFilter { isLandscape ? .all : source }
+
     private func genreChips(_ genres: [Genre]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {

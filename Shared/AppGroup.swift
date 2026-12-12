@@ -6,12 +6,19 @@ import Foundation
 enum AppGroup {
     static let id = "group.com.talldean.SonosDriver"
 
-    /// Settings the widget needs too: grouping presets and the volume caps.
-    static let sharedKeys = ["groupPresets", "maxJoinVolume", "maxVolume"]
+    /// Settings the widget needs too: grouping presets, the volume caps, and the Channel each room last started.
+    static let sharedKeys = ["groupPresets", "maxJoinVolume", "maxVolume", "startedChannels"]
 
     /// The shared store. The first use copies the shared settings over from the app's
-    /// old private store (builds up to 1.30 kept them there). Tests swap in a scratch suite.
+    /// old private store (builds up to 1.30 kept them there).
     static var defaults: UserDefaults = {
+        // Under tests: a scratch store, emptied at the start of each run, so your real presets
+        // and Max volume never leak into a test (or a test into them).
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            let scratch = "SonosDriverTests.appGroup"
+            UserDefaults().removePersistentDomain(forName: scratch)
+            return UserDefaults(suiteName: scratch) ?? .standard
+        }
         let group = UserDefaults(suiteName: id) ?? .standard
         migrate(from: .standard, to: group)
         return group

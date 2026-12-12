@@ -145,7 +145,7 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
-    static let knownServiceIDs: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible"]
+    static let knownServiceIDs: [String: String] = SonosServices.byID
 
     /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
     static let discontinuedServices = ["google play": "Google Play Music (discontinued)"]

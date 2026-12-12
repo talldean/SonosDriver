@@ -1,0 +1,73 @@
+import Foundation
+
+/// Music services by their Sonos service ID (the sid in a link).
+enum SonosServices {
+    static let byID: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible"]
+
+    /// The service a link belongs to, from its sid ("…?sid=284&…" is YouTube Music).
+    static func name(ofURI uri: String) -> String? {
+        guard let query = uri.split(separator: "?", maxSplits: 1).last, uri.contains("?") else { return nil }
+        for pair in query.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2, parts[0] == "sid" { return byID[String(parts[1])] }
+        }
+        return nil
+    }
+
+    /// How a service is named under the title.
+    static func label(_ service: String) -> String {
+        switch service {
+        case "TuneIn": return "TuneIn Radio"
+        case "Other": return ""
+        default: return service
+        }
+    }
+}
+
+/// Which Channel the app last started in each room, so the line under a playlist's track can
+/// name the Channel even after the app restarts or you look at another room. Kept in the App
+/// Group store, so the widget can read it once the app is signed with the paid team.
+enum ChannelMemory {
+    struct Entry: Codable, Equatable {
+        var title: String
+        var service: String
+    }
+
+    static let key = "startedChannels"
+
+    /// Room (the group's leading speaker) → the Channel last started there.
+    static var all: [String: Entry] {
+        get {
+            guard let data = AppGroup.defaults.data(forKey: key),
+                  let entries = try? JSONDecoder().decode([String: Entry].self, from: data) else { return [:] }
+            return entries
+        }
+        set { AppGroup.defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
+    }
+
+    static func remember(title: String, service: String, room: String) {
+        guard !room.isEmpty, !title.isEmpty else { return }
+        var entries = all
+        entries[room] = Entry(title: title, service: service)
+        all = entries
+    }
+
+    /// The Channel playing from a room's queue, if the app started it and the current track is
+    /// still from the same service (if not, something else, like the Sonos app, replaced the queue).
+    static func channel(inRoom room: String, trackURI: String) -> String? {
+        guard let entry = all[room] else { return nil }
+        if let service = SonosServices.name(ofURI: trackURI), service != entry.service { return nil }
+        return entry.title
+    }
+
+    /// The line under the title, the same everywhere (Now Playing, Lock Screen, widget):
+    /// a playlist's Channel name when it's known and isn't just the title again,
+    /// otherwise the service ("YouTube Music", "TuneIn Radio").
+    static func subtitle(channel: String?, title: String, service: String) -> String {
+        if let channel = channel?.trimmingCharacters(in: .whitespaces), !channel.isEmpty,
+           channel.localizedCaseInsensitiveCompare(title) != .orderedSame {
+            return channel
+        }
+        return service
+    }
+}

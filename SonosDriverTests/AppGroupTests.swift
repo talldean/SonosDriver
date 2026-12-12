@@ -38,4 +38,9 @@ final class AppGroupTests: XCTestCase {
     func testPresetsAndCapsAreReadFromTheSharedStore() {
         XCTAssertTrue(GroupPresets.defaults === AppGroup.defaults)
     }
+
+    func testTestsNeverSeeTheRealSharedStore() {
+        XCTAssertFalse(AppGroup.defaults === UserDefaults(suiteName: AppGroup.id))
+        XCTAssertEqual(GroupPresets.maxVolume, GroupPresets.defaultMaxVolume, "no real Max volume leaks in")
+    }
 }

@@ -62,10 +62,8 @@ Kept current with every change: done items come off, new ones go on.
 4. Improve Suggestions; why these?  Weather, time of day, location, device?
 5. Lock Screen: consider a push server to smoothly update.
 6. Explore: section for novel channels not in Favorites
-7. Landscape mode on a phone
-8. iPad: portrait and landscape
 9. Audible Import: can we do better?
-10. Soul Jazz, Anjuna: show playlist and track names in the title
+10. Widget (paid account): update to use channel name for YouTube/Anjuna
 11. Youtube Music: can I import favorites from there somehow?
 12. Widgets: see if paid dev account can do better for play/lag/widget start.
 13. Larger widget that enables room selection?
@@ -81,6 +79,8 @@ Kept current with every change: done items come off, new ones go on.
 24. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
 25. Tests: Sonos Favorites import notes shown in Diagnostics.
 26. Tests: reading speaker error codes (802, 714, ...) from failed replies.
+27. Presets: "Save as Preset" is in the wrong spot.
+28. Widgets: Large and Extra large, especially for iPad.
 
 ## How genres are picked
 

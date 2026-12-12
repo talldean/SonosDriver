@@ -8,7 +8,7 @@ import Foundation
 struct NowPlayingAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var title: String
-        var source: String          // "YouTube Music", "TuneIn Radio", or ""
+        var source: String          // line under the title: a playlist's Channel name, else the service ("TuneIn Radio")
         var room: String            // "Bedroom + 1"
         var isPlaying: Bool
         var canSkipTracks: Bool     // playlists only; stations hide the track buttons
