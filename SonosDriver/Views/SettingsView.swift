@@ -221,6 +221,7 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
                         Menu {
                             ForEach(AppModel.ErrorPreview.allCases) { kind in
                                 Button(kind.rawValue) {
@@ -235,6 +236,7 @@ struct SettingsView: View {
                         } label: {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
                         }
+                        #endif
                         if !model.lastErrorDetail.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last error").font(.caption).foregroundStyle(.secondary)
