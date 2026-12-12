@@ -876,6 +876,11 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 if include {
+                    // A speaker inside another group leaves it first, to lead a new group.
+                    if !groups.contains(where: { $0.coordinator.name == coordinator.name }) {
+                        try await SonosController.ungroup(coordinator)
+                        try? await Task.sleep(for: .milliseconds(500))
+                    }
                     try await SonosController.join(player, to: coordinator)
                     await capJoinVolume(player)
                 } else {

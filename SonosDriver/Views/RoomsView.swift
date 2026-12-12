@@ -57,42 +57,32 @@ struct RoomsView: View {
                          : "Tap a preset to regroup; what's playing moves with it. Long-press to rename or delete.")
                 }
 
-                Section("Control") {
-                    ForEach(model.groups) { group in
-                        let isSelected = group.id == model.selectedGroup?.id
-                        HStack {
-                            // Tap the row to control this room or group.
-                            Button {
-                                model.select(group)
-                                dismiss()
-                            } label: {
-                                VStack(alignment: .leading) {
-                                    Text(model.name(of: group))
-                                        .fontWeight(isSelected ? .semibold : .regular)
-                                        .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                                    if group.members.count > 1 {
-                                        Text(group.roomNames).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            // Tap the icon to add or remove speakers in this group.
-                            Button {
-                                editing = group.coordinator
-                            } label: {
-                                Image(systemName: "hifispeaker.2")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 40, height: 36)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Group speakers with \(group.coordinator.name)")
+                // Groups of two or more rooms right now (tap to control, icon to edit).
+                let multi = model.groups.filter { Set($0.members.map(\.name)).count > 1 }
+                if !multi.isEmpty {
+                    Section("Groups") {
+                        ForEach(multi) { group in
+                            row(title: model.name(of: group), subtitle: group.roomNames,
+                                selected: group.id == model.selectedGroup?.id,
+                                select: { model.select(group) }, edit: group.coordinator)
                         }
                     }
+                }
+
+                // Every speaker, always, even ones inside a group, so any of them can start a new group.
+                Section {
+                    ForEach(model.allPlayers) { player in
+                        let group = model.groups.first { $0.members.contains { $0.name == player.name } }
+                        let grouped = group.map { Set($0.members.map(\.name)).count > 1 } ?? false
+                        row(title: player.name, subtitle: grouped ? "In \(group.map(model.name(of:)) ?? "a group")" : nil,
+                            selected: !grouped && group?.id == model.selectedGroup?.id,
+                            select: { if let group { model.select(group) } },
+                            edit: player)
+                    }
+                } header: {
+                    Text("Speakers")
+                } footer: {
+                    Text("Tap to control a speaker (or the group it's in). Tap its speaker icon to build a group around it.")
                 }
             }
             .navigationTitle("Rooms")
@@ -119,6 +109,40 @@ struct RoomsView: View {
             }
         }
     }
+
+    private func row(title: String, subtitle: String?, selected: Bool,
+                     select: @escaping () -> Void, edit: SonosPlayer) -> some View {
+        HStack {
+            Button {
+                select()
+                dismiss()
+            } label: {
+                VStack(alignment: .leading) {
+                    Text(title)
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                    if let subtitle {
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                editing = edit
+            } label: {
+                Image(systemName: "hifispeaker.2")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 40, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Group speakers with \(edit.name)")
+        }
+    }
 }
 
 /// Every speaker, with a switch to add it to or remove it from the group. The group's primary
@@ -128,15 +152,19 @@ struct GroupSpeakersView: View {
     @Environment(\.dismiss) private var dismiss
     /// The group's primary speaker. Changes when the primary is switched off.
     @State private var leader: SonosPlayer
+    /// True after the primary is switched off: the group is then found by membership while the
+    /// handoff finishes. Otherwise a speaker that's inside someone else's group starts a new one.
+    @State private var followMembership = false
 
     init(coordinator: SonosPlayer) {
         _leader = State(initialValue: coordinator)
     }
 
-    /// The group being edited. Found by membership, so it still shows while a handoff finishes.
+    /// The group being edited: the one this speaker leads (nil when it's a member of another
+    /// group, so switching a room on builds a new group around it).
     private var group: SonosGroup? {
         model.groups.first { $0.coordinator.id == leader.id }
-            ?? model.groups.first { $0.members.contains { $0.id == leader.id } }
+            ?? (followMembership ? model.groups.first { $0.members.contains { $0.id == leader.id } } : nil)
     }
 
     private var primary: SonosPlayer { group?.coordinator ?? leader }
@@ -168,6 +196,7 @@ struct GroupSpeakersView: View {
                                 if isPrimary {
                                     guard !on, let current = group, let heir = model.removePrimary(of: current) else { return }
                                     leader = heir
+                                    followMembership = true
                                 } else {
                                     model.setRoom(player, inGroupLedBy: primary, include: on)
                                 }
