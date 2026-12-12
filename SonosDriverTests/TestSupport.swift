@@ -5,15 +5,18 @@ import XCTest
 /// Each test saves those first and puts them back afterwards, so your own library is never touched.
 final class SandboxedState {
     static let libraryURL = URL.documentsDirectory.appendingPathComponent("library.json")
-    static let defaultsKeys = ["sourceFilter", "sourceAliases", "tuneInProSN", "selectedRoomName", "lastKnownHost", "relookedTalkGenres", "disabledSources", "disabledGenres", "relookedTuneInNames", "removedAudibleBooks", "groupPresets", "maxJoinVolume", "maxVolume"]
+    static let defaultsKeys = ["sourceFilter", "sourceAliases", "tuneInProSN", "selectedRoomName", "lastKnownHost", "relookedTalkGenres", "disabledSources", "disabledGenres", "relookedTuneInNames", "removedAudibleBooks", "groupPresets", "maxJoinVolume", "maxVolume", "iCloudSyncLastSettings"]
 
     private var savedLibrary: Data?
+    private var savedLedger: Data?
     private var savedDefaults: [String: Any] = [:]
     private var savedGroupDefaults: [String: Any] = [:]
 
     init() {
         savedLibrary = try? Data(contentsOf: Self.libraryURL)
         try? FileManager.default.removeItem(at: Self.libraryURL)
+        savedLedger = try? Data(contentsOf: SyncLedger.fileURL)
+        try? FileManager.default.removeItem(at: SyncLedger.fileURL)
         for key in Self.defaultsKeys {
             if let value = UserDefaults.standard.object(forKey: key) { savedDefaults[key] = value }
             UserDefaults.standard.removeObject(forKey: key)
@@ -26,6 +29,11 @@ final class SandboxedState {
     }
 
     func restore() {
+        if let savedLedger {
+            try? savedLedger.write(to: SyncLedger.fileURL, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: SyncLedger.fileURL)
+        }
         if let savedLibrary {
             try? savedLibrary.write(to: Self.libraryURL, options: .atomic)
         } else {

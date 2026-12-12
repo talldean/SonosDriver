@@ -15,11 +15,6 @@ struct SettingsView: View {
     @AppStorage(GroupPresets.maxJoinVolumeKey, store: AppGroup.defaults) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
     @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
     @ObservedObject private var sync = ICloudSync.shared
-    @State private var exportingBackup = false
-    @State private var backupDocument: BackupDocument?
-    @State private var backupName = ""
-    @State private var importingBackup = false
-    @State private var backupResult: String?
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {

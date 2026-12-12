@@ -36,6 +36,7 @@ final class ICloudSync: ObservableObject {
     private var running = false
     private var again = false
     private var query: NSMetadataQuery?
+    private var observers: [NSObjectProtocol] = []
     private var lastWrite: Date?
 
     /// Under tests sync never runs (it would touch your real iCloud Drive).
@@ -150,7 +151,7 @@ final class ICloudSync: ObservableObject {
         var coordinationError: NSError?
         NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &coordinationError) { url in
             guard FileManager.default.fileExists(atPath: url.path) else { return }
-            result = Result { try SyncFile.decode(Data(contentsOf: url)) }
+            result = Result<SyncFile?, Error> { try SyncFile.decode(Data(contentsOf: url)) }
         }
         if let coordinationError { throw coordinationError }
         return try result.get()
@@ -174,11 +175,10 @@ final class ICloudSync: ObservableObject {
         let q = NSMetadataQuery()
         q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
         q.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, SyncFile.fileName)
-        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidUpdate, object: q, queue: .main) { _ in
-            Task { @MainActor in ICloudSync.shared.fileChangedElsewhere() }
-        }
-        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { _ in
-            Task { @MainActor in ICloudSync.shared.fileChangedElsewhere() }
+        for name in [Notification.Name.NSMetadataQueryDidUpdate, .NSMetadataQueryDidFinishGathering] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: q, queue: .main) { _ in
+                Task { @MainActor in ICloudSync.shared.fileChangedElsewhere() }
+            })
         }
         q.start()
         query = q
@@ -186,7 +186,8 @@ final class ICloudSync: ObservableObject {
 
     private func stopWatching() {
         query?.stop()
-        if let query { NotificationCenter.default.removeObserver(self, name: nil, object: query) }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         query = nil
     }
 
