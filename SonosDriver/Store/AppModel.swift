@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -13,6 +14,10 @@ final class AppModel: ObservableObject {
         case searching
         case connected
         case failed(String)
+        /// On cellular, or no network at all: the speakers are only on your home Wi‑Fi.
+        case notOnWiFi
+        /// iOS is blocking the app from the speakers: Local Network is off for it in Settings.
+        case localNetworkDenied
     }
 
     @Published var connection: ConnectionState = .searching
@@ -80,19 +85,128 @@ final class AppModel: ObservableObject {
     // MARK: Connecting
 
     func connect() async {
+        startWatchingNetwork()
         connection = .searching
         Self.defaults.removeObject(forKey: "manualHost") // old manual-IP setting, no longer used
+        if networkKnown && !onWiFi { connection = .notOnWiFi; return }
         let saved = [lastKnownHost].filter { !$0.isEmpty }
         for host in saved {
             if await tryConnect(host) { return }
         }
-        let discovered = await SonosDiscovery.discover()
-        for host in discovered where !saved.contains(host) {
+        let search = await SonosDiscovery.search()
+        for host in search.hosts where !saved.contains(host) {
             if await tryConnect(host) { return }
         }
-
-        connection = .failed("Couldn't find any Sonos speakers. Make sure you're on home Wi‑Fi and Local Network access is on for this app in Settings.")
+        if search.localNetworkDenied { connection = .localNetworkDenied; return }
+        if networkKnown && !onWiFi { connection = .notOnWiFi; return }
+        connection = .failed(Messages.text(.noSonosBody))
     }
+
+    // MARK: Network (error states)
+
+    /// Whether this iPhone is on Wi‑Fi (or wired). Unknown until the first network report.
+    @Published private(set) var onWiFi = true
+    private var networkKnown = false
+    private var pathMonitor: NWPathMonitor?
+
+    /// Watches the network: leaving Wi‑Fi shows "not on Wi‑Fi"; coming back reconnects by itself.
+    private func startWatchingNetwork() {
+        guard pathMonitor == nil, !AppInfo.isRunningTests else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            let wifi = path.status == .satisfied && (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
+            Task { @MainActor in AppModel.shared.networkChanged(onWiFi: wifi) }
+        }
+        monitor.start(queue: DispatchQueue(label: "network.monitor"))
+        pathMonitor = monitor
+    }
+
+    private func networkChanged(onWiFi wifi: Bool) {
+        let first = !networkKnown
+        networkKnown = true
+        guard wifi != onWiFi || first else { return }
+        onWiFi = wifi
+        if !wifi {
+            if connection == .connected || connection == .searching {
+                stopPolling()
+                connection = .notOnWiFi
+            }
+        } else if !first, connection != .connected, connection != .searching {
+            Task { await connect() }   // back on Wi‑Fi: try again by itself
+        }
+    }
+
+    /// Speakers that stopped answering: "Can't reach Upstairs" above the controls.
+    @Published var unreachableRoom: String?
+    private var missedPolls = 0
+
+    /// Notes a poll or command that got no answer. Three in a row shows the banner.
+    private func noteUnreachable(_ group: SonosGroup, immediately: Bool = false) {
+        missedPolls = immediately ? max(missedPolls, 3) : missedPolls + 1
+        if missedPolls >= 3 { unreachableRoom = name(of: group) }
+    }
+
+    private func noteReachable() {
+        if Date() < previewBannerUntil { return }   // a preview stays up until Retry or 15 s
+        missedPolls = 0
+        if unreachableRoom != nil { unreachableRoom = nil }
+    }
+
+    // MARK: Previewing the error screens (Settings › Diagnostics)
+
+    enum ErrorPreview: String, CaseIterable, Identifiable {
+        case offWiFi = "Not on Home Wi‑Fi"
+        case localNetwork = "Local Network Off"
+        case unreachable = "Can't Reach Banner"
+        case regrouped = "Room Regrouped Note"
+        case signIn = "Expired Sign‑In Alert"
+        case playError = "Plain‑English Error"
+        var id: String { rawValue }
+    }
+
+    private var previewBannerUntil = Date.distantPast
+
+    /// Shows one error state with made‑up details, so it can be seen without breaking anything.
+    /// Each goes away the normal way: Try Again, Retry, OK or Cancel.
+    func preview(_ kind: ErrorPreview) {
+        let room = selectedGroup.map(name(of:)) ?? "Upstairs"
+        switch kind {
+        case .offWiFi:
+            stopPolling()
+            connection = .notOnWiFi
+        case .localNetwork:
+            stopPolling()
+            connection = .localNetworkDenied
+        case .unreachable:
+            previewBannerUntil = Date().addingTimeInterval(15)
+            unreachableRoom = room
+        case .regrouped:
+            let other = groups.first { $0.id != selectedGroup?.id }.map(name(of:)) ?? "Living Room + 2"
+            toastMessage = Messages.text(.noteRegrouped, room: selectedRoomName.isEmpty ? "Upstairs" : selectedRoomName, group: other)
+        case .signIn:
+            signInNeeded = library.listens.first { $0.service == "YouTube Music" } ?? library.listens.first
+                ?? Listen(title: "Soul Jazz", uri: "x-rincon-cpcontainer:1006004cpreview?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
+        case .playError:
+            lastError = SonosProblems.plainEnglish(SonosError.badResponse(500, "<errorCode>701</errorCode>"))
+        }
+    }
+
+    /// The banner's Retry: look for the speakers again.
+    func retryReach() async {
+        previewBannerUntil = .distantPast
+        await refreshGroups()
+        await refreshNowPlaying()
+        if unreachableRoom != nil { await connect() }
+    }
+
+    /// Groups this app just changed itself (presets, Rooms) don't get the "now part of" note.
+    private var ownRegroupUntil = Date.distantPast
+    func noteOwnRegroup() { ownRegroupUntil = Date().addingTimeInterval(20) }
+
+    /// A music service whose sign‑in on Sonos expired (alert with Open Sonos App).
+    @Published var signInNeeded: Listen?
+    /// The last error's technical details, for Settings › Diagnostics.
+    @Published var lastErrorDetail = ""
 
     private func tryConnect(_ host: String) async -> Bool {
         guard let found = try? await SonosController.fetchGroups(via: host), !found.isEmpty else { return false }
@@ -110,8 +224,25 @@ final class AppModel: ObservableObject {
     func refreshGroups() async {
         guard let host = selectedGroup?.coordinator.host ?? anyHost else { return }
         if let found = try? await SonosController.fetchGroups(via: host), !found.isEmpty {
+            let before = selectedGroup
             groups = found
+            if Date() > ownRegroupUntil, let note = Self.regroupNote(room: selectedRoomName, before: before, after: selectedGroup,
+                                           newName: selectedGroup.map(name(of:))) {
+                toastMessage = note
+            }
         }
+    }
+
+    /// What to say when your room changed groups outside the app (in the Sonos app, say).
+    /// The app follows the room into its new group; this tells you why the screen changed.
+    nonisolated static func regroupNote(room: String, before: SonosGroup?, after: SonosGroup?, newName: String?) -> String? {
+        guard let before, let after, let newName, !room.isEmpty else { return nil }
+        if !after.members.contains(where: { $0.name == room }) { return Messages.text(.noteRoomGone, room: room, group: newName) }
+        // Your room joined someone else's group (when others join yours, the leader stays the same).
+        if after.coordinator.name != room && after.coordinator.name != before.coordinator.name {
+            return Messages.text(.noteRegrouped, room: room, group: newName)
+        }
+        return nil
     }
 
     // MARK: Polling
@@ -139,7 +270,15 @@ final class AppModel: ObservableObject {
 
     func refreshNowPlaying() async {
         guard let group = selectedGroup else { return }
-        guard var np = try? await SonosController.nowPlaying(group) else { return }
+        let fetched: NowPlaying
+        do {
+            fetched = try await SonosController.nowPlaying(group)
+        } catch {
+            if SonosProblems.isUnreachable(error) { noteUnreachable(group) }
+            return
+        }
+        noteReachable()
+        var np = fetched
         bindPendingSource(np)
         // Prefer the station's name as it appears in your library.
         if let listen = currentLibraryListen(for: np.sourceURI), listen.kind == .station {
@@ -416,6 +555,7 @@ final class AppModel: ObservableObject {
     // MARK: Controls
 
     func select(_ group: SonosGroup) {
+        noteOwnRegroup()
         selectedRoomName = group.coordinator.name
         nowPlaying = NowPlaying()
         lastStartedListen = nil
@@ -559,16 +699,54 @@ final class AppModel: ObservableObject {
         play(favorites[next], keepContext: true)
     }
 
+    /// The volume slider. A drag sends many values; only the latest is sent, one request at a time
+    /// (cancelling a request mid-flight is what made 1.45–1.48 show "Sonos couldn't do that").
+    /// A failure is retried quietly for a few seconds; if the speakers still don't take it, the
+    /// slider goes back to their real volume. Volume never shows an alert.
     func setVolume(_ volume: Int) {
         guard let group = selectedGroup else { return }
         nowPlaying.volume = volume
         pendingVolumeUntil = Date().addingTimeInterval(3)
-        volumeTask?.cancel()
-        volumeTask = Task {
-            try? await Task.sleep(for: .milliseconds(150))  // debounce slider drags
-            guard !Task.isCancelled else { return }
-            do { try await SonosController.setGroupVolume(group, volume) } catch { report(error) }
+        desiredVolume = volume
+        guard volumeTask == nil else { return }   // the running sender picks up the new value
+        volumeTask = Task { [weak self] in
+            await self?.sendVolumes(to: group)
+            self?.volumeTask = nil
         }
+    }
+
+    private var desiredVolume: Int?
+
+    private func sendVolumes(to group: SonosGroup) async {
+        try? await Task.sleep(for: .milliseconds(120))   // let a drag settle a little
+        var failures = 0
+        while let volume = desiredVolume {
+            desiredVolume = nil
+            do {
+                try await SonosController.setGroupVolume(group, volume)
+                failures = 0
+            } catch {
+                if Self.isCancellation(error) { return }
+                lastErrorDetail = "Volume: " + SonosProblems.detail(error)
+                failures += 1
+                if failures >= 4 {   // about 3 seconds of trying
+                    if SonosProblems.isUnreachable(error) { noteUnreachable(group, immediately: true) }
+                    pendingVolumeUntil = .distantPast   // let the next poll put the slider back
+                    await refreshNowPlaying()
+                    return
+                }
+                if desiredVolume == nil { desiredVolume = volume }   // try again unless a newer value came in
+                try? await Task.sleep(for: .milliseconds(700))
+                pendingVolumeUntil = Date().addingTimeInterval(3)
+            }
+        }
+    }
+
+    /// A request we stopped ourselves (a newer tap replaced it): never an error to show.
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
     }
 
     /// Repeat only applies to the queue (playlists), not radio or books played directly.
@@ -579,14 +757,14 @@ final class AppModel: ObservableObject {
         guard let group = selectedGroup, canRepeat else { return }
         let mode = PlayMode.togglingRepeat(nowPlaying.playMode)
         nowPlaying.playMode = mode
-        perform { try await SonosController.setPlayMode(group, mode) }
+        perform(quietly: true) { try await SonosController.setPlayMode(group, mode) }
     }
 
     func toggleMute() {
         guard let group = selectedGroup else { return }
         let muted = !nowPlaying.isMuted
         nowPlaying.isMuted = muted
-        perform { try await SonosController.setGroupMute(group, muted) }
+        perform(quietly: true) { try await SonosController.setGroupMute(group, muted) }
     }
 
     /// Starts a channel. Remembers the current Source and genre filters so Next and Previous
@@ -624,7 +802,10 @@ final class AppModel: ObservableObject {
                 let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
                 let tried = recoveryLog.isEmpty ? "" : "\nTried: " + recoveryLog.joined(separator: ", ")
                 lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)\(tried)"
+                // The speaker didn't answer: that's the speaker, not the Channel ("Can't reach" banner).
+                if SonosProblems.isUnreachable(error) { noteUnreachable(group, immediately: true); return }
                 await refreshNowPlaying()
+                if SonosProblems.isSignInProblem(error) { signInNeeded = listen; return }
                 unplayable = listen   // explained in plain English, never a raw Sonos error
             }
         }
@@ -896,6 +1077,7 @@ final class AppModel: ObservableObject {
 
     /// Adds `player` to (or removes it from) the group whose coordinator is `coordinator`.
     func setRoom(_ player: SonosPlayer, inGroupLedBy coordinator: SonosPlayer, include: Bool) {
+        noteOwnRegroup()
         Task {
             do {
                 if include {
@@ -1011,6 +1193,7 @@ final class AppModel: ObservableObject {
     /// Regroups the speakers to match the preset. Whatever the selected group is playing moves
     /// along with them; if nothing is playing, it only regroups (it never starts music).
     func applyPreset(_ preset: GroupPreset) {
+        noteOwnRegroup()
         Task {
             await refreshGroups()
             let players = allPlayers
@@ -1069,15 +1252,28 @@ final class AppModel: ObservableObject {
 
     // MARK: Helpers
 
-    private func perform(_ action: @escaping () async throws -> Void) {
+    /// Runs a control. Quiet controls (mute, repeat: things you tap quickly and can see) retry
+    /// once and then just show the speakers' real state again, with no alert.
+    private func perform(quietly: Bool = false, _ action: @escaping () async throws -> Void) {
         Task {
             do {
-                try await action()
+                do {
+                    try await action()
+                } catch let error where quietly && !Self.isCancellation(error) {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    try await action()
+                }
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
                 await refreshNowPlaying()
             } catch {
-                report(error)
+                if quietly {
+                    lastErrorDetail = SonosProblems.detail(error)
+                    if SonosProblems.isUnreachable(error), let group = selectedGroup { noteUnreachable(group, immediately: true) }
+                    await refreshNowPlaying()
+                } else {
+                    report(error)
+                }
             }
         }
     }
@@ -1108,7 +1304,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// A control that failed after a tap: the banner if the speakers didn't answer, otherwise a
+    /// plain‑English alert. The technical details go to Diagnostics.
     private func report(_ error: Error) {
-        lastError = error.localizedDescription
+        if Self.isCancellation(error) { return }   // replaced by a newer tap; nothing went wrong
+        lastErrorDetail = SonosProblems.detail(error)
+        if SonosProblems.isUnreachable(error), let group = selectedGroup {
+            noteUnreachable(group, immediately: true)
+            return
+        }
+        lastError = SonosProblems.plainEnglish(error)
     }
 }

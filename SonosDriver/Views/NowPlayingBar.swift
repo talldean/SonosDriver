@@ -12,6 +12,22 @@ struct NowPlayingBar: View {
     var body: some View {
         let np = model.nowPlaying
         VStack(spacing: 10) {
+            // Speakers stopped answering: say so, with Retry, until they're back.
+            if let room = model.unreachableRoom {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(Messages.text(.bannerCantReach, room: room))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button(Messages.text(.retry)) { Task { await model.retryReach() } }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+            }
             VStack(spacing: 8) {
                 // Row 1: what's playing, full width so the title has room.
                 HStack(spacing: 12) {
@@ -82,6 +98,7 @@ struct NowPlayingBar: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
+            .opacity(model.unreachableRoom == nil ? 1 : 0.4)
             .contentShape(Rectangle())
             // Swipe left/right on the top two rows for next/previous favorite.
             .gesture(DragGesture(minimumDistance: 30).onEnded { value in

@@ -16,12 +16,33 @@ struct ContentView: View {
                     }
                 case .failed(let message):
                     ContentUnavailableView {
-                        Label("No Sonos found", systemImage: "hifispeaker.slash")
+                        Label(Messages.text(.noSonosTitle), systemImage: "hifispeaker.slash")
                     } description: {
                         Text(message)
                     } actions: {
-                        Button("Try Again") { Task { await model.connect() } }
+                        Button(Messages.text(.tryAgain)) { Task { await model.connect() } }
                             .buttonStyle(.borderedProminent)
+                    }
+                case .notOnWiFi:
+                    ContentUnavailableView {
+                        Label(Messages.text(.wifiTitle), systemImage: "wifi.slash")
+                    } description: {
+                        Text(Messages.text(.wifiBody))
+                    } actions: {
+                        Button(Messages.text(.tryAgain)) { Task { await model.connect() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                case .localNetworkDenied:
+                    ContentUnavailableView {
+                        Label(Messages.text(.localNetworkTitle), systemImage: "lock.shield")
+                    } description: {
+                        Text(Messages.text(.localNetworkBody))
+                    } actions: {
+                        Button(Messages.text(.openSettings)) {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button(Messages.text(.tryAgain)) { Task { await model.connect() } }
                     }
                 case .connected:
                     // HomeView draws the room name itself, as a big tappable header that opens Rooms.
@@ -49,33 +70,42 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showRooms) { RoomsView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .alert("TuneIn Pro needs attention", isPresented: $model.showTuneInReauthorize) {
-            Button("Open Sonos App") { model.openSonosApp() }
-            Button("Not Now", role: .cancel) {}
+        .alert(Messages.text(.tuneInTitle), isPresented: $model.showTuneInReauthorize) {
+            Button(Messages.text(.openSonosApp)) { model.openSonosApp() }
+            Button(Messages.text(.notNow), role: .cancel) {}
         } message: {
-            Text("Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.")
+            Text(Messages.text(.tuneInBody))
         }
-        .alert("This Channel Won't Play", isPresented: Binding(
+        .alert(Messages.text(.wontPlayTitle), isPresented: Binding(
             get: { model.unplayable != nil },
             set: { if !$0 { model.unplayable = nil } }
         ), presenting: model.unplayable) { listen in
-            Button("Open Sonos App") { model.openSonosApp() }
-            Button("Remove From SonosDriver", role: .destructive) { model.remove(listen) }
-            Button("Keep It", role: .cancel) {}
+            Button(Messages.text(.openSonosApp)) { model.openSonosApp() }
+            Button(Messages.text(.remove), role: .destructive) { model.remove(listen) }
+            Button(Messages.text(.keep), role: .cancel) {}
         } message: { listen in
             if listen.isArtist {
-                Text("Sonos won't play the artist “\(listen.title)” directly from here.\n\nIn the Sonos app, open the artist, add their Top Songs playlist to Sonos Favorites, then use + › Add New From Sonos Favorites. You can remove the artist here.")
+                Text(Messages.text(.wontPlayArtist, channel: listen.title))
             } else if listen.isDiscontinued {
-                Text("“\(listen.title)” is from \(listen.service.replacingOccurrences(of: " (discontinued)", with: "")), which has shut down, so it can't play anymore.\n\nYou can remove it here.")
+                Text(Messages.text(.wontPlayShutDown, channel: listen.title, service: listen.service.replacingOccurrences(of: " (discontinued)", with: "")))
             } else {
-                Text("\(listen.service) wouldn't play “\(listen.title)”. It may have been removed or made private, or it may belong to a different account linked to your Sonos.\n\nIf it doesn't play in the Sonos app either, it's gone and you can remove it here.")
+                Text(Messages.text(.wontPlayOther, channel: listen.title, service: listen.service))
             }
         }
-        .alert("Sonos", isPresented: Binding(
+        .alert(Text(model.signInNeeded.map { Messages.text(.signInTitle, service: $0.service) } ?? ""), isPresented: Binding(
+            get: { model.signInNeeded != nil },
+            set: { if !$0 { model.signInNeeded = nil } }
+        ), presenting: model.signInNeeded) { _ in
+            Button(Messages.text(.openSonosApp)) { model.openSonosApp() }
+            Button(Messages.text(.cancel), role: .cancel) {}
+        } message: { listen in
+            Text(Messages.text(.signInBody, channel: listen.title, service: listen.service))
+        }
+        .alert(Messages.text(.alertTitle), isPresented: Binding(
             get: { model.lastError != nil },
             set: { if !$0 { model.lastError = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button(Messages.text(.ok), role: .cancel) {}
         } message: {
             Text(model.lastError ?? "")
         }

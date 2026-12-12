@@ -1,0 +1,47 @@
+import Foundation
+
+/// Sorts failures into what the app tells you (TODO: error states, 1.45).
+enum SonosProblems {
+    /// The speaker didn't answer at all: unplugged, asleep, the router restarted, or this
+    /// iPhone left the home Wi‑Fi. Shown as the "Can't reach" banner, never as "Won't Play".
+    static func isUnreachable(_ error: Error) -> Bool {
+        let ns = error as NSError
+        guard ns.domain == NSURLErrorDomain else { return false }
+        let url = URLError.Code(rawValue: ns.code)
+        return [.timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost,
+                .notConnectedToInternet, .dnsLookupFailed, .internationalRoamingOff,
+                .dataNotAllowed, .secureConnectionFailed].contains(url)
+    }
+
+    /// The music service's sign‑in on Sonos has expired or was revoked. Sonos passes the
+    /// service's own fault along (SMAPI names such as AuthTokenExpired), or UPnP 402, which
+    /// Dean's TuneIn (New) account returned when it needed reauthorizing.
+    static func isSignInProblem(_ error: Error) -> Bool {
+        guard case .badResponse(_, let body) = error as? SonosError else { return false }
+        if (error as? SonosError)?.upnpCode == "402" { return true }
+        let text = body.lowercased()
+        return ["authtokenexpired", "logininvalid", "loginunauthorized", "notlinked",
+                "sessionidinvalid", "tokenrefreshrequired", "unauthorized"].contains { text.contains($0) }
+    }
+
+    /// Plain English for a failure, for alerts and the banner. The raw code goes to Diagnostics.
+    static func plainEnglish(_ error: Error) -> String {
+        if isUnreachable(error) { return Messages.text(.errorUnreachable) }
+        if isSignInProblem(error) { return Messages.text(.errorSignIn) }
+        switch (error as? SonosError)?.upnpCode {
+        case "701": return Messages.text(.error701)
+        case "714": return Messages.text(.error714)
+        case "800": return Messages.text(.error800)
+        case "802": return Messages.text(.error802)
+        default:
+            if case .noSpeakers = error as? SonosError { return Messages.text(.errorNoSpeakers) }
+            return Messages.text(.errorOther)
+        }
+    }
+
+    /// The technical details, for Settings › Diagnostics.
+    static func detail(_ error: Error) -> String {
+        let code = (error as? SonosError)?.upnpCode.map { "UPnP \($0): " } ?? ""
+        return code + error.localizedDescription
+    }
+}

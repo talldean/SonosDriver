@@ -5,7 +5,17 @@ import Network
 /// multicast entitlement, unlike raw SSDP. We only need one speaker's IP:
 /// ZoneGroupTopology on that speaker describes the whole household.
 enum SonosDiscovery {
+    struct Outcome {
+        var hosts: [String]
+        /// iOS blocked the search because Local Network access is off for this app.
+        var localNetworkDenied: Bool
+    }
+
     static func discover(timeout: TimeInterval = 4) async -> [String] {
+        await search(timeout: timeout).hosts
+    }
+
+    static func search(timeout: TimeInterval = 4) async -> Outcome {
         await withCheckedContinuation { continuation in
             BrowseSession(timeout: timeout) { continuation.resume(returning: $0) }.start()
         }
@@ -16,13 +26,14 @@ enum SonosDiscovery {
 private final class BrowseSession: @unchecked Sendable {
     private let queue = DispatchQueue(label: "sonos.discovery")
     private let timeout: TimeInterval
-    private let completion: ([String]) -> Void
+    private let completion: (SonosDiscovery.Outcome) -> Void
+    private var denied = false
     private var browser: NWBrowser?
     private var connections: [NWConnection] = []
     private var hosts = Set<String>()
     private var finished = false
 
-    init(timeout: TimeInterval, completion: @escaping ([String]) -> Void) {
+    init(timeout: TimeInterval, completion: @escaping (SonosDiscovery.Outcome) -> Void) {
         self.timeout = timeout
         self.completion = completion
     }
@@ -36,7 +47,15 @@ private final class BrowseSession: @unchecked Sendable {
             for result in results { resolve(result.endpoint) }
         }
         browser.stateUpdateHandler = { [self] state in
-            if case .failed = state { finish() }
+            switch state {
+            case .failed:
+                finish()
+            case .waiting(let error):
+                // kDNSServiceErr_PolicyDenied: Local Network access is off in Settings.
+                if case .dns(let code) = error, code == -65570 { denied = true; finish() }
+            default:
+                break
+            }
         }
         browser.start(queue: queue)
         queue.asyncAfter(deadline: .now() + timeout) { [self] in finish() }
@@ -75,6 +94,6 @@ private final class BrowseSession: @unchecked Sendable {
         connections.forEach { $0.stateUpdateHandler = nil }
         connections.forEach { $0.cancel() }
         connections.removeAll()
-        completion(Array(hosts))
+        completion(SonosDiscovery.Outcome(hosts: Array(hosts), localNetworkDenied: denied && hosts.isEmpty))
     }
 }

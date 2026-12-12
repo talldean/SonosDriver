@@ -40,7 +40,7 @@ final class ICloudSync: ObservableObject {
     private var lastWrite: Date?
 
     /// Under tests sync never runs (it would touch your real iCloud Drive).
-    static var isTesting: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+    private static var isTesting: Bool { AppInfo.isRunningTests }
 
     // MARK: When to sync
 
@@ -78,17 +78,17 @@ final class ICloudSync: ObservableObject {
 
         switch outcome {
         case .unavailable:
-            status = "iCloud Drive isn't available. Turn it on in the Settings app under your name › iCloud."
+            status = Messages.text(.syncUnavailable)
         case .downloading:
-            status = "Downloading from iCloud…"
+            status = Messages.text(.syncDownloading)
         case .failed(let message):
-            status = "Couldn't sync: \(message)"
+            status = Messages.text(.syncFailed, error: message)
         case .synced(let merged, let wrote):
             let libraryChanged = merged.library != mine.library
             let settingsChanged = SyncedSettings.apply(merged.settings)
             if libraryChanged || settingsChanged { apply(merged.library, settingsChanged) }
             if wrote { lastWrite = merged.savedAt }
-            status = "Last synced \(Self.time(merged.savedAt)) from \(merged.savedBy)"
+            status = Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
         }
     }
 

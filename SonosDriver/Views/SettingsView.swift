@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
+    @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var confirmReload = false
@@ -20,6 +21,11 @@ struct SettingsView: View {
     @AppStorage(GroupPresets.maxJoinVolumeKey, store: AppGroup.defaults) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
     @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
     @ObservedObject private var sync = ICloudSync.shared
+    @State private var exportingBackup = false
+    @State private var backupDocument: BackupDocument?
+    @State private var backupName = ""
+    @State private var importingBackup = false
+    @State private var backupResult: String?
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
@@ -28,6 +34,7 @@ struct SettingsView: View {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
         if !model.lastPlayFailure.isEmpty { parts.append("Last failed play:\n" + model.lastPlayFailure) }
+        if !model.lastErrorDetail.isEmpty { parts.append("Last error:\n" + model.lastErrorDetail) }
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
         return parts.joined(separator: "\n\n")
@@ -79,35 +86,19 @@ struct SettingsView: View {
                     .labelsHidden()
                 }
 
-                if !model.groups.isEmpty {
-                    Section {
-                        if speakersOpen {
-                            ForEach(model.allPlayers) { player in
-                                LabeledContent(player.name, value: player.host)
-                            }
-                        }
-                    } header: {
-                        foldHeader("Speakers Found", isOpen: $speakersOpen)
-                    }
-                }
-
                 Section {
-                    Button("Search for More Speakers") {
-                        dismiss()
-                        Task { await model.connect() }
+                    // With no speakers found, the search button shows even while folded shut.
+                    if speakersOpen || model.groups.isEmpty {
+                        ForEach(model.allPlayers) { player in
+                            LabeledContent(player.name, value: player.host)
+                        }
+                        Button("Search for More Speakers") {
+                            dismiss()
+                            Task { await model.connect() }
+                        }
                     }
-                    Button("Clear Sonos Favorites and Reload") {
-                        confirmSonosReload = true
-                    }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear All Favorites and Reload") {
-                        confirmReload = true
-                    }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear Recent History") {
-                        confirmClearHistory = true
-                    }
-                    .disabled(reloading)
+                } header: {
+                    foldHeader("Speakers", isOpen: $speakersOpen)
                 }
 
                 Section {
@@ -157,27 +148,72 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    volumeSlider("Max volume for this app", value: $maxVolume) { new in
-                        // The join cap can never be above the max.
-                        let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
-                        if join > new { maxJoinVolume = new }
+                    if volumeOpen {
+                        volumeSlider("Max volume for this app", value: $maxVolume) { new in
+                            // The join cap can never be above the max.
+                            let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
+                            if join > new { maxJoinVolume = new }
+                        }
+                        volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                     }
-                    volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                 } header: {
-                    Text("Volume")
+                    foldHeader("Volume Limits", isOpen: $volumeOpen)
                 }
                 .onChange(of: maxVolume) { ICloudSync.shared.requestSync() }
                 .onChange(of: maxJoinVolume) { ICloudSync.shared.requestSync() }
 
                 Section {
-                    Toggle("Sync and backup via iCloud", isOn: $sync.isOn)
+                    Toggle(Messages.text(.syncToggle), isOn: $sync.isOn)
                     if sync.isOn && !sync.status.isEmpty {
                         Text(sync.status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    // A one-off copy you keep yourself, as before; secondary to sync.
+                    Button("Back Up to Files", systemImage: "square.and.arrow.up.on.square") {
+                        if let backup = model.makeBackup() {
+                            backupDocument = backup.0
+                            backupName = backup.1
+                            exportingBackup = true
+                        }
+                    }
+                    .font(.footnote)
+                    Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
+                        importingBackup = true
+                    }
+                    .font(.footnote)
+                    if let backupResult {
+                        Text(backupResult).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("iCloud")
                 } footer: {
-                    Text("Keeps your Channels, genres, play history, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Turning it on adds to what's here; turning it off keeps everything on this device.")
+                    Text(Messages.text(.syncFooter))
+                }
+                .fileExporter(isPresented: $exportingBackup, document: backupDocument,
+                              contentType: .json, defaultFilename: backupName) { result in
+                    if case .success = result { backupResult = "Backup saved." }
+                    if case .failure(let error) = result { backupResult = "Couldn't save: \(error.localizedDescription)" }
+                }
+                .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
+                    switch result {
+                    case .success(let url): backupResult = model.restoreBackup(from: url)
+                    case .failure(let error): backupResult = "Couldn't open: \(error.localizedDescription)"
+                    }
+                }
+
+                // Clear and reload, near the bottom (Dean, 1.41).
+                Section {
+                    Button("Clear Sonos Favorites and Reload") {
+                        confirmSonosReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
+                    Button("Clear All Favorites and Reload") {
+                        confirmReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
+                    Button("Clear Recent History") {
+                        confirmClearHistory = true
+                    }
+                    .disabled(reloading)
                 }
 
                 Section {
@@ -195,6 +231,28 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
+                        Menu {
+                            ForEach(AppModel.ErrorPreview.allCases) { kind in
+                                Button(kind.rawValue) {
+                                    dismiss()
+                                    // After Settings closes, so the screen or alert shows on top.
+                                    Task {
+                                        try? await Task.sleep(for: .milliseconds(600))
+                                        model.preview(kind)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
+                        }
+                        #endif
+                        if !model.lastErrorDetail.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last error").font(.caption).foregroundStyle(.secondary)
+                                Text(model.lastErrorDetail).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         if !SonosController.lastSkippedFavorites.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
