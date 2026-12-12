@@ -178,6 +178,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
                 if !isLandscape {
                     roomHeader
+                        .padding(.top, -10)      // closer to the top bar (Dean, 1.90)
                         .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
                 }
 
