@@ -17,18 +17,22 @@ struct RoomsView: View {
                     ForEach(model.presets) { preset in
                         presetRow(preset)
                     }
-                    // Grayed out when the speakers being controlled already are a preset.
-                    Button("Save Current Speaker(s) as Preset", systemImage: "plus") {
-                        presetName = ""
-                        naming = true
-                    }
-                    .disabled(model.selectedGroup == nil || model.activePreset != nil)
                 } header: {
                     Text("Presets")
                 } footer: {
                     if model.presets.isEmpty {
                         Text("Group rooms below, then save them as a preset to regroup with one tap.")
                     }
+                }
+
+                // Its own button, just below the presets. Grayed out when the speakers being
+                // controlled already are a preset.
+                Section {
+                    Button("Save Current Speaker(s) as Preset", systemImage: "plus") {
+                        presetName = ""
+                        naming = true
+                    }
+                    .disabled(model.selectedGroup == nil || model.activePreset != nil)
                 }
 
                 // Groups of two or more rooms right now (tap to control, icon to edit).
