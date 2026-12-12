@@ -187,7 +187,7 @@ final class WidgetRoomChoiceTests: XCTestCase {
     }
 }
 
-final class OptimisticPressTests: XCTestCase {
+final class OptimisticPressTests: SandboxedTestCase {
     func testLockScreenPressesShowTheirResultRightAway() {
         var np = NowPlaying()
         np.title = "KEXP"
