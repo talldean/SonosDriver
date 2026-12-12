@@ -80,6 +80,7 @@ Kept current with every change: done items come off, new ones go on.
 25. Tests: Sonos Favorites import notes shown in Diagnostics.
 26. Tests: reading speaker error codes (802, 714, ...) from failed replies.
 27. Presets: "Save as Preset" is in the wrong spot.
+28. Widgets: Large and Extra large, especially for iPad.
 
 ## How genres are picked
 
