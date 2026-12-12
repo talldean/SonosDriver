@@ -2,8 +2,18 @@ import MessageUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Sections Settings can open straight to (from the home screen's "hidden" line).
+struct SettingsFocus: Equatable {
+    var sources = false
+    var genres = false
+}
+
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    /// Opens with these sections unfolded and scrolled into view.
+    var focus: SettingsFocus?
+
+    init(focus: SettingsFocus? = nil) { self.focus = focus }
     // Sections that fold shut (Dean, 1.40). Start folded; remembered between visits.
     @State private var reportingProblem = false
     @State private var noMail = false
@@ -98,6 +108,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section("Appearance") {
                     Picker("Appearance", selection: $appearance) {
@@ -135,7 +146,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    foldHeader("Sources", isOpen: $sourcesOpen)
+                    foldHeader("Sources", isOpen: $sourcesOpen).id("sources")
                 } footer: {
                     if sourcesOpen { Text("Turning off a Source hides it everywhere until you turn it back on here.") }
                 }
@@ -158,7 +169,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    foldHeader("Genres", isOpen: $genresOpen)
+                    foldHeader("Genres", isOpen: $genresOpen).id("genres")
                 } footer: {
                     if genresOpen { Text("Turning off a Genre hides it everywhere until you turn it back on here.") }
                 }
@@ -311,6 +322,15 @@ struct SettingsView: View {
                 } header: {
                     foldHeader("Diagnostics", isOpen: $diagnosticsOpen)
                 }
+            }
+            .task {
+                // Came from the home screen's "hidden" line: open those sections and show them.
+                guard let focus else { return }
+                if focus.sources { sourcesOpen = true }
+                if focus.genres { genresOpen = true }
+                try? await Task.sleep(for: .milliseconds(350))   // after the sheet has slid up
+                withAnimation { proxy.scrollTo(focus.sources ? "sources" : "genres", anchor: .top) }
+            }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

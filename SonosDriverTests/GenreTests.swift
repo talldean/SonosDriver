@@ -2,6 +2,14 @@ import XCTest
 @testable import SonosDriver
 
 final class GenreTests: XCTestCase {
+    func testTheHomeScreenSaysWhatIsHidden() {
+        XCTAssertNil(LibraryStore.hiddenNote(sources: 0, genres: 0))
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 1, genres: 0), "1 source hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 2, genres: 0), "2 sources hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 0, genres: 1), "1 genre hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 2, genres: 3), "2 sources and 3 genres hidden")
+    }
+
     func testGuesses() {
         let cases: [(String, Genre)] = [
             ("KEXP 90.3 Seattle", .rock),

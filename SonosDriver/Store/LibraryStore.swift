@@ -114,6 +114,21 @@ struct LibraryStore {
         return Genre.pickerOrder.filter(present.contains)
     }
 
+    /// Sources turned off in Settings that have channels, and the same for genres.
+    var hiddenCounts: (sources: Int, genres: Int) {
+        (Set(listens.map(\.service)).intersection(LibraryStore.disabledSources).filter { !$0.isEmpty }.count,
+         Set(listens.map(\.effectiveGenre)).intersection(LibraryStore.disabledGenres).count)
+    }
+
+    /// The home screen's line about them: "2 sources hidden", "1 genre hidden",
+    /// "2 sources and 1 genre hidden". Nil when nothing is hidden.
+    static func hiddenNote(sources: Int, genres: Int) -> String? {
+        var parts: [String] = []
+        if sources > 0 { parts.append(sources == 1 ? "1 source" : "\(sources) sources") }
+        if genres > 0 { parts.append(genres == 1 ? "1 genre" : "\(genres) genres") }
+        return parts.isEmpty ? nil : parts.joined(separator: " and ") + " hidden"
+    }
+
     /// How many channels are in each genre.
     var channelsByGenre: [Genre: Int] {
         listens.reduce(into: [:]) { $0[$1.effectiveGenre, default: 0] += 1 }

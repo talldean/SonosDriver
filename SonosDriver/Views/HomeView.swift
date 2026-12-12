@@ -7,6 +7,8 @@ struct HomeView: View {
     @Binding var showRooms: Bool
     @State private var showTuneInSearch = false
     @State private var showChannelSearch = false
+    /// Settings opened from the "hidden" line at the bottom, on the sections it's about.
+    @State private var hiddenSettings: SettingsFocus?
     /// Compact height means landscape on iPhone: the room name moves into the top bar to save a row.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     private var isLandscape: Bool { verticalSizeClass == .compact }
@@ -44,6 +46,9 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
         .sheet(isPresented: $showChannelSearch) { ChannelSearchView() }
+        .sheet(isPresented: Binding(get: { hiddenSettings != nil }, set: { if !$0 { hiddenSettings = nil } })) {
+            SettingsView(focus: hiddenSettings)
+        }
         .onChange(of: source) { _, _ in model.genreFilter = nil }
         .onChange(of: model.toastMessage) { _, message in
             guard let message else { return }
@@ -208,6 +213,17 @@ struct HomeView: View {
                         favoritesByGenre(library)
                     }
                 }
+
+                // Sources or genres turned off in Settings: say so, and a tap goes there.
+                let hidden = model.library.hiddenCounts
+                if let note = LibraryStore.hiddenNote(sources: hidden.sources, genres: hidden.genres) {
+                    Button(note) {
+                        hiddenSettings = SettingsFocus(sources: hidden.sources > 0, genres: hidden.genres > 0)
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHint("Opens Settings to turn them back on")
+                }
             }
             .padding(.vertical)
         }
@@ -254,10 +270,13 @@ struct HomeView: View {
             } else {
                 ForEach(rows, id: \.0) { genre, items in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(genre.rawValue)
-                            .font(.headline)                       // below "Favorites" (title3 bold)
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .padding(.horizontal)
+                        // With a single genre its name adds nothing, so it's left off.
+                        if rows.count > 1 {
+                            Text(genre.rawValue)
+                                .font(.headline)                       // below "Favorites" (title3 bold)
+                                .foregroundStyle(.primary.opacity(0.85))
+                                .padding(.horizontal)
+                        }
                         tiles(items, shuffleEffect: true)
                     }
                 }
