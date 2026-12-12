@@ -11,22 +11,22 @@
 # ---- Full screens ------------------------------------------------------------
 
 [noSonos.title]
-No Sonos found
+No Sonos Found
 
 [noSonos.body]
-Couldn't find any Sonos speakers on this Wi‑Fi. Check that this is your home Wi‑Fi and that the speakers are plugged in.
+Couldn't find any Sonos speakers on this Wi‑Fi. Check that this is your home Wi‑Fi and that the speakers are on.
 
 [wifi.title]
-You're not on your home Wi‑Fi
+You're not on your Home Wi‑Fi
 
 [wifi.body]
 Your Sonos speakers are only reachable on your home Wi‑Fi. This will reconnect automatically when you're back on your home Wi‑Fi.
 
 [localNetwork.title]
-Local Network is off
+Local Network is Off
 
 [localNetwork.body]
-iPhone is blocking SonosDriver from finding your speakers. In Settings, turn on Local Network for SonosDriver, then come back.
+iPhone is blocking the app from finding your speakers. In Settings, turn on Local Network for SonosDriver, then come back.
 
 # ---- Banner and notes --------------------------------------------------------
 
@@ -55,7 +55,7 @@ In the Sonos app, play anything from {service} and sign in when it asks. Then tr
 Sonos
 
 [error.unreachable]
-Couldn't reach your Sonos speakers. Check that this iPhone is on your home Wi‑Fi and the speakers are plugged in.
+Couldn't reach your Sonos speakers. Check that this iPhone is on your home Wi‑Fi and the speakers are on.
 
 [error.signIn]
 Your music service sign‑in on Sonos has expired. Open the Sonos app and sign in again.
@@ -84,7 +84,8 @@ Sonos couldn't do that. Try again in a moment.
 TuneIn Pro needs attention
 
 [tuneIn.body]
-Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.
+Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through a backup; free TuneIn, with ads. In 
+the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.
 
 # ---- This Channel Won't Play alert -------------------------------------------
 
