@@ -25,6 +25,24 @@ final class ListenKindAndServiceTests: XCTestCase {
                        "an unfamiliar service link goes through the queue instead of being skipped")
     }
 
+    func testAmazonMusicChannels() {
+        // Link shapes Sonos uses for Amazon Music (service 201); not checked on a real account.
+        let playlist = Listen(title: "Classic Rock Hits", uri: "x-rincon-cpcontainer:1006206ccatalog%2fplaylists%2fB07ABC%2f%23prime_playlist?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(playlist.service, SourceFilter.amazonMusic.rawValue)
+        XCTAssertEqual(playlist.kind, .playlist)
+        XCTAssertTrue(playlist.needsQueue)
+        let station = Listen(title: "Jazz Station", uri: "x-sonosapi-radio:catalog%2fstations%2fA2ABC?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(station.service, "Amazon Music")
+        XCTAssertEqual(station.kind, .station)
+        let track = Listen(title: "Song", uri: "x-sonosapi-hls-static:catalog%2ftracks%2fB01ABC?sid=201&flags=0&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(track.service, "Amazon Music")
+        XCTAssertTrue(track.learnsGenreFromArtists)
+        XCTAssertEqual(SonosServices.name(ofURI: track.uri), "Amazon Music")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:abc", metadata: "", hint: "Amazon Music"), "Amazon Music")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:abc", metadata: "https://x.s3.amazonaws.com/a.jpg", hint: ""), "Other",
+                       "artwork on amazonaws.com doesn't make it Amazon Music")
+    }
+
     func testServiceFromSid() {
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=254&sn=0", metadata: "", hint: ""), "TuneIn")
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=333&sn=26", metadata: "", hint: ""), "TuneIn")

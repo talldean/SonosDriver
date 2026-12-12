@@ -127,8 +127,8 @@ final class GenreTests: XCTestCase {
     }
 
     func testSourcesRankByListeningThenAlphabetically() {
-        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.audible, .sonosRadio, .soundCloud, .tuneIn, .youTubeMusic])
-        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .audible, .sonosRadio, .soundCloud])
+        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.amazonMusic, .audible, .sonosRadio, .soundCloud, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .amazonMusic, .audible, .sonosRadio, .soundCloud])
     }
 
     // MARK: Renames and TuneIn genres
