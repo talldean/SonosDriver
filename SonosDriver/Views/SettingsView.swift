@@ -3,6 +3,11 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    // Sections that fold shut (Dean, 1.40). Start folded; remembered between visits.
+    @AppStorage("settingsOpen.speakers") private var speakersOpen = false
+    @AppStorage("settingsOpen.sources") private var sourcesOpen = false
+    @AppStorage("settingsOpen.genres") private var genresOpen = false
+    @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var confirmReload = false
@@ -49,6 +54,24 @@ struct SettingsView: View {
         }
     }
 
+    /// A section header that folds its section open and shut, with a turning chevron.
+    private func foldHeader(_ title: String, isOpen: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { isOpen.wrappedValue.toggle() }
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(isOpen.wrappedValue ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isOpen.wrappedValue ? "Folds this section shut" : "Opens this section")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -61,10 +84,14 @@ struct SettingsView: View {
                 }
 
                 if !model.groups.isEmpty {
-                    Section("Speakers Found") {
-                        ForEach(model.allPlayers) { player in
-                            LabeledContent(player.name, value: player.host)
+                    Section {
+                        if speakersOpen {
+                            ForEach(model.allPlayers) { player in
+                                LabeledContent(player.name, value: player.host)
+                            }
                         }
+                    } header: {
+                        foldHeader("Speakers Found", isOpen: $speakersOpen)
                     }
                 }
 
@@ -88,45 +115,49 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    let counts = model.library.channelsBySource
-                    ForEach(model.library.allSources(), id: \.self) { service in
-                        Toggle(isOn: Binding(
-                            get: { model.isSourceEnabled(service) },
-                            set: { model.setSource(service, enabled: $0) }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(service)
-                                let n = counts[service] ?? 0
-                                Text(n == 1 ? "1 channel" : "\(n) channels")
-                                    .font(.caption).foregroundStyle(.secondary)
+                    if sourcesOpen {
+                        let counts = model.library.channelsBySource
+                        ForEach(model.library.allSources(), id: \.self) { service in
+                            Toggle(isOn: Binding(
+                                get: { model.isSourceEnabled(service) },
+                                set: { model.setSource(service, enabled: $0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(service)
+                                    let n = counts[service] ?? 0
+                                    Text(n == 1 ? "1 channel" : "\(n) channels")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
                 } header: {
-                    Text("Sources")
+                    foldHeader("Sources", isOpen: $sourcesOpen)
                 } footer: {
-                    Text("Turning off a Source hides it everywhere until you turn it back on here.")
+                    if sourcesOpen { Text("Turning off a Source hides it everywhere until you turn it back on here.") }
                 }
 
                 Section {
-                    let counts = model.library.channelsByGenre
-                    ForEach(model.library.allGenres()) { genre in
-                        Toggle(isOn: Binding(
-                            get: { model.isGenreEnabled(genre) },
-                            set: { model.setGenre(genre, enabled: $0) }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(genre.rawValue)
-                                let n = counts[genre] ?? 0
-                                Text(n == 1 ? "1 channel" : "\(n) channels")
-                                    .font(.caption).foregroundStyle(.secondary)
+                    if genresOpen {
+                        let counts = model.library.channelsByGenre
+                        ForEach(model.library.allGenres()) { genre in
+                            Toggle(isOn: Binding(
+                                get: { model.isGenreEnabled(genre) },
+                                set: { model.setGenre(genre, enabled: $0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(genre.rawValue)
+                                    let n = counts[genre] ?? 0
+                                    Text(n == 1 ? "1 channel" : "\(n) channels")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
                 } header: {
-                    Text("Genres")
+                    foldHeader("Genres", isOpen: $genresOpen)
                 } footer: {
-                    Text("Turning off a Genre hides it everywhere until you turn it back on here.")
+                    if genresOpen { Text("Turning off a Genre hides it everywhere until you turn it back on here.") }
                 }
 
                 Section {
@@ -171,39 +202,43 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Diagnostics") {
-                    HStack {
-                        Button {
-                            UIPasteboard.general.string = diagnosticsText
-                            copiedDiagnostics = true
-                        } label: {
-                            Label(copiedDiagnostics ? "Copied" : "Copy Diagnostics", systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc")
-                        }
-                        .buttonStyle(.borderless)
-                        Spacer()
-                        ShareLink(item: diagnosticsText) { Label("Share", systemImage: "square.and.arrow.up") }
+                Section {
+                    if diagnosticsOpen {
+                        HStack {
+                            Button {
+                                UIPasteboard.general.string = diagnosticsText
+                                copiedDiagnostics = true
+                            } label: {
+                                Label(copiedDiagnostics ? "Copied" : "Copy Diagnostics", systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc")
+                            }
                             .buttonStyle(.borderless)
-                    }
-                    LabeledContent("Build", value: AppInfo.build)
-                    if !SonosController.lastSkippedFavorites.isEmpty {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
-                            Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
-                                .font(.caption.monospaced()).textSelection(.enabled)
+                            Spacer()
+                            ShareLink(item: diagnosticsText) { Label("Share", systemImage: "square.and.arrow.up") }
+                                .buttonStyle(.borderless)
+                        }
+                        LabeledContent("Build", value: AppInfo.build)
+                        if !SonosController.lastSkippedFavorites.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
+                                Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
+                                    .font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
+                        if !model.lastPlayFailure.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last failed play").font(.caption).foregroundStyle(.secondary)
+                                Text(model.lastPlayFailure).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
+                        ForEach(Array(model.nowPlaying.raw.enumerated()), id: \.offset) { _, field in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(field.0).font(.caption).foregroundStyle(.secondary)
+                                Text(field.1.isEmpty ? "—" : field.1).font(.caption.monospaced()).textSelection(.enabled)
+                            }
                         }
                     }
-                    if !model.lastPlayFailure.isEmpty {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Last failed play").font(.caption).foregroundStyle(.secondary)
-                            Text(model.lastPlayFailure).font(.caption.monospaced()).textSelection(.enabled)
-                        }
-                    }
-                    ForEach(Array(model.nowPlaying.raw.enumerated()), id: \.offset) { _, field in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(field.0).font(.caption).foregroundStyle(.secondary)
-                            Text(field.1.isEmpty ? "—" : field.1).font(.caption.monospaced()).textSelection(.enabled)
-                        }
-                    }
+                } header: {
+                    foldHeader("Diagnostics", isOpen: $diagnosticsOpen)
                 }
             }
             .navigationTitle("Settings")
