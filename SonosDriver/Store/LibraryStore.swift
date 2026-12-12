@@ -324,6 +324,7 @@ struct LibraryStore {
     /// "Clear Play History": forgets every play and Recent. Channels that are only here because
     /// you played them (not a favorite, no genre you set) go too. Favorites and genres stay.
     mutating func clearPlayHistory() {
+        SyncLedger.noteHistoryCleared()   // so synced devices drop their old plays too
         listens.removeAll { !$0.isFavorite && $0.genre == nil }
         for i in listens.indices {
             listens[i].plays = []
@@ -504,9 +505,32 @@ struct LibraryStore {
     }
 
     private func save() {
+        // Note what changed since the last save, for iCloud sync (SyncLedger).
+        let previous = (try? Data(contentsOf: Self.fileURL)).flatMap { try? JSONDecoder().decode([Listen].self, from: $0) } ?? []
         if let data = try? JSONEncoder().encode(listens) {
             try? data.write(to: Self.fileURL, options: .atomic)
         }
+        SyncLedger.record(from: previous, to: listens)
+    }
+
+    // MARK: iCloud sync
+
+    /// This device's library and change record, to merge with iCloud's copy.
+    var syncSnapshot: SyncSnapshot {
+        let ledger = SyncLedger.load()
+        return SyncSnapshot(listens: listens, modified: ledger.modified, removed: ledger.removed,
+                            historyCleared: ledger.historyCleared)
+    }
+
+    /// Takes the merged library from a sync as it is. Its change dates come from the merge,
+    /// not from now, so this device doesn't claim other devices' changes as its own.
+    mutating func applySync(_ merged: SyncSnapshot) {
+        listens = merged.listens
+        if let data = try? JSONEncoder().encode(listens) {
+            try? data.write(to: Self.fileURL, options: .atomic)
+        }
+        SyncLedger.save(SyncLedger.State(modified: merged.modified, removed: merged.removed,
+                                         historyCleared: merged.historyCleared))
     }
 
     // MARK: Home screen sections
