@@ -18,10 +18,12 @@ struct SonosDriverApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
+                    guard !AppInfo.isRunningTests else { return }
                     model.refreshOrdering()
                     await model.connect()
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    guard !AppInfo.isRunningTests else { return }
                     switch phase {
                     case .active:
                         model.refreshOrdering()

@@ -107,7 +107,7 @@ final class AppModel: ObservableObject {
 
     /// Watches the network: leaving Wi‑Fi shows "not on Wi‑Fi"; coming back reconnects by itself.
     private func startWatchingNetwork() {
-        guard pathMonitor == nil else { return }
+        guard pathMonitor == nil, !AppInfo.isRunningTests else { return }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
             let wifi = path.status == .satisfied && (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
