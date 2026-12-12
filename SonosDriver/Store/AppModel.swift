@@ -311,7 +311,12 @@ final class AppModel: ObservableObject {
     private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL)
     private var systemName = ""
 
-    func clearPlayLog() { playLog.clear(); objectWillChange.send() }
+    /// "Clear All History and Logs" in Settings: Recent, play counts and the listening log.
+    func clearHistoryAndLogs() {
+        clearPlayHistory()
+        playLog.clear()
+        objectWillChange.send()
+    }
 
     private func logChannel(_ listen: Listen) -> PlayLog.Channel {
         PlayLog.Channel(title: listen.title, genre: genre(of: listen).rawValue, service: listen.service, kind: listen.kind.rawValue)
@@ -325,7 +330,7 @@ final class AppModel: ObservableObject {
         let speakers = group.members.map(\.name).filter { seen.insert($0).inserted }
         return PlayLog.Place(room: group.coordinator.name, speakers: speakers,
                              preset: GroupPresets.preset(matching: group.members.map(\.name), in: presets)?.name ?? "",
-                             systemName: systemName)
+                             systemName: systemName, deviceName: UIDevice.current.name)
     }
 
     /// Tells the log what the room is doing now, so it notices starts and stops made elsewhere.
@@ -1141,7 +1146,8 @@ final class AppModel: ObservableObject {
 
     /// Everything worth keeping, as a file to save in Files (iCloud Drive, for example).
     func makeBackup() -> (BackupDocument, String)? {
-        let backup = Backup.current(library)
+        var backup = Backup.current(library)
+        backup.playLog = playLog.entries
         guard let data = try? backup.encoded() else { return nil }
         return (BackupDocument(data: data), backup.fileName)
     }
@@ -1154,6 +1160,7 @@ final class AppModel: ObservableObject {
             return "That file isn't a SonosDriver backup."
         }
         let added = backup.restore(into: &library)
+        playLog.merge(backup.playLog ?? [])
         presets = GroupPresets.all
         refreshOrdering()
         return "Restored \(backup.listens.count) channels (\(added) new) and \(backup.presets.count) presets."

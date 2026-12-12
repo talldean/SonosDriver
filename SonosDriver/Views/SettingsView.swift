@@ -52,6 +52,8 @@ struct SettingsView: View {
         if !model.lastErrorDetail.isEmpty { parts.append("Last error:\n" + model.lastErrorDetail) }
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
+        let log = model.playLog.recentLines(10)
+        if !log.isEmpty { parts.append("Listening log (last \(log.count), newest first):\n" + log.joined(separator: "\n")) }
         return parts.joined(separator: "\n\n")
     }
 
@@ -230,7 +232,7 @@ struct SettingsView: View {
                         confirmReload = true
                     }
                     .disabled(reloading || model.connection != .connected)
-                    Button("Clear Recent History") {
+                    Button("Clear All History and Logs") {
                         confirmClearHistory = true
                     }
                     .disabled(reloading)
@@ -299,6 +301,13 @@ struct SettingsView: View {
                                 Text(String(lastReportLink.prefix(160))).font(.caption.monospaced()).textSelection(.enabled)
                             }
                         }
+                        if !model.playLog.entries.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Listening log, last 10").font(.caption).foregroundStyle(.secondary)
+                                Text(model.playLog.recentLines(10).joined(separator: "\n"))
+                                    .font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         if !model.lastErrorDetail.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last error").font(.caption).foregroundStyle(.secondary)
@@ -356,14 +365,14 @@ struct SettingsView: View {
         } message: {
             Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
         }
-        .alert("Clear Recent History?", isPresented: $confirmClearHistory) {
+        .alert("Clear All History and Logs?", isPresented: $confirmClearHistory) {
             Button("Clear", role: .destructive) {
-                model.clearPlayHistory()
-                reloadResult = "Recent history cleared."
+                model.clearHistoryAndLogs()
+                reloadResult = "History and logs cleared."
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nYour favorite channels and their genres will be kept.")
+            Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nIt also erases the listening log.\n\nYour favorite channels and their genres will be kept.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },

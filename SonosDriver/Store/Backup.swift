@@ -15,6 +15,8 @@ struct Backup: Codable {
     var disabledSources: [String]
     var disabledGenres: [String]
     var removedAudibleBooks: [String]
+    /// The listening log (1.96). Optional: backups made before then don't have one.
+    var playLog: [PlayLogEntry]?
 
     static let intSettingKeys = [GroupPresets.maxVolumeKey, GroupPresets.maxJoinVolumeKey]
 

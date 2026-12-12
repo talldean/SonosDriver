@@ -6,7 +6,7 @@ import XCTest
 final class PlayLogTests: XCTestCase {
     private let kexp = PlayLog.Channel(title: "KEXP", genre: "Rock", service: "TuneIn", kind: "station")
     private let mix = PlayLog.Channel(title: "Claude Mix", genre: "Electronic", service: "YouTube Music", kind: "playlist")
-    private let office = PlayLog.Place(room: "Office", speakers: ["Office", "Kitchen"], preset: "Downstairs", systemName: "Sonos_abc")
+    private let office = PlayLog.Place(room: "Office", speakers: ["Office", "Kitchen"], preset: "Downstairs", systemName: "Sonos_abc", deviceName: "iPhone")
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func t(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
@@ -182,8 +182,40 @@ final class PlayLogTests: XCTestCase {
         log.started(PlayLog.Channel(title: "Say \"Hi\", Radio", genre: "Mixed", service: "Pandora", kind: "station"), in: office, from: .widget, at: t0)
         log.stopped(room: "Office", .stopped, from: .lockScreen, at: t(90))
         let lines = log.csv.components(separatedBy: "\n")
-        XCTAssertEqual(lines[0], "Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,End Estimated")
-        XCTAssertTrue(lines[1].contains("\"Say \"\"Hi\"\", Radio\",\"Mixed\",\"Pandora\",20,,\"Stopped\",\"Widget\",\"Lock Screen\",\"Sonos_abc\",\"\",\"Downstairs\",\"Office; Kitchen\","), lines[1])
+        XCTAssertEqual(lines[0], "Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,End Estimated")
+        XCTAssertTrue(lines[1].contains("\"Say \"\"Hi\"\", Radio\",\"Mixed\",\"Pandora\",20,,\"Stopped\",\"Widget\",\"Lock Screen\",\"Sonos_abc\",\"\",\"Downstairs\",\"Office; Kitchen\",\"iPhone\","), lines[1])
+    }
+
+    func testBackupMergeAddsOnlyNewLinesAndClosesOpenOnes() {
+        var other = PlayLog(fileURL: nil)
+        other.started(kexp, in: office, from: .app, at: t0)
+        other.stopped(room: "Office", .stopped, from: .app, at: t(60))
+        other.started(mix, in: office, from: .app, at: t(100))
+        watch(&other, mix, from: 102, to: 160)           // still open in the backup
+        var log = PlayLog(entries: [other.entries[0]])   // this phone already has the first line
+        XCTAssertEqual(log.merge(other.entries, now: t(500)), 1)
+        XCTAssertEqual(log.entries.map(\.title), ["KEXP", "Claude Mix"])
+        XCTAssertEqual(log.entries[1].stopReason, .unknown)
+        XCTAssertEqual(log.entries[1].seconds, 60)
+        XCTAssertEqual(log.merge(other.entries, now: t(500)), 0, "restoring twice adds nothing")
+    }
+
+    func testRecentLinesAreNewestFirstAndCapped() {
+        var log = PlayLog(fileURL: nil)
+        for i in 0..<12 {
+            log.started(PlayLog.Channel(title: "Channel \(i)", genre: "Jazz", service: "TuneIn", kind: "station"), in: office, from: .app, at: t(Double(i) * 100))
+        }
+        let lines = log.recentLines(10)
+        XCTAssertEqual(lines.count, 10)
+        XCTAssertTrue(lines[0].contains("Channel 11") && lines[0].contains("still playing"), lines[0])
+        XCTAssertTrue(lines[1].contains("Channel 10") && lines[1].contains("Something else picked") && lines[1].contains("Office, Kitchen [Downstairs]"), lines[1])
+    }
+
+    func testClearEmptiesTheLog() {
+        var log = PlayLog(fileURL: nil)
+        log.started(kexp, in: office, from: .app, at: t0)
+        log.clear()
+        XCTAssertTrue(log.entries.isEmpty)
     }
 
     func testTrackPercent() {

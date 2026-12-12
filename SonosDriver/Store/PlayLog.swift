@@ -43,6 +43,9 @@ struct PlayLogEntry: Codable, Identifiable, Equatable {
     var preset = ""                 // the grouping preset the speakers matched, if any
     var speakers: [String] = []     // every speaker it played on
     var room = ""                   // the group's leading speaker
+    /// The device the app was on. Optional so logs written by 1.95 still load. iOS gives apps
+    /// only a generic name ("iPhone") unless Apple grants the user-assigned-device-name entitlement.
+    var deviceName: String?
 
     // Bookkeeping while it's open.
     var lastSeenPlaying: Date
@@ -71,6 +74,7 @@ struct PlayLog {
         var preset = ""
         var systemName = ""
         var wifiName = ""
+        var deviceName = ""
     }
 
     static let keepFor: TimeInterval = 365 * 24 * 3600
@@ -183,6 +187,41 @@ struct PlayLog {
         }
     }
 
+    /// Adds lines from a backup that aren't here already (matched by their ID), oldest first.
+    /// Lines the backup left open are closed as unknown: this phone isn't watching them.
+    /// Returns how many were new.
+    @discardableResult
+    mutating func merge(_ others: [PlayLogEntry], now: Date = Date()) -> Int {
+        let have = Set(entries.map(\.id))
+        var new = others.filter { !have.contains($0.id) }
+        for i in new.indices where new[i].isOpen {
+            new[i].seconds = max(0, Int(new[i].lastSeenPlaying.timeIntervalSince(new[i].startedAt).rounded()))
+            new[i].stopReason = .unknown
+            new[i].stoppedFrom = .outside
+            new[i].endIsEstimate = true
+        }
+        entries = (entries + new).sorted { $0.startedAt < $1.startedAt }
+        prune(now: now)
+        save(now)
+        return entries.filter { e in new.contains { $0.id == e.id } }.count
+    }
+
+    /// The last few lines as plain text, newest first, for Settings › Diagnostics.
+    func recentLines(_ count: Int = 10) -> [String] {
+        let stamp = DateFormatter()
+        stamp.dateFormat = "MMM d HH:mm"
+        return entries.suffix(count).reversed().map { e in
+            var line = "\(stamp.string(from: e.startedAt)) · \(e.title) · \(e.genre) · \(e.service)"
+            line += " · " + (e.seconds.map { "\($0)s" } ?? "still playing")
+            if let percent = e.trackPercent { line += " · \(percent)% of track" }
+            if let reason = e.stopReason { line += " · \(reason.rawValue)" }
+            line += " · from \(e.startedFrom.rawValue)" + (e.stoppedFrom.map { " to \($0.rawValue)" } ?? "")
+            if e.endIsEstimate == true { line += " (end estimated)" }
+            line += " · \(e.speakers.joined(separator: ", "))" + (e.preset.isEmpty ? "" : " [\(e.preset)]")
+            return line
+        }
+    }
+
     mutating func clear() {
         entries = []
         save(Date())
@@ -198,7 +237,7 @@ struct PlayLog {
             startedAt: now, startedFrom: surface,
             systemName: place.systemName, wifiName: place.wifiName, preset: place.preset,
             speakers: place.speakers, room: place.room,
-            lastSeenPlaying: now, confirmed: confirmed))
+            deviceName: place.deviceName, lastSeenPlaying: now, confirmed: confirmed))
     }
 
     private mutating func close(_ i: Int, _ reason: PlayLogEntry.StopReason, from surface: PlayLogEntry.Surface, at now: Date) {
@@ -227,13 +266,14 @@ struct PlayLog {
         let stamp = ISO8601DateFormatter()
         stamp.timeZone = .current
         func cell(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,End Estimated"]
+        var lines = ["Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,End Estimated"]
         for e in entries.reversed() {
             lines.append([
                 cell(stamp.string(from: e.startedAt)), cell(e.title), cell(e.genre), cell(e.service),
                 e.seconds.map(String.init) ?? "", e.trackPercent.map(String.init) ?? "",
                 cell(e.stopReason?.rawValue ?? "Still playing"), cell(e.startedFrom.rawValue), cell(e.stoppedFrom?.rawValue ?? ""),
                 cell(e.systemName), cell(e.wifiName), cell(e.preset), cell(e.speakers.joined(separator: "; ")),
+                cell(e.deviceName ?? ""),
                 e.endIsEstimate == true ? "yes" : "",
             ].joined(separator: ","))
         }
