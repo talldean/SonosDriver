@@ -1,10 +1,18 @@
 import Foundation
 
-/// A saved set of rooms, like "Downstairs" or "Whole house". Rooms only, no volumes.
+/// A saved set of rooms, like "Downstairs" or "Whole house", with each room's volume when it was saved.
 struct GroupPreset: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var rooms: [String]
+    /// Room name to volume (0-100). Nil for presets saved before 1.59: those leave volume alone.
+    var volumes: [String: Int]?
+
+    /// The volume to set in a room when this preset is tapped, held to the app's Max volume.
+    /// Nil when the preset has no saved volume for that room.
+    func volume(for room: String, max cap: Int = GroupPresets.maxVolume) -> Int? {
+        volumes?[room].map { GroupPresets.limited($0, max: cap) }
+    }
 }
 
 /// Grouping presets, kept in the App Group store so the widget can name groups by preset.
@@ -23,14 +31,15 @@ enum GroupPresets {
 
     /// Saves the rooms under a name. A preset with the same name (any case) is replaced.
     @discardableResult
-    static func save(name: String, rooms: [String]) -> GroupPreset? {
+    static func save(name: String, rooms: [String], volumes: [String: Int]? = nil) -> GroupPreset? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let unique = rooms.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         guard !trimmed.isEmpty, !unique.isEmpty else { return nil }
         var presets = all
-        let preset = GroupPreset(name: trimmed, rooms: unique)
+        let kept = volumes.map { $0.filter { unique.contains($0.key) } }
+        let preset = GroupPreset(name: trimmed, rooms: unique, volumes: kept)
         if let i = presets.firstIndex(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
-            presets[i] = GroupPreset(id: presets[i].id, name: trimmed, rooms: unique)
+            presets[i] = GroupPreset(id: presets[i].id, name: trimmed, rooms: unique, volumes: kept)
         } else {
             presets.append(preset)
         }

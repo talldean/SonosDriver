@@ -201,6 +201,20 @@ final class GroupPresetTests: XCTestCase {
         XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: nil, playingLeader: nil), "Kitchen", "nothing playing")
     }
 
+    func testAPresetRestoresItsSavedVolumesUnderTheMaxVolume() {
+        let preset = GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Den"], volumes: ["Kitchen": 30, "Den": 80])
+        XCTAssertEqual(preset.volume(for: "Kitchen", max: 100), 30)
+        XCTAssertEqual(preset.volume(for: "Den", max: 50), 50, "never above Max volume")
+        XCTAssertNil(preset.volume(for: "Office", max: 100), "a room with no saved volume is left alone")
+    }
+
+    func testAPresetSavedBeforeVolumesStillLoadsAndLeavesVolumeAlone() throws {
+        let old = Data(#"[{"id":"7F1C3B52-0C8E-4E0B-9E53-0C5C7E0B6A11","name":"Upstairs","rooms":["Office","Bedroom"]}]"#.utf8)
+        let presets = try JSONDecoder().decode([GroupPreset].self, from: old)
+        XCTAssertEqual(presets.first?.rooms, ["Office", "Bedroom"])
+        XCTAssertNil(presets.first?.volume(for: "Office", max: 100))
+    }
+
     func testAGroupMatchingAPresetGoesByItsName() {
         let presets = [GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Living Room", "Den"]),
                        GroupPreset(name: "Upstairs", rooms: ["Office", "Bedroom"])]

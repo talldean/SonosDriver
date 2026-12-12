@@ -1164,12 +1164,19 @@ final class AppModel: ObservableObject {
 
     @Published var presets: [GroupPreset] = GroupPresets.all
 
-    /// Saves the selected group's rooms as a preset.
+    /// Saves the selected group's rooms as a preset, with each room's volume right now.
     func savePreset(named name: String, group: SonosGroup? = nil) {
         guard let group = group ?? selectedGroup else { return }
         let rooms = [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name }
-        GroupPresets.save(name: name, rooms: rooms)
-        presets = GroupPresets.all
+        Task {
+            var volumes: [String: Int] = [:]
+            for player in group.members where volumes[player.name] == nil {
+                if let volume = try? await SonosController.playerVolume(player) { volumes[player.name] = volume.0 }
+            }
+            // A speaker that didn't answer has no saved volume; the preset leaves it alone.
+            GroupPresets.save(name: name, rooms: rooms, volumes: volumes.isEmpty ? nil : volumes)
+            presets = GroupPresets.all
+        }
     }
 
     func renamePreset(_ preset: GroupPreset, to name: String) {
@@ -1184,6 +1191,8 @@ final class AppModel: ObservableObject {
 
     /// Regroups the speakers to match the preset. Whatever the selected group is playing moves
     /// along with them; if nothing is playing, it only regroups (it never starts music).
+    /// Each room goes back to the volume saved with the preset (never above Max volume); a
+    /// preset saved without volumes leaves them alone, apart from the usual joining cap.
     func applyPreset(_ preset: GroupPreset) {
         noteOwnRegroup()
         Task {
@@ -1193,13 +1202,17 @@ final class AppModel: ObservableObject {
             let current = groups.map { group in [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name } }
             let playing = nowPlaying.isPlaying ? groups.firstIndex { $0.id == selectedGroup?.id } : nil
             guard let plan = GroupPresets.plan(rooms: preset.rooms, groups: current, playing: playing) else { return }
+            // Volumes first, so a loud speaker is already turned down when it joins.
+            for p in players {
+                if let volume = preset.volume(for: p.name) { try? await SonosController.setPlayerVolume(p, volume) }
+            }
             do {
                 for step in plan.steps {
                     switch step {
                     case .join(let room, let leader):
                         guard let p = player(room), let l = player(leader) else { continue }
                         try await SonosController.join(p, to: l)
-                        await capJoinVolume(p)
+                        if preset.volume(for: room) == nil { await capJoinVolume(p) }
                     case .handOff(let from, let to):
                         guard let f = player(from), let t = player(to) else { continue }
                         try? await Task.sleep(for: .milliseconds(600))   // let a just-joined leader settle

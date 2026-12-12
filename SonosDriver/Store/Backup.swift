@@ -53,7 +53,7 @@ struct Backup: Codable {
     @discardableResult
     func restore(into library: inout LibraryStore) -> Int {
         let added = library.merge(listens)
-        for preset in presets { GroupPresets.save(name: preset.name, rooms: preset.rooms) }
+        for preset in presets { GroupPresets.save(name: preset.name, rooms: preset.rooms, volumes: preset.volumes) }
         let defaults = UserDefaults.standard
         for (key, value) in settings where Self.intSettingKeys.contains(key) { GroupPresets.defaults.set(value, forKey: key) }
         defaults.set(Array(Set((defaults.stringArray(forKey: "disabledSources") ?? []) + disabledSources)), forKey: "disabledSources")

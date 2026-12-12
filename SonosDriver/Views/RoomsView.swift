@@ -47,17 +47,12 @@ struct RoomsView: View {
                             .padding(.vertical, 2)
                         }
                     }
-                    Button("Save as Preset", systemImage: "plus") {
-                        presetName = ""
-                        naming = true
-                    }
-                    .disabled(model.selectedGroup == nil)
                 } header: {
                     Text("Presets")
                 } footer: {
                     Text(model.presets.isEmpty
                          ? "Group rooms below, then save them as a preset to regroup with one tap."
-                         : "Tap a preset to regroup; what's playing moves with it. Long-press to rename or delete.")
+                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Long-press to rename or delete.")
                 }
 
                 // Groups of two or more rooms right now (tap to control, icon to edit).
@@ -68,6 +63,14 @@ struct RoomsView: View {
                             row(title: model.name(of: group), subtitle: group.roomNames,
                                 selected: group.id == model.selectedGroup?.id,
                                 select: { model.select(group) }, edit: group.coordinator)
+                        }
+                        // Only when the group being controlled isn't a preset already.
+                        if model.activePreset == nil, let selected = model.selectedGroup,
+                           multi.contains(where: { $0.id == selected.id }) {
+                            Button("Save as Preset", systemImage: "plus") {
+                                presetName = ""
+                                naming = true
+                            }
                         }
                     }
                 }
@@ -106,7 +109,7 @@ struct RoomsView: View {
                 Button("Save") { model.savePreset(named: presetName) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Saves the rooms in \(model.selectedGroupName ?? "this group").")
+                Text("Saves the rooms in \(model.selectedGroupName ?? "this group") and their volumes.")
             }
             .alert("Rename Preset", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $presetName)
