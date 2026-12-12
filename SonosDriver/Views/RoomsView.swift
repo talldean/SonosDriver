@@ -13,39 +13,8 @@ struct RoomsView: View {
         NavigationStack {
             List {
                 Section {
-                    if !model.presets.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(model.presets) { preset in
-                                    // A Menu with a primary action: tap applies, long-press shows this
-                                    // chip's own menu. (A .contextMenu inside a List row is taken over
-                                    // by the row, so every chip showed the first preset's menu.)
-                                    let active = preset.id == model.activePreset?.id
-                                    Menu {
-                                        Text(preset.rooms.joined(separator: ", "))
-                                        Button("Rename", systemImage: "pencil") {
-                                            presetName = preset.name
-                                            renaming = preset
-                                        }
-                                        Button("Delete", systemImage: "trash", role: .destructive) {
-                                            model.deletePreset(preset)
-                                        }
-                                    } label: {
-                                        Text(preset.name)
-                                            .font(.subheadline.weight(.medium))
-                                            .padding(.horizontal, 14).padding(.vertical, 7)
-                                            .background(active ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
-                                            .foregroundStyle(active ? Color.white : Color.primary)
-                                    } primaryAction: {
-                                        model.applyPreset(preset)
-                                        dismiss()
-                                    }
-                                    .menuStyle(.button)
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
+                    ForEach(model.presets) { preset in
+                        presetRow(preset)
                     }
                     // Grayed out when the speakers being controlled already are a preset.
                     Button("Save Current Speaker(s) as Preset", systemImage: "plus") {
@@ -58,7 +27,7 @@ struct RoomsView: View {
                 } footer: {
                     Text(model.presets.isEmpty
                          ? "Group rooms below, then save them as a preset to regroup with one tap."
-                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Long-press to rename or delete.")
+                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Tap its ••• to rename or delete.")
                 }
 
                 // Groups of two or more rooms right now (tap to control, icon to edit).
@@ -117,6 +86,52 @@ struct RoomsView: View {
             .sheet(item: $editing) { coordinator in
                 GroupSpeakersView(coordinator: coordinator)
                     .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    /// A preset, laid out like the group and speaker rows: tap to apply, ••• to rename or delete.
+    private func presetRow(_ preset: GroupPreset) -> some View {
+        let active = preset.id == model.activePreset?.id
+        return HStack {
+            Button {
+                model.applyPreset(preset)
+                dismiss()
+            } label: {
+                VStack(alignment: .leading) {
+                    Text(preset.name)
+                        .fontWeight(active ? .semibold : .regular)
+                        .foregroundStyle(active ? Color.accentColor : Color.primary)
+                    Text(preset.rooms.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button("Rename", systemImage: "pencil") {
+                    presetName = preset.name
+                    renaming = preset
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    model.deletePreset(preset)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 40, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rename or delete \(preset.name)")
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) { model.deletePreset(preset) }
+            Button("Rename", systemImage: "pencil") {
+                presetName = preset.name
+                renaming = preset
             }
         }
     }
