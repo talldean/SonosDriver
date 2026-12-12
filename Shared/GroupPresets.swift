@@ -56,6 +56,19 @@ enum GroupPresets {
         all = presets
     }
 
+    /// Replaces a preset's name, rooms and saved volumes (the preset editor). Nothing changes
+    /// when the name is blank or no rooms are left.
+    static func update(_ id: UUID, name: String, rooms: [String], volumes: [String: Int]) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let unique = rooms.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        var presets = all
+        guard !trimmed.isEmpty, !unique.isEmpty, let i = presets.firstIndex(where: { $0.id == id }) else { return }
+        presets[i].name = trimmed
+        presets[i].rooms = unique
+        presets[i].volumes = volumes.filter { unique.contains($0.key) }.mapValues { limited($0, max: 100) }
+        all = presets
+    }
+
     static func delete(_ id: UUID) {
         all = all.filter { $0.id != id }
     }

@@ -215,6 +215,19 @@ final class GroupPresetTests: XCTestCase {
         XCTAssertNil(presets.first?.volume(for: "Office", max: 100))
     }
 
+    func testEditingAPresetChangesItsNameRoomsAndVolumes() throws {
+        let preset = try XCTUnwrap(GroupPresets.save(name: "Downstairs", rooms: ["Kitchen", "Den"], volumes: ["Kitchen": 30, "Den": 20]))
+        GroupPresets.update(preset.id, name: " Main Floor ", rooms: ["Kitchen", "Office"], volumes: ["Kitchen": 25, "Office": 10, "Den": 20])
+        let edited = try XCTUnwrap(GroupPresets.all.first)
+        XCTAssertEqual(edited.id, preset.id)
+        XCTAssertEqual(edited.name, "Main Floor")
+        XCTAssertEqual(edited.rooms, ["Kitchen", "Office"])
+        XCTAssertEqual(edited.volumes, ["Kitchen": 25, "Office": 10], "a removed room's volume goes too")
+
+        GroupPresets.update(preset.id, name: "Main Floor", rooms: [], volumes: [:])
+        XCTAssertEqual(GroupPresets.all.first?.rooms, ["Kitchen", "Office"], "a preset can't be left with no rooms")
+    }
+
     func testAGroupMatchingAPresetGoesByItsName() {
         let presets = [GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Living Room", "Den"]),
                        GroupPreset(name: "Upstairs", rooms: ["Office", "Bedroom"])]

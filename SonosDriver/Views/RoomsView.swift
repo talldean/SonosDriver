@@ -7,6 +7,7 @@ struct RoomsView: View {
     @State private var editing: SonosPlayer?
     @State private var naming = false          // "Save as Preset" name prompt
     @State private var renaming: GroupPreset?
+    @State private var editingPreset: GroupPreset?   // the ••• editor
     @State private var presetName = ""
 
     var body: some View {
@@ -27,7 +28,7 @@ struct RoomsView: View {
                 } footer: {
                     Text(model.presets.isEmpty
                          ? "Group rooms below, then save them as a preset to regroup with one tap."
-                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Tap its ••• to rename or delete.")
+                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Tap its ••• to change its name, speakers, or volumes.")
                 }
 
                 // Groups of two or more rooms right now (tap to control, icon to edit).
@@ -87,10 +88,13 @@ struct RoomsView: View {
                 GroupSpeakersView(coordinator: coordinator)
                     .presentationDetents([.medium, .large])
             }
+            .sheet(item: $editingPreset) { preset in
+                PresetEditView(preset: preset)
+            }
         }
     }
 
-    /// A preset, laid out like the group and speaker rows: tap to apply, ••• to rename or delete.
+    /// A preset, laid out like the group and speaker rows: tap to apply, ••• to edit its name, speakers and volumes.
     private func presetRow(_ preset: GroupPreset) -> some View {
         let active = preset.id == model.activePreset?.id
         return HStack {
@@ -109,14 +113,8 @@ struct RoomsView: View {
             }
             .buttonStyle(.plain)
 
-            Menu {
-                Button("Rename", systemImage: "pencil") {
-                    presetName = preset.name
-                    renaming = preset
-                }
-                Button("Delete", systemImage: "trash", role: .destructive) {
-                    model.deletePreset(preset)
-                }
+            Button {
+                editingPreset = preset
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
@@ -125,7 +123,7 @@ struct RoomsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Rename or delete \(preset.name)")
+            .accessibilityLabel("Edit \(preset.name)")
         }
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) { model.deletePreset(preset) }
@@ -270,6 +268,118 @@ struct GroupSpeakersView: View {
                         if let group, group.id != model.selectedGroup?.id { model.select(group) }   // you built it, so you now control it
                         dismiss()
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The ••• on a preset: its name, which speakers are in it, and each one's saved volume.
+/// Nothing here touches the speakers; the changes are kept when Done is tapped.
+struct PresetEditView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let preset: GroupPreset
+    @State private var name: String
+    @State private var rooms: [String]
+    @State private var volumes: [String: Int]
+    /// The speakers' volumes right now: the starting point for a speaker with no saved volume.
+    @State private var current: [String: Int] = [:]
+    @State private var confirmingDelete = false
+
+    init(preset: GroupPreset) {
+        self.preset = preset
+        _name = State(initialValue: preset.name)
+        _rooms = State(initialValue: preset.rooms)
+        _volumes = State(initialValue: preset.volumes ?? [:])
+    }
+
+    /// The preset's rooms first, in their saved order, then every other speaker found.
+    private var allRooms: [String] {
+        var seen = Set(preset.rooms)
+        return preset.rooms + model.allPlayers.map(\.name).filter { seen.insert($0).inserted }
+    }
+
+    private var cap: Int { GroupPresets.maxVolume }
+
+    private func volume(of room: String) -> Int {
+        GroupPresets.limited(volumes[room] ?? current[room] ?? 15, max: cap)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Name") {
+                    TextField("Name, like Downstairs", text: $name)
+                }
+                Section {
+                    ForEach(allRooms, id: \.self) { room in
+                        let included = rooms.contains(room)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(room, isOn: Binding(
+                                get: { included },
+                                set: { on in
+                                    if on {
+                                        rooms.append(room)
+                                        volumes[room] = volume(of: room)
+                                    } else {
+                                        rooms.removeAll { $0 == room }
+                                    }
+                                }
+                            ))
+                            .disabled(included && rooms.count == 1)
+                            if included {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "speaker.wave.2.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Slider(value: Binding(
+                                        get: { Double(volume(of: room)) },
+                                        set: { volumes[room] = Int($0.rounded()) }
+                                    ), in: 0...Double(cap), step: 1)
+                                    Text("\(volume(of: room))")
+                                        .font(.subheadline.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 32, alignment: .trailing)
+                                }
+                                .accessibilityLabel("Saved volume for \(room)")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Speakers and saved volumes")
+                } footer: {
+                    Text("These volumes are set when you tap the preset. Changing them here doesn't change the speakers now.")
+                }
+                Section {
+                    Button("Delete Preset", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                }
+            }
+            .navigationTitle("Edit Preset")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        var saved: [String: Int] = [:]
+                        for room in rooms { saved[room] = volume(of: room) }
+                        model.updatePreset(preset, name: name, rooms: rooms, volumes: saved)
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || rooms.isEmpty)
+                }
+            }
+            .confirmationDialog("Delete \(preset.name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete Preset", role: .destructive) {
+                    model.deletePreset(preset)
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .task {
+                var seen = Set<String>()
+                for player in model.allPlayers where seen.insert(player.name).inserted {
+                    if let volume = try? await SonosController.playerVolume(player) { current[player.name] = volume.0 }
                 }
             }
         }

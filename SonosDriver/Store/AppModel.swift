@@ -1184,6 +1184,11 @@ final class AppModel: ObservableObject {
         presets = GroupPresets.all
     }
 
+    func updatePreset(_ preset: GroupPreset, name: String, rooms: [String], volumes: [String: Int]) {
+        GroupPresets.update(preset.id, name: name, rooms: rooms, volumes: volumes)
+        presets = GroupPresets.all
+    }
+
     func deletePreset(_ preset: GroupPreset) {
         GroupPresets.delete(preset.id)
         presets = GroupPresets.all
