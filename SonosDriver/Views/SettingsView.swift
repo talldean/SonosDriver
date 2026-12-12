@@ -95,7 +95,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    foldHeader("Speakers Found", isOpen: $speakersOpen)
+                    foldHeader("Speakers", isOpen: $speakersOpen)
                 }
 
                 Section {
