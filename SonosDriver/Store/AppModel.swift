@@ -915,6 +915,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Backup
+
+    /// Everything worth keeping, as a file to save in Files (iCloud Drive, for example).
+    func makeBackup() -> (BackupDocument, String)? {
+        let backup = Backup.current(library)
+        guard let data = try? backup.encoded() else { return nil }
+        return (BackupDocument(data: data), backup.fileName)
+    }
+
+    /// Restores a backup file, merging it in. Returns a short note for the screen.
+    func restoreBackup(from url: URL) -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), let backup = try? Backup.decode(data) else {
+            return "That file isn't a SonosDriver backup."
+        }
+        let added = backup.restore(into: &library)
+        presets = GroupPresets.all
+        refreshOrdering()
+        return "Restored \(backup.listens.count) channels (\(added) new) and \(backup.presets.count) presets."
+    }
+
     // MARK: Grouping presets
 
     /// A group's name: the preset's name when the group is exactly a preset's rooms

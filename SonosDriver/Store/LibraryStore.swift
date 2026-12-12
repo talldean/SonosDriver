@@ -238,6 +238,27 @@ struct LibraryStore {
         save()
     }
 
+    /// Brings in channels from a backup. A channel already here is combined with the backup's
+    /// copy (favorite if either is, play history joined); new ones are added as they were.
+    /// Returns how many were new.
+    @discardableResult
+    mutating func merge(_ incoming: [Listen]) -> Int {
+        var added = 0
+        for listen in incoming {
+            if let i = index(of: listen.uri) {
+                var combined = Self.combine(listens[i], listen)
+                combined.plays = Array(Set(listens[i].plays + listen.plays).sorted().suffix(200))   // no repeats if restored twice
+                listens[i] = combined
+            } else {
+                listens.append(listen)
+                added += 1
+            }
+        }
+        _ = mergeDuplicates()
+        save()
+        return added
+    }
+
     mutating func recordPlay(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
         upsert(listen)

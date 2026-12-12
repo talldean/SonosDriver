@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
@@ -13,6 +14,11 @@ struct SettingsView: View {
     @State private var copiedDiagnostics = false
     @AppStorage(GroupPresets.maxJoinVolumeKey) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
     @AppStorage(GroupPresets.maxVolumeKey) private var maxVolume = GroupPresets.defaultMaxVolume
+    @State private var exportingBackup = false
+    @State private var backupDocument: BackupDocument?
+    @State private var backupName = ""
+    @State private var importingBackup = false
+    @State private var backupResult: String?
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
@@ -132,6 +138,37 @@ struct SettingsView: View {
                     volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                 } header: {
                     Text("Volume")
+                }
+
+                Section {
+                    Button("Back Up to Files", systemImage: "square.and.arrow.up.on.square") {
+                        if let backup = model.makeBackup() {
+                            backupDocument = backup.0
+                            backupName = backup.1
+                            exportingBackup = true
+                        }
+                    }
+                    Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
+                        importingBackup = true
+                    }
+                    if let backupResult {
+                        Text(backupResult).font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    Text("Saves your channels, genres, play history, presets and settings as one file. Pick iCloud Drive to keep it safe and to restore it on another iPhone or iPad. Restoring adds to what's here; nothing is deleted.")
+                }
+                .fileExporter(isPresented: $exportingBackup, document: backupDocument,
+                              contentType: .json, defaultFilename: backupName) { result in
+                    if case .success = result { backupResult = "Backup saved." }
+                    if case .failure(let error) = result { backupResult = "Couldn't save: \(error.localizedDescription)" }
+                }
+                .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
+                    switch result {
+                    case .success(let url): backupResult = model.restoreBackup(from: url)
+                    case .failure(let error): backupResult = "Couldn't open: \(error.localizedDescription)"
+                    }
                 }
 
                 Section("Diagnostics") {
