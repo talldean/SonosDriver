@@ -66,21 +66,20 @@ Kept current with every change: done items come off, new ones go on.
 8. Widget (paid account): update to use channel name for YouTube/Anjuna
 9. Youtube Music: can I import favorites from there somehow?
 10. Widgets: see if paid dev account can do better for play/lag/widget start.
-11. Larger widget that enables room selection?
-12. Siri and Shortcuts: "Hey Siri, play jazz in the kitchen," plus a Shortcut for a morning routine.
-13. Alarms and sleep timer: wake up to a Channel and fade out at night.
-14. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
-15. Backup and sync: automatic iCloud sync (needs a paid dev account for the iCloud capability). Manual backup to Files/iCloud Drive shipped in 1.29.
-16. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
-17. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly. 1.31: the widget reads presets and Max volume from a shared store; it becomes truly shared once the app is signed with the paid team.
-18. Feedback: Report a bug functionality/feedback somewhere.
-19. YouTube Music: Add a shuffle for YouTube playlists.
-20. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.
-21. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
-22. Tests: Sonos Favorites import notes shown in Diagnostics.
-23. Tests: reading speaker error codes (802, 714, ...) from failed replies.
-24. Presets: "Save as Preset" is in the wrong spot.
-25. Widgets: Large and Extra large, especially for iPad.
+11. Siri and Shortcuts: "Hey Siri, play jazz in the kitchen," plus a Shortcut for a morning routine.
+12. Alarms and sleep timer: wake up to a Channel and fade out at night.
+13. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
+14. Backup and sync: automatic iCloud sync (needs a paid dev account for the iCloud capability). Manual backup to Files/iCloud Drive shipped in 1.29.
+15. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
+16. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly. 1.31: the widget reads presets and Max volume from a shared store; it becomes truly shared once the app is signed with the paid team.
+17. Feedback: Report a bug functionality/feedback somewhere.
+18. YouTube Music: Add a shuffle for YouTube playlists.
+19. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.
+20. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
+21. Tests: Sonos Favorites import notes shown in Diagnostics.
+22. Tests: reading speaker error codes (802, 714, ...) from failed replies.
+23. Presets: "Save as Preset" is in the wrong spot.
+24. Widgets: Large and Extra large, especially for iPad.
 
 ## How genres are picked
 
