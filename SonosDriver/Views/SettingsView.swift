@@ -106,14 +106,23 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Max volume when joining a group", selection: $maxJoinVolume) {
-                        Text("No limit").tag(0)
-                        ForEach([10, 20, 30, 40, 50, 60, 70, 80], id: \.self) { Text("\($0)").tag($0) }
+                    // 100 (all the way right) means no limit; older "No limit" (0) shows as 100.
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent("Max volume when joining a group",
+                                       value: maxJoinVolume == 0 || maxJoinVolume >= 100 ? "No limit" : "\(maxJoinVolume)")
+                        HStack(spacing: 10) {
+                            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                            Slider(value: Binding(
+                                get: { Double(maxJoinVolume == 0 ? 100 : maxJoinVolume) },
+                                set: { maxJoinVolume = Int($0.rounded()) }
+                            ), in: 5...100, step: 5)
+                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                        }
                     }
                 } header: {
                     Text("Grouping")
                 } footer: {
-                    Text("A speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder. Speakers already in the group aren't changed.")
+                    Text("A speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder. Speakers already in the group aren't changed. All the way up means no limit.")
                 }
 
                 Section("Diagnostics") {

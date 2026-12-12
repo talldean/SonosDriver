@@ -12,7 +12,7 @@ If you don't like a single flat list of favorites sorted by when you favorited t
 - **Suggested** learns from your history: what you play at this time of day, on weekdays vs weekends, weighted toward the last month.
 - **Genres**: split your music into roughly 12 categories, so it's easier to look for what you want right now, and when you fast forward to the next channel, you get something from the same genre, not something utterly random.  Genres are guessed from a variety of sources, and you can manually update when those miss.
 - **Lock Screen and Widgets** get the same controls without needing to open the app.
-- **Grouping presets**: in Rooms, group speakers, then Save as Preset with a name like "Downstairs". Tap a preset at the top of Rooms to regroup; whatever is playing moves with it, and nothing starts if nothing was playing. Long-press a preset to rename or delete it. Presets save rooms only; Settings › Grouping › Max volume when joining a group (default 40) turns a newly joined speaker down if it's louder.
+- **Grouping presets**: in Rooms, group speakers, then Save as Preset with a name like "Downstairs". Tap a preset at the top of Rooms to regroup; whatever is playing moves with it, and nothing starts if nothing was playing. Long-press a preset to rename or delete it. Presets save rooms only; Settings › Grouping › Max volume when joining a group (a slider, default 40; all the way up means no limit) turns a newly joined speaker down if it's louder.
 
 ### Known Gaps
 
