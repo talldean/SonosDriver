@@ -9,6 +9,16 @@ final class LibraryStoreTests: SandboxedTestCase {
         return store
     }
 
+    // MARK: Other genre (1.82)
+
+    func testOtherIsOnlySuggestedWhenPicked() {
+        let store = store([Fixture.playlist("a", "Morning Mix", favorite: true),
+                           Fixture.playlist("x", "Christmas Classics", favorite: true)])
+        XCTAssertEqual(store.suggested().map(\.title), ["Morning Mix"], "not suggested by default")
+        XCTAssertEqual(store.suggested(genre: .other).map(\.title), ["Christmas Classics"], "suggested once Other is picked")
+        XCTAssertEqual(store.favoritesByGenre.last?.0, .other, "still in Favorites, as the last row")
+    }
+
     // MARK: Adding without duplicates
 
     func testSameStationTwiceIsOneEntry() {

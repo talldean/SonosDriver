@@ -598,7 +598,8 @@ struct LibraryStore {
             return total + (listen.isFavorite ? 0.05 : 0)
         }
 
-        let pool = listens.filter { genre == nil || $0.effectiveGenre == genre }
+        // Other (Christmas music, say) is only suggested when that genre is the one picked.
+        let pool = listens.filter { genre == nil ? $0.effectiveGenre != .other : $0.effectiveGenre == genre }
         let scored = pool.filter { !inRecent.contains($0.uri) }
             .map { ($0, score($0)) }
             .filter { $0.1 > 0.05 }

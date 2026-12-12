@@ -207,7 +207,7 @@ struct HomeView: View {
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
-                        row("Suggested Listens", library.suggested())
+                        row("Suggested Listens", library.suggested(genre: genre))
                         row("New Channels", library.newChannels())
                         row("Recent Plays", library.recent)
                         favoritesByGenre(library)
