@@ -98,18 +98,38 @@ struct SonosController {
         let client = SOAPClient(host: group.coordinator.host)
         let transport = try await client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")])
         let position = try await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+        let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
+        let playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
+        var np = describe(transport: transport, position: position, media: media ?? [:], playMode: playMode,
+                          host: group.coordinator.host)
+        if let volume = try? await groupVolume(group) {
+            np.volume = volume.0
+            np.isMuted = volume.1
+        }
+        // Like the Sonos app, the main bar shows muted only when every speaker in the group is muted.
+        if group.members.count > 1 {
+            var allMuted = true
+            for player in group.members {
+                if let m = try? await playerMuted(player), !m { allMuted = false; break }
+            }
+            np.isMuted = allMuted
+        }
+        return np
+    }
 
+    /// What's playing, worked out from the speaker's replies (GetTransportInfo, GetPositionInfo,
+    /// GetMediaInfo): the title and the lines under it, for a playlist or a radio station.
+    /// Split from the network calls so tests can feed it captured replies.
+    static func describe(transport: [String: String], position: [String: String], media: [String: String],
+                         playMode: String, host: String) -> NowPlaying {
         var np = NowPlaying()
         np.state = PlaybackState(rawValue: transport["CurrentTransportState"] ?? "") ?? .unknown
-
-        let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
-        np.sourceURI = media?["CurrentURI"] ?? ""
+        np.sourceURI = media["CurrentURI"] ?? ""
         np.trackURI = position["TrackURI"] ?? ""
-        np.trackCount = Int(media?["NrTracks"] ?? "") ?? 0
-        np.playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
-        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first   // the station / container
+        np.trackCount = Int(media["NrTracks"] ?? "") ?? 0
+        np.playMode = playMode
+        let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first   // the station / container
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
-        let host = group.coordinator.host
         let streamContent = track?.streamContent ?? ""
         np.raw = [
             ("Source URI", np.sourceURI),
@@ -143,18 +163,6 @@ struct SonosController {
             np.artist = track.creator ?? ""
             np.album = track.album ?? ""
             np.albumArtURL = absoluteURL(track.albumArtURI ?? source?.albumArtURI, host: host)
-        }
-        if let volume = try? await groupVolume(group) {
-            np.volume = volume.0
-            np.isMuted = volume.1
-        }
-        // Like the Sonos app, the main bar shows muted only when every speaker in the group is muted.
-        if group.members.count > 1 {
-            var allMuted = true
-            for player in group.members {
-                if let m = try? await playerMuted(player), !m { allMuted = false; break }
-            }
-            np.isMuted = allMuted
         }
         return np
     }

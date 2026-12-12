@@ -82,30 +82,9 @@ enum WidgetSonos {
             np.volume = Int(v["CurrentVolume"] ?? "") ?? 0
         }
         np.isMuted = (try? await client.call(.groupRenderingControl, "GetGroupMute", args))?["CurrentMute"] == "1"
-        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first
-        let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
-        if np.isQueue {
-            // Same rule as the app: the track on top, the playlist Channel's name under it
-            // (else the service). The widget learns the Channel from the app via the App Group.
-            np.title = track?.title ?? ""
-            let trackURI = position?["TrackURI"] ?? ""
-            np.subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
-                                                 title: np.title,
-                                                 service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
-        } else {
-            // Radio: the station's name on top, the current song (when it sends one) below.
-            np.title = [source?.title, track?.title].compactMap { $0 }.first(where: isName) ?? "Radio"
-            let song = track?.streamContent ?? ""
-            np.subtitle = isName(song) ? song : ""
-        }
-        if np.title.isEmpty { np.title = "Nothing playing" }
-        np.artwork = await artwork(track?.albumArtURI ?? source?.albumArtURI, host: host)
+        let art = np.setText(position: position ?? [:], media: media ?? [:], room: room)
+        np.artwork = await artwork(art, host: host)
         return np
-    }
-
-    private static func isName(_ text: String?) -> Bool {
-        guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return false }
-        return !t.hasPrefix("x-") && !t.hasPrefix("ZPSTR_") && !t.contains("://")
     }
 
     /// A small copy of the cover art (widgets have little memory to spare).

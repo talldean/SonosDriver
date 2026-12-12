@@ -38,6 +38,39 @@ struct WidgetNowPlaying {
     }
 }
 
+extension WidgetNowPlaying {
+    /// Sets the title and the line under it from the speaker's replies (GetPositionInfo and
+    /// GetMediaInfo), and whether it's a playlist. Returns the cover art's path, if any.
+    /// Here, not in the widget, so the app's unit tests can feed it captured replies.
+    @discardableResult
+    mutating func setText(position: [String: String], media: [String: String], room: String) -> String? {
+        isQueue = (media["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
+        let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first
+        let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
+        if isQueue {
+            // Same rule as the app: the track on top, the playlist Channel's name under it
+            // (else the service). The widget learns the Channel from the app via the App Group.
+            title = track?.title ?? ""
+            let trackURI = position["TrackURI"] ?? ""
+            subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
+                                              title: title,
+                                              service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
+        } else {
+            // Radio: the station's name on top, the current song (when it sends one) below.
+            title = [source?.title, track?.title].compactMap { $0 }.first(where: Self.isName) ?? "Radio"
+            let song = track?.streamContent ?? ""
+            subtitle = Self.isName(song) ? song : ""
+        }
+        if title.isEmpty { title = "Nothing playing" }
+        return track?.albumArtURI ?? source?.albumArtURI
+    }
+
+    static func isName(_ text: String?) -> Bool {
+        guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return false }
+        return !t.hasPrefix("x-") && !t.hasPrefix("ZPSTR_") && !t.contains("://")
+    }
+}
+
 /// The widget's memory of what it last showed, per speaker, in its own UserDefaults (the intent
 /// and the timeline both run in the widget extension, so they share it). A button press saves its
 /// predicted look here with a hold time; until then the widget shows that instead of asking the
