@@ -221,6 +221,20 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        Menu {
+                            ForEach(AppModel.ErrorPreview.allCases) { kind in
+                                Button(kind.rawValue) {
+                                    dismiss()
+                                    // After Settings closes, so the screen or alert shows on top.
+                                    Task {
+                                        try? await Task.sleep(for: .milliseconds(600))
+                                        model.preview(kind)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
+                        }
                         if !model.lastErrorDetail.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last error").font(.caption).foregroundStyle(.secondary)

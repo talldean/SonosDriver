@@ -143,12 +143,53 @@ final class AppModel: ObservableObject {
     }
 
     private func noteReachable() {
+        if Date() < previewBannerUntil { return }   // a preview stays up until Retry or 15 s
         missedPolls = 0
         if unreachableRoom != nil { unreachableRoom = nil }
     }
 
+    // MARK: Previewing the error screens (Settings › Diagnostics)
+
+    enum ErrorPreview: String, CaseIterable, Identifiable {
+        case offWiFi = "Not on Home Wi‑Fi"
+        case localNetwork = "Local Network Off"
+        case unreachable = "Can't Reach Banner"
+        case regrouped = "Room Regrouped Note"
+        case signIn = "Expired Sign‑In Alert"
+        case playError = "Plain‑English Error"
+        var id: String { rawValue }
+    }
+
+    private var previewBannerUntil = Date.distantPast
+
+    /// Shows one error state with made‑up details, so it can be seen without breaking anything.
+    /// Each goes away the normal way: Try Again, Retry, OK or Cancel.
+    func preview(_ kind: ErrorPreview) {
+        let room = selectedGroup.map(name(of:)) ?? "Upstairs"
+        switch kind {
+        case .offWiFi:
+            stopPolling()
+            connection = .notOnWiFi
+        case .localNetwork:
+            stopPolling()
+            connection = .localNetworkDenied
+        case .unreachable:
+            previewBannerUntil = Date().addingTimeInterval(15)
+            unreachableRoom = room
+        case .regrouped:
+            let other = groups.first { $0.id != selectedGroup?.id }.map(name(of:)) ?? "Living Room + 2"
+            toastMessage = "\(selectedRoomName.isEmpty ? "Upstairs" : selectedRoomName) is now part of \(other)."
+        case .signIn:
+            signInNeeded = library.listens.first { $0.service == "YouTube Music" } ?? library.listens.first
+                ?? Listen(title: "Soul Jazz", uri: "x-rincon-cpcontainer:1006004cpreview?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
+        case .playError:
+            lastError = SonosProblems.plainEnglish(SonosError.badResponse(500, "<errorCode>701</errorCode>"))
+        }
+    }
+
     /// The banner's Retry: look for the speakers again.
     func retryReach() async {
+        previewBannerUntil = .distantPast
         await refreshGroups()
         await refreshNowPlaying()
         if unreachableRoom != nil { await connect() }
