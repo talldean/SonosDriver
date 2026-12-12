@@ -63,9 +63,14 @@ struct SettingsView: View {
     private func reportProblem() {
         let details = ProblemReport.details(model: model, diagnostics: diagnosticsText)
         if MFMailComposeViewController.canSendMail() { reportingProblem = true; return }
-        guard let link = ProblemReport.mailtoURL(details: details) else { shareOrGiveUp(details); return }
+        open(ProblemReport.mailLinks(details: details), details: details)
+    }
+
+    /// Tries each mail link in turn; the first app that opens takes it.
+    private func open(_ links: [URL], details: String) {
+        guard let link = links.first else { shareOrGiveUp(details); return }
         UIApplication.shared.open(link) { opened in
-            if !opened { shareOrGiveUp(details) }
+            if !opened { open(Array(links.dropFirst()), details: details) }
         }
     }
 
