@@ -84,8 +84,7 @@ Sonos couldn't do that. Try again in a moment.
 TuneIn Pro needs attention
 
 [tuneIn.body]
-Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through a backup; free TuneIn, with ads. In 
-the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.
+Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through a backup; free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.
 
 # ---- This Channel Won't Play alert -------------------------------------------
 
