@@ -18,7 +18,7 @@ struct NowPlayingBar: View {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(2)
-                        Text(model.nowPlayingSource)
+                        Text(model.nowPlayingSubtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

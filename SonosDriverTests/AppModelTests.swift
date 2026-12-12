@@ -207,7 +207,31 @@ final class FavoriteStepTests: SandboxedTestCase {
         withModel([]) { model in
             model.nowPlaying.sourceURI = "x-sonosapi-stream:s1111?sid=303&flags=8300&sn=4"
             XCTAssertEqual(model.nowPlayingSource, "TuneIn Radio")
+            XCTAssertEqual(model.nowPlayingSubtitle, "TuneIn Radio", "a station's title is already its name")
+        }
+    }
+
+    @MainActor
+    func testUnknownPlaylistFallsBackToTheService() {
+        withModel([]) { model in
+            model.nowPlaying.sourceURI = "x-rincon-queue:RINCON_TEST#0"
+            model.nowPlaying.trackURI = "x-sonosapi-hls-static:ABC123?sid=284&flags=8&sn=32"
+            model.nowPlaying.title = "Sleep Is Sacrament (Mixed)"
+            XCTAssertEqual(model.nowPlayingSubtitle, "YouTube Music")
         }
     }
 }
 #endif
+
+/// The line under a playlist's track: the Channel's name (TODO #10).
+final class ChannelSubtitleTests: XCTestCase {
+    func testShowsTheChannelUnderTheTrack() {
+        XCTAssertEqual(AppModel.channelName("Soul Jazz", title: "Sleep Is Sacrament (Mixed)"), "Soul Jazz")
+    }
+
+    func testSkipsANameThatOnlyRepeatsTheTitle() {
+        XCTAssertNil(AppModel.channelName("Deep Mix", title: "deep mix"))
+        XCTAssertNil(AppModel.channelName("  ", title: "Track"))
+        XCTAssertNil(AppModel.channelName(nil, title: "Track"))
+    }
+}

@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "1.32 · Dec 12 · Test fix"
+    static let build = "1.33 · Dec 12 · Channel under the track"
 }

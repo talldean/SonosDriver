@@ -280,7 +280,7 @@ final class AppModel: ObservableObject {
         guard !np.title.isEmpty || np.isPlaying else { return }
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Nothing playing" : np.title,
-            source: nowPlayingSource,
+            source: nowPlayingSubtitle,
             room: selectedGroupName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
@@ -476,6 +476,26 @@ final class AppModel: ObservableObject {
         let favorites = favoritesToStep
         guard let index = currentIndex(in: favorites) else { return nil }
         return "\(index + 1) of \(favorites.count)"
+    }
+
+    /// The line under the title in Now Playing and on the Lock Screen. For a playlist, whose
+    /// title is the current track, it's the Channel's name ("Soul Jazz"), so you can see which
+    /// Channel is on. For a station (the title is already its name), or a Channel the app
+    /// doesn't know, it's the service ("TuneIn Radio").
+    var nowPlayingSubtitle: String {
+        if !nowPlaying.isStation, let channel = Self.channelName(
+            library.listens.first(where: isCurrent)?.title ?? lastStartedListen.flatMap { isCurrent($0) ? $0.title : nil },
+            title: nowPlaying.title) {
+            return channel
+        }
+        return nowPlayingSource
+    }
+
+    /// The Channel's name to show under a track, or nil when it would only repeat the title.
+    nonisolated static func channelName(_ channel: String?, title: String) -> String? {
+        guard let channel = channel?.trimmingCharacters(in: .whitespaces), !channel.isEmpty,
+              channel.localizedCaseInsensitiveCompare(title) != .orderedSame else { return nil }
+        return channel
     }
 
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
