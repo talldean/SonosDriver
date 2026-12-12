@@ -20,11 +20,6 @@ struct HomeView: View {
     @State private var shuffling = false
     /// The floating controls panel's width in landscape.
     static let landscapePanelWidth: CGFloat = 340
-    /// Room for the longest source name ("YouTube Music") in one Source picker segment.
-    static let sourceSegmentWidth: CGFloat = 112
-    /// Portrait: the narrowest a segment gets before the picker scrolls sideways. About four fit
-    /// across an iPhone, with the next one peeking in to show there's more.
-    static let sourceSegmentMinWidth: CGFloat = 88
 
     var body: some View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
@@ -192,24 +187,18 @@ struct HomeView: View {
                     // Applies to every section below, in portrait and landscape (Dean, 1.84).
                     // Hidden with a single source: "All" and that source would show the same thing.
                     if visibleSources.count > 2 {
-                        // More sources than fit (Dean, 1.87): each one keeps a minimum width and
-                        // the line swipes left and right. With few sources it fills the width.
-                        // Segments stay equal. Landscape keeps 1.85's wider segments, where every
-                        // name fits, and may run on to the right above the controls panel.
-                        let count = CGFloat(visibleSources.count)
+                        // Chips in a row that swipes sideways, like the genres (Dean, 1.88), so
+                        // every name shows in full however many sources there are. Squarer and
+                        // gray when picked, so the two rows read as two different filters.
+                        // Landscape: the row may run on to the right, above the controls panel.
                         ScrollView(.horizontal, showsIndicators: false) {
-                            Picker("Source", selection: $source) {
-                                ForEach(visibleSources) { Text($0.rawValue).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .containerRelativeFrame(.horizontal) { available, _ in
-                                isLandscape ? count * Self.sourceSegmentWidth
-                                            : max(available - 32, count * Self.sourceSegmentMinWidth)
+                            HStack {
+                                ForEach(visibleSources) { item in
+                                    sourceChip(item.rawValue, selected: source == item) { source = item }
+                                }
                             }
                             .padding(.horizontal)
                         }
-                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                     }
 
@@ -353,6 +342,21 @@ struct HomeView: View {
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+    }
+
+    /// A Source chip: the genre chip's size, but a rounded rectangle that turns gray when picked
+    /// (the look of the picker it replaced), so it isn't mistaken for a genre.
+    private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color.secondary.opacity(selected ? 0.5 : 0.15), in: RoundedRectangle(cornerRadius: 9))
+                .foregroundStyle(Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
