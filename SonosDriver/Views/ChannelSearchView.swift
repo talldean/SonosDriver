@@ -14,25 +14,13 @@ struct ChannelSearchView: View {
                 if !query.isEmpty && matches.isEmpty {
                     Text("None of your channels match “\(query)”.").foregroundStyle(.secondary)
                 }
-                ForEach(matches) { listen in
-                    Button {
-                        model.play(listen)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            ArtworkView(url: listen.artURL, title: listen.title).frame(width: 48, height: 48)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(listen.title).lineLimit(2)
-                                Text("\(listen.service) · \(model.genre(of: listen).rawValue)")
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                            if model.isFavorite(listen) {
-                                Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.accentColor)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                // Two sections rather than hearts on some rows (Dean, 1.91).
+                let favorites = matches.filter(\.isFavorite), others = matches.filter { !$0.isFavorite }
+                if !favorites.isEmpty {
+                    Section("Favorites") { ForEach(favorites) { row($0) } }
+                }
+                if !others.isEmpty {
+                    Section("Other Channels") { ForEach(others) { row($0) } }
                 }
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     Section {
@@ -56,6 +44,24 @@ struct ChannelSearchView: View {
                 set: { tuneInQuery = $0?.text }
             )) { TuneInSearchView(initialQuery: $0.text) }
         }
+    }
+
+    private func row(_ listen: Listen) -> some View {
+        Button {
+            model.play(listen)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(url: listen.artURL, title: listen.title).frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(listen.title).lineLimit(2)
+                    Text("\(listen.service) · \(model.genre(of: listen).rawValue)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private struct SearchText: Identifiable {
