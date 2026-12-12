@@ -894,6 +894,7 @@ final class AppModel: ObservableObject {
         nowPlaying.sourceURI = listen.uri
         nowPlaying.title = listen.title
         nowPlaying.artist = ""
+        nowPlaying.station = ""
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
         playTask?.cancel()   // a second tap replaces the first, so their retries don't mix
