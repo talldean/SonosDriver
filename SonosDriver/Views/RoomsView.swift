@@ -309,7 +309,7 @@ struct PresetEditView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Name") {
+                Section("Preset Name") {
                     TextField("Name, like Downstairs", text: $name)
                 }
                 Section {
@@ -337,17 +337,19 @@ struct PresetEditView: View {
                                         get: { Double(volume(of: room)) },
                                         set: { volumes[room] = Int($0.rounded()) }
                                     ), in: 0...Double(cap), step: 1)
-                                    Text("\(volume(of: room))")
+                                    Text("\(volume(of: room))%")
                                         .font(.subheadline.monospacedDigit())
                                         .foregroundStyle(.secondary)
-                                        .frame(width: 32, alignment: .trailing)
+                                        .lineLimit(1)
+                                        .fixedSize()   // "100%" on one line at any text size
+                                        .frame(minWidth: 50, alignment: .trailing)
                                 }
                                 .accessibilityLabel("Saved volume for \(room)")
                             }
                         }
                     }
                 } header: {
-                    Text("Speakers and saved volumes")
+                    Text("Speakers and Saved Volumes")
                 } footer: {
                     Text("These volumes are set when you tap the preset. Changing them here doesn't change the speakers now.")
                 }
