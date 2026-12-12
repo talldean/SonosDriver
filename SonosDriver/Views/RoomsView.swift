@@ -60,7 +60,7 @@ struct RoomsView: View {
                 // Groups of two or more rooms right now (tap to control, icon to edit).
                 let multi = model.groups.filter { Set($0.members.map(\.name)).count > 1 }
                 if !multi.isEmpty {
-                    Section("Groups") {
+                    Section("Current Groups") {
                         ForEach(multi) { group in
                             row(title: model.name(of: group), subtitle: group.roomNames,
                                 selected: group.id == model.selectedGroup?.id,
@@ -155,6 +155,8 @@ struct GroupSpeakersView: View {
     /// True after the primary is switched off: the group is then found by membership while the
     /// handoff finishes. Otherwise a speaker that's inside someone else's group starts a new one.
     @State private var followMembership = false
+    @State private var naming = false
+    @State private var presetName = ""
 
     init(coordinator: SonosPlayer) {
         _leader = State(initialValue: coordinator)
@@ -218,11 +220,31 @@ struct GroupSpeakersView: View {
                         Text("Add another speaker before turning off \(primary.name).")
                     }
                 }
+                if let group, !primaryIsAlone {
+                    Section {
+                        Button("Save as Preset", systemImage: "plus") {
+                            presetName = ""
+                            naming = true
+                        }
+                    } footer: {
+                        Text("Saves these rooms: \(group.roomNames).")
+                    }
+                }
+            }
+            .alert("Save as Preset", isPresented: $naming) {
+                TextField("Name, like Downstairs", text: $presetName)
+                Button("Save") { model.savePreset(named: presetName, group: group) }
+                Button("Cancel", role: .cancel) {}
             }
             .navigationTitle(group.map(model.name(of:)) ?? primary.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        if let group, group.id != model.selectedGroup?.id { model.select(group) }   // you built it, so you now control it
+                        dismiss()
+                    }
+                }
             }
         }
     }

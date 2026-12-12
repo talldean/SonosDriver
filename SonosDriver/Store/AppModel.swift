@@ -918,8 +918,8 @@ final class AppModel: ObservableObject {
     @Published var presets: [GroupPreset] = GroupPresets.all
 
     /// Saves the selected group's rooms as a preset.
-    func savePreset(named name: String) {
-        guard let group = selectedGroup else { return }
+    func savePreset(named name: String, group: SonosGroup? = nil) {
+        guard let group = group ?? selectedGroup else { return }
         let rooms = [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name }
         GroupPresets.save(name: name, rooms: rooms)
         presets = GroupPresets.all
