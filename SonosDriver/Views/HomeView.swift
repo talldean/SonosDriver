@@ -179,7 +179,8 @@ struct HomeView: View {
                     emptyState
                 } else {
                     // Applies to every section below. Portrait only, to leave landscape's height for the Channels.
-                    if !isLandscape {
+                    // Hidden with a single source: "All" and that source would show the same thing.
+                    if !isLandscape, visibleSources.count > 2 {
                         Picker("Source", selection: $source) {
                             ForEach(visibleSources) { Text($0.rawValue).tag($0) }
                         }
