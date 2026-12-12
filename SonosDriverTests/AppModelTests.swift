@@ -223,7 +223,7 @@ final class FavoriteStepTests: SandboxedTestCase {
 }
 #endif
 
-/// The line under a playlist's track: the Channel's name (TODO #10), the same in every place.
+/// The line under a playlist's track: the Channel's name (TODO #8), the same in every place.
 final class ChannelSubtitleTests: SandboxedTestCase {
     func testShowsTheChannelUnderTheTrack() {
         XCTAssertEqual(ChannelMemory.subtitle(channel: "Soul Jazz", title: "Sleep Is Sacrament (Mixed)", service: "YouTube Music"), "Soul Jazz")
