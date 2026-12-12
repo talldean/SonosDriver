@@ -160,6 +160,9 @@ struct WidgetControlIntent: AppIntent {
         case .toggleRepeat:
             let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
             try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingRepeat(mode))])
+        case .toggleShuffle:
+            let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
+            try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingShuffle(mode))])
         case .volumeUp, .volumeDown:
             let current = Int((try? await client.call(.groupRenderingControl, "GetGroupVolume", args))?["CurrentVolume"] ?? "") ?? 0
             let target = GroupPresets.limited(current + (action == .volumeUp ? 5 : -5))   // the app's Max volume
@@ -215,7 +218,7 @@ struct NowPlayingWidget: Widget {
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
         }
         .configurationDisplayName("Now Playing")
-        .description("What's playing on Sonos, with play/pause, skip, repeat, and volume.")
+        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -231,6 +234,8 @@ private struct NowPlayingWidgetView: View {
                 if family != .systemSmall { titles }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
+                    // Shuffle is medium only; the small widget has no room for it.
+                    if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
                     if state.isQueue, !state.host.isEmpty { repeatButton }
                     // Medium: the Lock Screen's refresh and open-the-app buttons too.
                     if family != .systemSmall {
@@ -282,6 +287,17 @@ private struct NowPlayingWidgetView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var shuffleButton: some View {
+        Button(intent: WidgetControlIntent(.toggleShuffle, host: state.host)) {
+            Image(systemName: "shuffle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(state.isShuffling ? Color.black : Color.white)
+                .frame(width: 26, height: 26)
+                .background(state.isShuffling ? Color.orange : Color.white.opacity(0.12), in: Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var repeatButton: some View {

@@ -80,13 +80,21 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top right: repeat (playlists only), refresh from the speakers now, and open the app.
+/// Top right: shuffle and repeat (playlists only), refresh from the speakers now, and open the app.
 private struct TopRightButtons: View {
     let state: NowPlayingAttributes.ContentState
 
     var body: some View {
         HStack(spacing: 4) {
             if state.canRepeat {
+                Button(intent: PlaybackIntent(.toggleShuffle)) {
+                    Image(systemName: "shuffle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(state.isShuffling ? Color.black : Color.white)
+                        .frame(width: 30, height: 30)
+                        .background(state.isShuffling ? Color.orange : Color.clear, in: Circle())
+                }
+                .buttonStyle(.plain)
                 Button(intent: PlaybackIntent(.toggleRepeat)) {
                     Image(systemName: "repeat")
                         .font(.subheadline.weight(.semibold))

@@ -44,6 +44,15 @@ struct NowPlayingBar: View {
                     }
                     Spacer(minLength: 0)
                     if model.canRepeat {
+                        Button { model.toggleShuffle() } label: {
+                            Image(systemName: "shuffle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(np.isShuffling ? Color.white : Color.secondary)
+                                .frame(width: 32, height: 32)
+                                .background(np.isShuffling ? Color.accentColor : Color.clear, in: Circle())
+                                .contentShape(Circle())
+                        }
+                        .accessibilityLabel(np.isShuffling ? "Shuffle is on" : "Shuffle is off")
                         Button { model.toggleRepeat() } label: {
                             Image(systemName: "repeat")
                                 .font(.subheadline.weight(.semibold))

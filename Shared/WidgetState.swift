@@ -20,6 +20,7 @@ struct WidgetNowPlaying {
     var problem: String?     // shown instead of a title when the speakers can't be reached
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
+    var isShuffling: Bool { PlayMode.shuffles(playMode) }
 
     /// What a button press should show right away (nil for presses we can't predict, like skips).
     func predicted(after action: WidgetAction) -> WidgetNowPlaying? {
@@ -27,6 +28,7 @@ struct WidgetNowPlaying {
         switch action {
         case .playPause: np.isPlaying.toggle()
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(playMode)
+        case .toggleShuffle: np.playMode = PlayMode.togglingShuffle(playMode)
         case .toggleMute: np.isMuted.toggle()
         case .volumeUp: np.volume = GroupPresets.limited(volume + 5)
         case .volumeDown: np.volume = max(0, volume - 5)
@@ -99,12 +101,12 @@ enum WidgetCache {
 }
 
 enum WidgetAction: String, AppEnum {
-    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute, refresh
+    case playPause, nextTrack, previousTrack, toggleRepeat, toggleShuffle, volumeUp, volumeDown, toggleMute, refresh
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
     static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
         .playPause: "Play or Pause", .nextTrack: "Next Track",
-        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
+        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off", .toggleShuffle: "Shuffle On or Off",
         .volumeUp: "Volume Up", .volumeDown: "Volume Down", .toggleMute: "Mute or Unmute",
         .refresh: "Refresh",
     ]

@@ -54,6 +54,7 @@ struct NowPlaying: Equatable {
     var isPlaying: Bool { state == .playing || state == .transitioning }
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
+    var isShuffling: Bool { PlayMode.shuffles(playMode) }
     /// Playing from the Sonos queue (playlists, albums, songs), the only thing repeat applies to.
     var isQueue: Bool { sourceURI.hasPrefix("x-rincon-queue:") }
 }

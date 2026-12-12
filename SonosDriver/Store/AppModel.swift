@@ -425,6 +425,7 @@ final class AppModel: ObservableObject {
             canSkipTracks: canSkipTracks,
             canRepeat: canRepeat,
             isRepeating: np.isRepeating,
+            isShuffling: np.isShuffling,
             volume: np.volume,
             isMuted: np.isMuted,
             artwork: nil
@@ -445,6 +446,7 @@ final class AppModel: ObservableObject {
         case .playPause: np.state = np.isPlaying ? .paused : .playing
         case .toggleMute: np.isMuted.toggle()
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(np.playMode)
+        case .toggleShuffle: np.playMode = PlayMode.togglingShuffle(np.playMode)
         case .volumeUp: np.volume = GroupPresets.limited(np.volume + 5)
         case .volumeDown: np.volume = max(0, np.volume - 5)
         case .nextTrack, .previousTrack, .nextChannel, .previousChannel, .refresh, .startedFromWidget: return nil
@@ -501,6 +503,8 @@ final class AppModel: ObservableObject {
                 try await SonosController.setGroupMute(group, !base.isMuted)
             case .toggleRepeat:
                 if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingRepeat(base.playMode)) }
+            case .toggleShuffle:
+                if canRepeat { try await SonosController.setPlayMode(group, PlayMode.togglingShuffle(base.playMode)) }
             case .refresh, .startedFromWidget:
                 break   // the refresh below is the whole job (startedFromWidget returns earlier)
             }
@@ -752,6 +756,14 @@ final class AppModel: ObservableObject {
     func toggleRepeat() {
         guard let group = selectedGroup, canRepeat else { return }
         let mode = PlayMode.togglingRepeat(nowPlaying.playMode)
+        nowPlaying.playMode = mode
+        perform(quietly: true) { try await SonosController.setPlayMode(group, mode) }
+    }
+
+    /// Turns shuffle of the playing playlist on or off, keeping repeat as it is.
+    func toggleShuffle() {
+        guard let group = selectedGroup, canRepeat else { return }
+        let mode = PlayMode.togglingShuffle(nowPlaying.playMode)
         nowPlaying.playMode = mode
         perform(quietly: true) { try await SonosController.setPlayMode(group, mode) }
     }

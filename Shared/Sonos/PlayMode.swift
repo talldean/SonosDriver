@@ -19,4 +19,9 @@ enum PlayMode {
     static func togglingRepeat(_ mode: String) -> String {
         Self.mode(shuffle: shuffles(mode), repeat: !repeats(mode))
     }
+
+    /// Shuffle flipped, repeat kept as it was.
+    static func togglingShuffle(_ mode: String) -> String {
+        Self.mode(shuffle: !shuffles(mode), repeat: repeats(mode))
+    }
 }

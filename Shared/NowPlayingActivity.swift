@@ -14,6 +14,7 @@ struct NowPlayingAttributes: ActivityAttributes {
         var canSkipTracks: Bool     // playlists only; stations hide the track buttons
         var canRepeat: Bool         // playlists from the queue only
         var isRepeating: Bool
+        var isShuffling: Bool
         var volume: Int
         var isMuted: Bool
         var artwork: Data?          // a tiny JPEG thumbnail (Live Activities can't load URLs)
@@ -22,7 +23,7 @@ struct NowPlayingAttributes: ActivityAttributes {
 
 /// What a Live Activity button asks the app to do.
 enum PlaybackAction: String, AppEnum {
-    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute, toggleRepeat, refresh, startedFromWidget
+    case playPause, nextChannel, previousChannel, nextTrack, previousTrack, volumeUp, volumeDown, toggleMute, toggleRepeat, toggleShuffle, refresh, startedFromWidget
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Playback Action"
     static var caseDisplayRepresentations: [PlaybackAction: DisplayRepresentation] = [
@@ -35,6 +36,7 @@ enum PlaybackAction: String, AppEnum {
         .volumeDown: "Volume Down",
         .toggleMute: "Mute or Unmute",
         .toggleRepeat: "Repeat On or Off",
+        .toggleShuffle: "Shuffle On or Off",
         .refresh: "Refresh",
         .startedFromWidget: "Show Lock Screen Controls",
     ]

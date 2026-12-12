@@ -145,6 +145,11 @@ final class PlayModeTests: XCTestCase {
         XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE"), "SHUFFLE_NOREPEAT")
         XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE_REPEAT_ONE"), "SHUFFLE_NOREPEAT")
         XCTAssertEqual(PlayMode.togglingRepeat(""), "REPEAT_ALL", "unknown mode counts as off")
+        XCTAssertEqual(PlayMode.togglingShuffle("NORMAL"), "SHUFFLE_NOREPEAT")
+        XCTAssertEqual(PlayMode.togglingShuffle("SHUFFLE_NOREPEAT"), "NORMAL")
+        XCTAssertEqual(PlayMode.togglingShuffle("REPEAT_ALL"), "SHUFFLE", "shuffle on, repeat kept")
+        XCTAssertEqual(PlayMode.togglingShuffle("SHUFFLE"), "REPEAT_ALL", "shuffle off, repeat kept")
+        XCTAssertEqual(PlayMode.togglingShuffle(""), "SHUFFLE_NOREPEAT", "unknown mode counts as off")
     }
 
     func testOnlyTheQueueCanRepeat() {
