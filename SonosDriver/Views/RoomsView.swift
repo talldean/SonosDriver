@@ -87,6 +87,13 @@ struct RoomsView: View {
                 } footer: {
                     Text("Tap to control a speaker (or the group it's in). Tap its speaker icon to build a group around it.")
                 }
+
+                Section {
+                    Button("Search for More Speakers") {
+                        dismiss()
+                        Task { await model.connect() }
+                    }
+                }
             }
             .navigationTitle("Rooms")
             .navigationBarTitleDisplayMode(.inline)

@@ -108,14 +108,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // With no speakers found, the search button shows even while folded shut.
-                    if speakersOpen || model.groups.isEmpty {
+                    if speakersOpen {
                         ForEach(model.allPlayers) { player in
                             LabeledContent(player.name, value: player.host)
-                        }
-                        Button("Search for More Speakers") {
-                            dismiss()
-                            Task { await model.connect() }
                         }
                     }
                 } header: {
