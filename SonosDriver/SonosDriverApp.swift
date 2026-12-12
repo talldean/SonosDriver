@@ -19,8 +19,10 @@ struct SonosDriverApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
                     model.refreshOrdering()
-                    model.startICloudSync()
-                    await ICloudSync.shared.syncNow()   // catch changes from other devices
+                    if !ICloudSync.isTesting {
+                        model.startICloudSync()
+                        await ICloudSync.shared.syncNow()   // catch changes from other devices
+                    }
                     await model.connect()
                 }
                 .onChange(of: scenePhase) { _, phase in

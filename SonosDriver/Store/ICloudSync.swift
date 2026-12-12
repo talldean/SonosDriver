@@ -40,7 +40,7 @@ final class ICloudSync: ObservableObject {
     private var lastWrite: Date?
 
     /// Under tests sync never runs (it would touch your real iCloud Drive).
-    private static var isTesting: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+    static var isTesting: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
     // MARK: When to sync
 
@@ -70,52 +70,72 @@ final class ICloudSync: ObservableObject {
     // MARK: One sync
 
     private func runOnce() async {
-        guard let folder = await Self.folderURL() else {
+        // Gather this device's data here, then do every iCloud file step off the main thread:
+        // the container lookup, file coordination and conflict versions can all wait on iCloud.
+        let mine = SyncFile(savedAt: Date(), savedBy: Self.deviceName,
+                            library: local(), settings: SyncedSettings.local())
+        let outcome = await Task.detached(priority: .utility) { Self.exchange(mine) }.value
+
+        switch outcome {
+        case .unavailable:
             status = "iCloud Drive isn't available. Turn it on in the Settings app under your name › iCloud."
-            return
+        case .downloading:
+            status = "Downloading from iCloud…"
+        case .failed(let message):
+            status = "Couldn't sync: \(message)"
+        case .synced(let merged, let wrote):
+            let libraryChanged = merged.library != mine.library
+            let settingsChanged = SyncedSettings.apply(merged.settings)
+            if libraryChanged || settingsChanged { apply(merged.library, settingsChanged) }
+            if wrote { lastWrite = merged.savedAt }
+            status = "Last synced \(Self.time(merged.savedAt)) from \(merged.savedBy)"
         }
+    }
+
+    enum Outcome {
+        case unavailable, downloading
+        case failed(String)
+        /// The merged data; wrote is true when this device saved it back to iCloud.
+        case synced(SyncFile, wrote: Bool)
+    }
+
+    /// Reads iCloud's copy, merges ours in, and writes the result back if it differs.
+    /// Runs on a background thread.
+    nonisolated static func exchange(_ mine: SyncFile) -> Outcome {
+        guard let folder = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+            .appendingPathComponent("Documents") else { return .unavailable }
         let file = folder.appendingPathComponent(SyncFile.fileName)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
             // Another device's copy may still be in the cloud only: ask for it and wait for the
             // live update rather than overwriting it with ours.
-            if Self.isCloudOnly(file) {
+            if isCloudOnly(file) {
                 try? FileManager.default.startDownloadingUbiquitousItem(at: file)
-                status = "Downloading from iCloud…"
-                return
+                return .downloading
             }
 
-            var remote = try Self.read(file)
+            var remote = try read(file)
             // Two devices saved while offline: iCloud keeps both. Fold the extra copies in too.
             for version in NSFileVersion.unresolvedConflictVersionsOfItem(at: file) ?? [] {
-                if let other = try? Self.read(version.url) {
-                    remote = remote.map { Self.merge($0, other) } ?? other
+                if let other = try? read(version.url) {
+                    remote = remote.map { merge($0, other) } ?? other
                 }
                 version.isResolved = true
             }
             try? NSFileVersion.removeOtherVersionsOfItem(at: file)
 
-            let mine = SyncFile(savedAt: Date(), savedBy: Self.deviceName,
-                                library: local(), settings: SyncedSettings.local())
-            let merged = remote.map { Self.merge(mine, $0) } ?? mine
-
-            let libraryChanged = merged.library != mine.library
-            let settingsChanged = SyncedSettings.apply(merged.settings)
-            if libraryChanged || settingsChanged { apply(merged.library, settingsChanged) }
-
+            let merged = remote.map { merge(mine, $0) } ?? mine
             if let remote, merged.sameContent(as: remote) {
-                status = "Last synced \(Self.time(remote.savedAt)) from \(remote.savedBy)"
-            } else {
-                var out = merged
-                out.savedAt = Date()
-                out.savedBy = Self.deviceName
-                try Self.write(out, to: file)
-                lastWrite = out.savedAt
-                status = "Last synced \(Self.time(out.savedAt)) from \(out.savedBy)"
+                return .synced(remote, wrote: false)
             }
+            var out = merged
+            out.savedAt = Date()
+            out.savedBy = mine.savedBy
+            try write(out, to: file)
+            return .synced(out, wrote: true)
         } catch {
-            status = "Couldn't sync: \(error.localizedDescription)"
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -130,13 +150,8 @@ final class ICloudSync: ObservableObject {
 
     // MARK: Files
 
-    /// iCloud Drive › Sonos Driver (the app's iCloud folder; Info.plist NSUbiquitousContainers
-    /// names it "Sonos Driver" in the Files app). nil when iCloud Drive is off or not entitled.
-    nonisolated static func folderURL() async -> URL? {
-        await Task.detached {
-            FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appendingPathComponent("Documents")
-        }.value
-    }
+    // iCloud Drive › Sonos Driver is the app's iCloud folder; Info.plist NSUbiquitousContainers
+    // names it "Sonos Driver" in the Files app. No container when iCloud Drive is off or not entitled.
 
     nonisolated private static func isCloudOnly(_ file: URL) -> Bool {
         guard let values = try? file.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
@@ -199,6 +214,7 @@ final class ICloudSync: ObservableObject {
 
     /// Call once at launch.
     func start() {
+        guard !Self.isTesting else { return }
         if isOn { startWatching() }
     }
 
