@@ -57,7 +57,18 @@ struct HomeView: View {
             .padding(.vertical)
         }
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
-        .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+        // Portrait: the controls sit along the bottom. Landscape (iPhone): they move to a panel
+        // on the right, so the Channels get the full height on the left.
+        .safeAreaInset(edge: .bottom) {
+            if !isLandscape { NowPlayingBar() }
+        }
+        .safeAreaInset(edge: .trailing, spacing: 0) {
+            if isLandscape {
+                NowPlayingBar()
+                    .frame(width: 340)
+                    .frame(maxHeight: .infinity)
+            }
+        }
         .toolbar {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
