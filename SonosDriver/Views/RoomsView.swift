@@ -47,11 +47,12 @@ struct RoomsView: View {
                             .padding(.vertical, 2)
                         }
                     }
-                    Button("Save as Preset", systemImage: "plus") {
+                    // Grayed out when the speakers being controlled already are a preset.
+                    Button("Save Current Speaker(s) as Preset", systemImage: "plus") {
                         presetName = ""
                         naming = true
                     }
-                    .disabled(model.selectedGroup == nil)
+                    .disabled(model.selectedGroup == nil || model.activePreset != nil)
                 } header: {
                     Text("Presets")
                 } footer: {
