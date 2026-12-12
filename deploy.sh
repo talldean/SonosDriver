@@ -9,7 +9,7 @@
 #
 # Needs Xcode 15+ (for `xcrun devicectl`), the iPhone paired with this Mac,
 # Developer Mode on, and the phone unlocked when the app launches. If it's locked, the
-# Mac says "Unlock your iPhone" every 30 seconds and keeps trying for 10 minutes
+# Mac plays the Hero ding every 30 seconds and keeps trying for 10 minutes
 # (WAIT_LIMIT=seconds to change that). Glass sound = running; Basso = gave up or failed.
 
 set -euo pipefail
@@ -129,13 +129,12 @@ fi
 green "Built. [$(now)]"
 
 # ---- 4. Install & launch -------------------------------------------------------
-# A locked phone is the usual reason these fail. Rather than give up (or sit silently), say
-# "Unlock your iPhone" out loud, wait, and try again for up to WAIT_LIMIT seconds (Dean, Dec 12).
+# A locked phone is the usual reason these fail. Rather than give up (or sit silently), play
+# the Hero ding, wait, and try again for up to WAIT_LIMIT seconds (Dean, Dec 12).
 WAIT_LIMIT="${WAIT_LIMIT:-600}"
 RETRY_EVERY=30
-nag() {
-  if command -v say >/dev/null 2>&1; then say "Unlock your iPhone" >/dev/null 2>&1 || beep Ping; else beep Ping; fi
-}
+# Hero: a ding used nowhere else here, so it only ever means "go unlock the phone".
+nag() { beep Hero; }
 install_and_launch() {
   echo "[$(now)] installing"
   xcrun devicectl device install app --device "$DEVICE_ID" --timeout 120 "$APP" || return 1
