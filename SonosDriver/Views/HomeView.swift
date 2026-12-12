@@ -419,33 +419,47 @@ struct ListenTile: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            let favorite = model.isFavorite(listen)
-            Button { model.toggleFavorite(listen) } label: {
-                Label(favorite ? "Remove from Favorites" : "Add to Favorites",
-                      systemImage: favorite ? "heart.slash" : "heart")
-            }
-            Menu("Play in…") {
-                ForEach(model.groups) { group in
-                    Button(model.name(of: group)) { model.play(listen, on: group) }
-                }
-            }
-            Menu("Genre: \(model.genre(of: listen).rawValue)") {
-                Text(model.genreReason(of: listen))
-                ForEach(Genre.pickerOrder) { genre in
-                    Button {
-                        model.setGenre(genre, for: listen)
-                    } label: {
-                        if model.genre(of: listen) == genre { Label(genre.rawValue, systemImage: "checkmark") }
-                        else { Text(genre.rawValue) }
-                    }
-                }
-            }
-            .menuOrder(.fixed)   // iOS otherwise flips the list when the menu opens upward
-            Button(role: .destructive) { model.remove(listen) } label: {
-                Label("Remove Channel", systemImage: "trash")
+        .contextMenu { ChannelMenu(listen: listen) }
+    }
+}
+
+/// The long-press menu for a Channel, the same on the home screen and in search.
+struct ChannelMenu: View {
+    @EnvironmentObject var model: AppModel
+    let listen: Listen
+    /// Search adds "Play Channel" at the top (Dean, 1.92); the home screen doesn't.
+    var play: (() -> Void)?
+
+    var body: some View {
+        if let play {
+            Button(action: play) { Label("Play Channel", systemImage: "play") }
+        }
+        let favorite = model.isFavorite(listen)
+        Button { model.toggleFavorite(listen) } label: {
+            Label(favorite ? "Remove from Favorites" : "Add to Favorites",
+                  systemImage: favorite ? "heart.slash" : "heart")
+        }
+        Menu("Play in…") {
+            ForEach(model.groups) { group in
+                Button(model.name(of: group)) { model.play(listen, on: group) }
             }
         }
+        Menu("Genre: \(model.genre(of: listen).rawValue)") {
+            Text(model.genreReason(of: listen))
+            ForEach(Genre.pickerOrder) { genre in
+                Button {
+                    model.setGenre(genre, for: listen)
+                } label: {
+                    if model.genre(of: listen) == genre { Label(genre.rawValue, systemImage: "checkmark") }
+                    else { Text(genre.rawValue) }
+                }
+            }
+        }
+        .menuOrder(.fixed)   // iOS otherwise flips the list when the menu opens upward
+        Button(role: .destructive) { model.remove(listen) } label: {
+            Label("Remove Channel", systemImage: "trash")
+        }
+
     }
 }
 

@@ -62,6 +62,12 @@ struct ChannelSearchView: View {
             }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            ChannelMenu(listen: listen) {
+                model.play(listen)
+                dismiss()
+            }
+        }
     }
 
     private struct SearchText: Identifiable {
