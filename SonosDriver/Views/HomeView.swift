@@ -189,7 +189,12 @@ struct HomeView: View {
                     }
 
                     // Genre chips, also applying to every section below.
-                    genreChips(bySource.genres)
+                    // With one genre (or none) there's nothing to choose between, so no chips.
+                    // They stay if a genre that's no longer listed is still picked, to get back to All.
+                    let genres = bySource.genres
+                    if genres.count > 1 || (genre != nil && !genres.contains { $0 == genre }) {
+                        genreChips(genres)
+                    }
 
                     if library.listens.isEmpty {
                         Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
