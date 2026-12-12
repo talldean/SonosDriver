@@ -7,6 +7,7 @@ struct SettingsView: View {
     // Sections that fold shut (Dean, 1.40). Start folded; remembered between visits.
     @State private var reportingProblem = false
     @State private var noMail = false
+    @State private var shareFile: URL?
     @AppStorage("settingsOpen.speakers") private var speakersOpen = false
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
@@ -57,6 +58,21 @@ struct SettingsView: View {
                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func reportProblem() {
+        let details = ProblemReport.details(model: model, diagnostics: diagnosticsText)
+        if MFMailComposeViewController.canSendMail() { reportingProblem = true; return }
+        guard let link = ProblemReport.mailtoURL(details: details) else { shareOrGiveUp(details); return }
+        UIApplication.shared.open(link) { opened in
+            if !opened { shareOrGiveUp(details) }
+        }
+    }
+
+    /// No mail app took it: offer the diagnostics file in the Share sheet. The alert shows only
+    /// if even that can't be made.
+    private func shareOrGiveUp(_ details: String) {
+        if let file = ProblemReport.file(details: details) { shareFile = file } else { noMail = true }
     }
 
     /// A section header that folds its section open and shut, with a turning chevron.
@@ -209,15 +225,17 @@ struct SettingsView: View {
                     .disabled(reloading)
                 }
 
-                // Report a Problem, just above Diagnostics (Dean, 1.53).
+                // Report a Problem, just above Diagnostics (Dean, 1.53). Apple Mail if it's set up,
+                // else the default mail app through a mailto link, else the Share sheet (1.54).
                 Section {
-                    Button(Messages.text(.reportProblem), systemImage: "envelope") {
-                        if MFMailComposeViewController.canSendMail() { reportingProblem = true } else { noMail = true }
-                    }
+                    Button(Messages.text(.reportProblem), systemImage: "envelope") { reportProblem() }
                 }
                 .sheet(isPresented: $reportingProblem) {
                     ReportProblemMail(details: ProblemReport.details(model: model, diagnostics: diagnosticsText))
                         .ignoresSafeArea()
+                }
+                .sheet(isPresented: Binding(get: { shareFile != nil }, set: { if !$0 { shareFile = nil } })) {
+                    if let shareFile { ShareSheet(items: [shareFile]) }
                 }
                 .alert(Messages.text(.reportNoMailTitle), isPresented: $noMail) {
                     Button(Messages.text(.ok), role: .cancel) {}

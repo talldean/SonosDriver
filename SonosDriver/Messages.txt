@@ -118,11 +118,12 @@ SonosDriver problem report
 [report.body]
 What went wrong?
 
+# Shown only if no mail app opens and the Share sheet can't be shown either.
 [report.noMail.title]
-Mail Isn't Set Up
+Couldn't Start a Report
 
 [report.noMail.body]
-To report a problem, set up an email account in the Mail app on this iPhone, then try again.
+No mail app on this iPhone could open the report. Set up an email account, then try again.
 
 # ---- Buttons -----------------------------------------------------------------
 

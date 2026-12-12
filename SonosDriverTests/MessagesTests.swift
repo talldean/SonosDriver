@@ -25,6 +25,15 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(text.contains("{"))
     }
 
+    func testReportLinkForTheDefaultMailApp() throws {
+        let url = try XCTUnwrap(ProblemReport.mailtoURL(details: String(repeating: "x", count: 5000) + " a+b & c"))
+        let text = url.absoluteString
+        XCTAssertTrue(text.hasPrefix("mailto:"))
+        XCTAssertTrue(text.contains("subject=") && text.contains("body="))
+        XCTAssertLessThan(text.count, 2500, "long diagnostics are cut so the link stays a safe length")
+        XCTAssertFalse(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery?.contains("+") ?? true)
+    }
+
     func testReadingTheFileFormat() {
         let parsed = Messages.parse("""
         # a note

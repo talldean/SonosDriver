@@ -25,6 +25,43 @@ enum ProblemReport {
     }
 }
 
+extension ProblemReport {
+    /// For phones where Apple Mail isn't set up: a mailto link, which iOS hands to the default
+    /// mail app (Gmail, Outlook, ...). Links can't carry attachments, so the details go in the
+    /// body, cut short to keep the link a safe length.
+    static func mailtoURL(details: String, limit: Int = 1500) -> URL? {
+        var short = details
+        if short.count > limit { short = String(short.prefix(limit)) + "\n…" }
+        let body = Messages.text(.reportBody) + "\n\n\n\n----\n" + short
+        var parts = URLComponents()
+        parts.scheme = "mailto"
+        parts.path = destination
+        parts.queryItems = [URLQueryItem(name: "subject", value: Messages.text(.reportSubject)),
+                            URLQueryItem(name: "body", value: body)]
+        // Mail apps read "+" as a space unless it's escaped.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return parts.url
+    }
+
+    /// The diagnostics as a file, for the Share sheet (the last resort: no mail app at all).
+    static func file(details: String) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonosDriver diagnostics.txt")
+        do { try details.write(to: url, atomically: true, encoding: .utf8) } catch { return nil }
+        return url
+    }
+}
+
+/// The Share sheet, for the diagnostics file.
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 /// Apple's email screen, filled in and ready to send.
 struct ReportProblemMail: UIViewControllerRepresentable {
     let details: String
