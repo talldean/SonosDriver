@@ -26,9 +26,9 @@ struct RoomsView: View {
                 } header: {
                     Text("Presets")
                 } footer: {
-                    Text(model.presets.isEmpty
-                         ? "Group rooms below, then save them as a preset to regroup with one tap."
-                         : "Tap a preset to regroup and set its volumes; what's playing moves with it. Tap its ••• to change its name, speakers, or volumes.")
+                    if model.presets.isEmpty {
+                        Text("Group rooms below, then save them as a preset to regroup with one tap.")
+                    }
                 }
 
                 // Groups of two or more rooms right now (tap to control, icon to edit).
@@ -350,8 +350,6 @@ struct PresetEditView: View {
                     }
                 } header: {
                     Text("Speakers and Saved Volumes")
-                } footer: {
-                    Text("These volumes are set when you tap the preset. Changing them here doesn't change the speakers now.")
                 }
                 Section {
                     Button("Delete Preset", systemImage: "trash", role: .destructive) { confirmingDelete = true }
