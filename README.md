@@ -80,6 +80,7 @@ Kept current with every change: done items come off, new ones go on.
 22. Tests: reading speaker error codes (802, 714, ...) from failed replies.
 23. Presets: "Save as Preset" is in the wrong spot.
 24. Widgets: Large and Extra large, especially for iPad.
+25. Multiple systems: what about some people with multiple systems on different wifi?
 
 ## How genres are picked
 
