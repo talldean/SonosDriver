@@ -8,6 +8,8 @@ struct SettingsView: View {
     @State private var reportingProblem = false
     @State private var noMail = false
     @State private var shareFile: URL?
+    /// The last report link handed to iOS, shown in Diagnostics (to see why a wrong app opened).
+    @State private var lastReportLink = ""
     @AppStorage("settingsOpen.speakers") private var speakersOpen = false
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
@@ -63,14 +65,10 @@ struct SettingsView: View {
     private func reportProblem() {
         let details = ProblemReport.details(model: model, diagnostics: diagnosticsText)
         if MFMailComposeViewController.canSendMail() { reportingProblem = true; return }
-        open(ProblemReport.mailLinks(details: details), details: details)
-    }
-
-    /// Tries each mail link in turn; the first app that opens takes it.
-    private func open(_ links: [URL], details: String) {
-        guard let link = links.first else { shareOrGiveUp(details); return }
+        guard let link = ProblemReport.mailtoURL(details: details) else { shareOrGiveUp(details); return }
+        lastReportLink = link.absoluteString
         UIApplication.shared.open(link) { opened in
-            if !opened { open(Array(links.dropFirst()), details: details) }
+            if !opened { shareOrGiveUp(details) }
         }
     }
 
@@ -279,6 +277,12 @@ struct SettingsView: View {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
                         }
                         #endif
+                        if !lastReportLink.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last report link").font(.caption).foregroundStyle(.secondary)
+                                Text(String(lastReportLink.prefix(160))).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         if !model.lastErrorDetail.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last error").font(.caption).foregroundStyle(.secondary)

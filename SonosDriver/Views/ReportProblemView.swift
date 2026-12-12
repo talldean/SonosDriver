@@ -27,36 +27,18 @@ enum ProblemReport {
 
 extension ProblemReport {
     /// For phones where Apple Mail isn't set up: a mailto link, which iOS hands to the default
-    /// mail app (Gmail, Outlook, ...). Links can't carry attachments, so the details go in the
+    /// mail app chosen in Settings (Dean, 1.56: use that default, never a particular app). Links can't carry attachments, so the details go in the
     /// body, cut short to keep the link a safe length.
     static func mailtoURL(details: String, limit: Int = 1500) -> URL? {
-        link(scheme: "mailto", host: nil, path: destination, to: nil, details: details, limit: limit)
-    }
-
-    /// Links to try, in order, when Apple Mail isn't set up. Gmail and Outlook are asked
-    /// directly first: a plain mailto link goes to whichever app iOS has down as the mail
-    /// handler, and on Dean's phone that was a transit app that claims mailto (1.54).
-    /// A link for an app that isn't installed simply doesn't open, and the next is tried.
-    static func mailLinks(details: String) -> [URL] {
-        [link(scheme: "googlegmail", host: "co", path: "", to: destination, details: details),
-         link(scheme: "ms-outlook", host: "compose", path: "", to: destination, details: details),
-         mailtoURL(details: details)].compactMap { $0 }
-    }
-
-    private static func link(scheme: String, host: String?, path: String, to: String?, details: String, limit: Int = 1500) -> URL? {
         var short = details
         if short.count > limit { short = String(short.prefix(limit)) + "\n…" }
         let body = Messages.text(.reportBody) + "\n\n\n\n----\n" + short
-        var parts = URLComponents()
-        parts.scheme = scheme
-        parts.host = host
-        parts.path = path
-        parts.queryItems = (to.map { [URLQueryItem(name: "to", value: $0)] } ?? [])
-            + [URLQueryItem(name: "subject", value: Messages.text(.reportSubject)),
-               URLQueryItem(name: "body", value: body)]
-        // Mail apps read "+" as a space unless it's escaped.
-        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return parts.url
+        // Built by hand in the plainest form mail apps accept (RFC 6068): everything but
+        // letters, digits and -._~ is percent-escaped, so nothing in the diagnostics can be
+        // read as part of the link.
+        let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        func escaped(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: plain) ?? "" }
+        return URL(string: "mailto:\(destination)?subject=\(escaped(Messages.text(.reportSubject)))&body=\(escaped(body))")
     }
 
     /// The diagnostics as a file, for the Share sheet (the last resort: no mail app at all).

@@ -34,11 +34,14 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery?.contains("+") ?? true)
     }
 
-    func testMailAppsAreTriedBeforeAPlainMailLink() {
-        let links = ProblemReport.mailLinks(details: "Build 1.55")
-        XCTAssertEqual(links.map(\.scheme), ["googlegmail", "ms-outlook", "mailto"])
-        XCTAssertTrue(links[0].absoluteString.hasPrefix("googlegmail://co?to="))
-        XCTAssertTrue(links[2].absoluteString.hasPrefix("mailto:\(ProblemReport.destination)?subject="))
+    func testTheReportLinkIsAPlainMailLink() throws {
+        let url = try XCTUnwrap(ProblemReport.mailtoURL(details: "Build: 1.56 · a+b & c=d?\nRooms: Kitchen + Den"))
+        XCTAssertEqual(url.scheme, "mailto")
+        let text = url.absoluteString
+        XCTAssertTrue(text.hasPrefix("mailto:\(ProblemReport.destination)?subject="))
+        let query = String(text.split(separator: "?", maxSplits: 1)[1])
+        XCTAssertEqual(query.components(separatedBy: "&").count, 2, "only subject and body; nothing in the details splits the link")
+        XCTAssertNil(query.rangeOfCharacter(from: CharacterSet(charactersIn: "+ ?#\n·")))
     }
 
     func testReadingTheFileFormat() {
