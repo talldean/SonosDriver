@@ -17,19 +17,11 @@ struct RoomsView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(model.presets) { preset in
-                                    Button {
-                                        model.applyPreset(preset)
-                                        dismiss()
-                                    } label: {
-                                        let active = preset.id == model.activePreset?.id
-                                        Text(preset.name)
-                                            .font(.subheadline.weight(.medium))
-                                            .padding(.horizontal, 14).padding(.vertical, 7)
-                                            .background(active ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
-                                            .foregroundStyle(active ? Color.white : Color.primary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu {
+                                    // A Menu with a primary action: tap applies, long-press shows this
+                                    // chip's own menu. (A .contextMenu inside a List row is taken over
+                                    // by the row, so every chip showed the first preset's menu.)
+                                    let active = preset.id == model.activePreset?.id
+                                    Menu {
                                         Text(preset.rooms.joined(separator: ", "))
                                         Button("Rename", systemImage: "pencil") {
                                             presetName = preset.name
@@ -38,7 +30,18 @@ struct RoomsView: View {
                                         Button("Delete", systemImage: "trash", role: .destructive) {
                                             model.deletePreset(preset)
                                         }
+                                    } label: {
+                                        Text(preset.name)
+                                            .font(.subheadline.weight(.medium))
+                                            .padding(.horizontal, 14).padding(.vertical, 7)
+                                            .background(active ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                                            .foregroundStyle(active ? Color.white : Color.primary)
+                                    } primaryAction: {
+                                        model.applyPreset(preset)
+                                        dismiss()
                                     }
+                                    .menuStyle(.button)
+                                    .buttonStyle(.plain)
                                 }
                             }
                             .padding(.vertical, 2)
