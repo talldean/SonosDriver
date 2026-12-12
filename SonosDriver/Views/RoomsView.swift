@@ -240,6 +240,8 @@ struct GroupSpeakersView: View {
                             get: { isIn(player) },
                             set: { on in
                                 if isPrimary {
+                                    // Turning off the only speaker changes nothing: back to Rooms.
+                                    if !on, primaryIsAlone { dismiss(); return }
                                     guard !on, let current = group, let heir = model.removePrimary(of: current) else { return }
                                     leader = heir
                                     followMembership = true
@@ -255,14 +257,9 @@ struct GroupSpeakersView: View {
                                 }
                             }
                         }
-                        .disabled(isPrimary && primaryIsAlone)
                     }
                 } header: {
                     Text("Speakers in this group")
-                } footer: {
-                    if primaryIsAlone {
-                        Text("Add another speaker before turning off \(primary.name).")
-                    }
                 }
                 if let group, !primaryIsAlone {
                     Section {
