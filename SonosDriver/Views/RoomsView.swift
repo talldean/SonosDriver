@@ -30,10 +30,12 @@ struct RoomsView: View {
                 if !multi.isEmpty {
                     Section("Current Groups") {
                         ForEach(multi) { group in
+                            let selected = group.id == model.selectedGroup?.id
                             row(title: model.name(of: group), subtitle: group.roomNames,
-                                selected: group.id == model.selectedGroup?.id,
+                                selected: selected,
                                 select: { model.select(group) }, edit: group.coordinator)
-                            if group.id == model.selectedGroup?.id { savePresetButton }
+                                .listRowSeparator(selected ? .hidden : .automatic, edges: .bottom)
+                            if selected { savePresetButton }
                         }
                     }
                 }
@@ -43,11 +45,13 @@ struct RoomsView: View {
                     ForEach(model.allPlayers) { player in
                         let group = model.groups.first { $0.members.contains { $0.name == player.name } }
                         let grouped = group.map { Set($0.members.map(\.name)).count > 1 } ?? false
+                        let selected = !grouped && group != nil && group?.id == model.selectedGroup?.id
                         row(title: player.name, subtitle: grouped ? "In \(group.map(model.name(of:)) ?? "a group")" : nil,
-                            selected: !grouped && group?.id == model.selectedGroup?.id,
+                            selected: selected,
                             select: { if let group { model.select(group) } },
                             edit: player)
-                        if !grouped, let group, group.id == model.selectedGroup?.id { savePresetButton }
+                            .listRowSeparator(selected ? .hidden : .automatic, edges: .bottom)
+                        if selected { savePresetButton }
                     }
                 } header: {
                     Text("Speakers")
@@ -104,6 +108,10 @@ struct RoomsView: View {
         }
         .accentRowButton()
         .disabled(model.activePreset != nil)
+        // One unit with the row above: no line between them, and a full-width line below
+        // (a row's line otherwise starts at its first text, which here is on the right).
+        .listRowSeparator(.hidden, edges: .top)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
     /// A preset, laid out like the group and speaker rows: tap to apply, ••• to edit its name, speakers and volumes.
