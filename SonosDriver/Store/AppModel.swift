@@ -830,78 +830,32 @@ final class AppModel: ObservableObject {
     /// The last failed play, with its URI and the speaker's error, for Settings › Diagnostics.
     @Published var lastPlayFailure = ""
 
-    /// Plays, and if the speaker refuses a playlist or track from any service (YouTube Music
-    /// answers some with UPnP error 800), tries in turn: a fresh copy from Sonos Favorites (same
-    /// item or same title) in case ours is out of date; the same item under each of the household's
-    /// other accounts for that service (a favorite saved under an old account link, sn=21, while
-    /// the working one is sn=32), through the queue and directly; and handing ours straight to
-    /// the speaker. Whatever plays is remembered. Throws the first error if nothing works, and
-    /// lists every attempt in Settings › Diagnostics.
+    /// Plays, falling back through PlayRecovery's steps when the speaker refuses. Whatever plays
+    /// is remembered. Throws the first error if nothing works, and lists every attempt in
+    /// Settings › Diagnostics.
     private func playWithRecovery(_ listen: Listen, on group: SonosGroup, generation: Int) async throws {
         recoveryLog = []
-        func log(_ line: String) { if generation == playGeneration { recoveryLog.append(line) } }
-        /// Plays and, for a favorite artist, checks that something actually started: the speaker
-        /// accepts some artist links (artist radio) and then plays nothing.
-        func checkStarted() async throws {
-            if listen.isArtist, !(await SonosController.startedPlaying(group)) { throw SonosError.nothingPlayed }
+        let recovery = PlayRecovery(
+            play: { try await SonosController.play($0, on: group) },
+            playDirectly: { try await SonosController.playDirectly($0, on: group) },
+            startedPlaying: { await SonosController.startedPlaying(group) },
+            favorites: { [self] in
+                guard let host = anyHost else { return [] }
+                return (try? await SonosController.sonosFavorites(via: host)) ?? []
+            },
+            accountVariants: { [self] listen, favorites in library.accountVariants(of: listen, also: favorites) }
+        )
+        let outcome = try await recovery.run(listen) { [self] line in
+            if generation == playGeneration { recoveryLog.append(line) }   // not a replaced play's lines
         }
-        func playChecked(_ l: Listen) async throws {
-            try await SonosController.play(l, on: group)
-            try await checkStarted()
-        }
-        func attempt(_ label: String, _ action: () async throws -> Void) async -> Bool {
-            guard !Task.isCancelled else { return false }
-            do { try await action(); log("\(label): ok"); return true }
-            catch {
-                var code = (error as? SonosError)?.upnpCode ?? "failed"
-                if case .nothingPlayed? = error as? SonosError { code = "nothing played" }
-                log("\(label): \(code)")
-                return false
-            }
-        }
-        do {
-            try await playChecked(listen)
-        } catch let firstError where listen.needsQueue || listen.isArtist {
-            try Task.checkCancellation()
-            let firstCode = (firstError as? SonosError)?.upnpCode ?? "failed"
-            log("first try: \(firstCode)")
-            var favorites: [Listen] = []
-            if let host = anyHost { favorites = (try? await SonosController.sonosFavorites(via: host)) ?? [] }
-
-            // 1. A fresh copy from Sonos Favorites (same item or same title), if it differs from ours.
-            let key = LibraryStore.identity(of: listen.uri), title = LibraryStore.titleKey(of: listen)
-            for fresh in favorites where (LibraryStore.identity(of: fresh.uri) == key || LibraryStore.titleKey(of: fresh) == title)
-                && (fresh.uri != listen.uri || fresh.metadata != listen.metadata) {
-                if await attempt("favorite copy", { try await playChecked(fresh) }) {
-                    library.replaceURI(of: listen, with: fresh)
-                    return
-                }
-            }
-            // 2. A favorite artist: other links YouTube Music may accept for it.
-            for (n, variant) in listen.artistVariants.enumerated() {
-                if await attempt("artist link \(n + 1)", { try await playChecked(variant) }) {
-                    library.replaceURI(of: listen, with: variant)
-                    lastStartedListen = variant
-                    return
-                }
-            }
-            // 3. The same item under each other account this household uses for the service (any
-            //    service: YouTube Music, SoundCloud, ...), through the queue and then directly.
-            for variant in library.accountVariants(of: listen, also: favorites) {
-                let sn = LibraryStore.queryValue("sn", in: variant.uri) ?? "?"
-                var played = await attempt("account sn=\(sn)", { try await playChecked(variant) })
-                if !played {
-                    played = await attempt("account sn=\(sn) direct", { try await SonosController.playDirectly(variant, on: group); try await checkStarted() })
-                }
-                if played {
-                    library.replaceURI(of: listen, with: variant)
-                    lastStartedListen = variant
-                    return
-                }
-            }
-            // 4. Our copy handed straight to the player (some services refuse the queue).
-            if await attempt("direct", { try await SonosController.playDirectly(listen, on: group); try await checkStarted() }) { return }
-            throw firstError
+        switch outcome {
+        case .asSaved:
+            break
+        case .favoriteCopy(let fresh):
+            library.replaceURI(of: listen, with: fresh)
+        case .otherLink(let variant):
+            library.replaceURI(of: listen, with: variant)
+            lastStartedListen = variant
         }
     }
 
