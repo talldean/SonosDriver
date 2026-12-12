@@ -183,9 +183,9 @@ struct HomeView: View {
                 if model.library.listens.isEmpty {
                     emptyState
                 } else {
-                    // Applies to every section below. Portrait only, to leave landscape's height for the Channels.
+                    // Applies to every section below, in portrait and landscape (Dean, 1.84).
                     // Hidden with a single source: "All" and that source would show the same thing.
-                    if !isLandscape, visibleSources.count > 2 {
+                    if visibleSources.count > 2 {
                         Picker("Source", selection: $source) {
                             ForEach(visibleSources) { Text($0.rawValue).tag($0) }
                         }
@@ -229,8 +229,8 @@ struct HomeView: View {
         }
     }
 
-    /// The Source filter in effect: yours in portrait, all of them in landscape (no picker there).
-    private var shownSource: SourceFilter { isLandscape ? .all : source }
+    /// The Source filter in effect, the same in portrait and landscape.
+    private var shownSource: SourceFilter { source }
 
     private func genreChips(_ genres: [Genre]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {

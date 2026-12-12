@@ -6,5 +6,5 @@ enum AppInfo {
     /// (finding speakers, watching the network, polling), which can hang the test runner.
     static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
-    static let build = "1.83 · Dec 12 · Play recovery tested"
+    static let build = "1.84 · Dec 12 · Source picker in landscape"
 }
