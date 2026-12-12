@@ -167,6 +167,39 @@ final class WidgetWhatsPlayingTests: SandboxedTestCase {
         XCTAssertEqual(np.title, "Radio")
     }
 
+    // The widget matches the app (Dean, 1.81): the same junk filter, and the same words when
+    // nothing is loaded.
+
+    func testTheWidgetLeavesOutTheSameJunkAsTheApp() {
+        XCTAssertEqual(widget(Reply.radio(name: nil, trackTitle: "wrct-hi.mp3")).title, "Radio", "a file name isn't a name")
+        XCTAssertEqual(widget(Reply.radio(name: nil, trackTitle: "wrct-hi.mp3", album: "WRCT Pittsburgh")).title, "WRCT Pittsburgh")
+        let promo = widget(Reply.radio(name: "KEXP 90.3", stream: "bump_sonic_promo"))
+        XCTAssertEqual(promo.title, "KEXP 90.3")
+        XCTAssertEqual(promo.subtitle, "", "a promo ID isn't a song")
+        XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3", trackTitle: "Come Together", creator: "The Beatles")).subtitle,
+                       "The Beatles - Come Together", "a song sent in the track fields")
+    }
+
+    func testTheWidgetSaysNothingPlayingWhenNothingIsLoaded() {
+        let np = widget((position: [:], media: [:]))
+        XCTAssertEqual(np.title, "Nothing playing")
+        XCTAssertEqual(np.subtitle, "")
+    }
+
+    func testTheAppAndWidgetAgreeOnJunkyStations() {
+        let replies = [
+            Reply.radio(name: nil, trackTitle: "wrct-hi.mp3"),
+            Reply.radio(name: "KEXP 90.3", stream: "bump_sonic_promo"),
+            Reply.radio(name: "x-sonosapi-stream:s24861?sid=254", trackTitle: "ZPSTR_CONNECTING"),
+            Reply.radio(name: "KEXP 90.3", trackTitle: "kexp128.mp3", stream: "The Beatles - Come Together"),
+        ]
+        for reply in replies {
+            let app = SonosController.describe(transport: [:], position: reply.position, media: reply.media, playMode: "", host: "192.168.1.20")
+            XCTAssertEqual(widget(reply).title, app.title)
+            XCTAssertEqual(widget(reply).subtitle, app.artist)
+        }
+    }
+
     func testTheAppAndWidgetAgreeOnAPlaylistAndAStation() {
         let playlist = Reply.playlist()
         let app = SonosController.describe(transport: [:], position: playlist.position, media: playlist.media, playMode: "", host: "192.168.1.20")

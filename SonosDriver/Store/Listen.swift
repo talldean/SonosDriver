@@ -133,8 +133,7 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     static func kind(for uri: String) -> Kind {
-        let streamPrefixes = ["x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "x-sonosapi-hls:", "aac:", "hls-radio:"]
-        if streamPrefixes.contains(where: uri.hasPrefix) { return .station }
+        if PlayingText.isStation(uri) { return .station }
         if uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
             || uri.hasPrefix("file:///jffs/settings/savedqueues")
             || trackPrefixes.contains(where: uri.hasPrefix) { return .playlist }

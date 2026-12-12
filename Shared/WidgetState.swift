@@ -47,27 +47,23 @@ extension WidgetNowPlaying {
         isQueue = (media["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
         let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
+        // The same words as the app (Shared/PlayingText): the same junk filter for station
+        // names and songs, and "Nothing playing" when nothing is loaded.
+        let lines = PlayingText.lines(sourceURI: media["CurrentURI"] ?? "", source: source, track: track)
+        title = lines.title
         if isQueue {
-            // Same rule as the app: the track on top, the playlist Channel's name under it
-            // (else the service). The widget learns the Channel from the app via the App Group.
-            title = track?.title ?? ""
+            // The track on top, the playlist Channel's name under it (else the service).
+            // The widget learns the Channel from the app via the App Group.
             let trackURI = position["TrackURI"] ?? ""
             subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
                                               title: title,
                                               service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
         } else {
-            // Radio: the station's name on top, the current song (when it sends one) below.
-            title = [source?.title, track?.title].compactMap { $0 }.first(where: Self.isName) ?? "Radio"
-            let song = track?.streamContent ?? ""
-            subtitle = Self.isName(song) ? song : ""
+            // Radio: the station's name on top, the current song (when it sends a real one) below.
+            subtitle = lines.artist
         }
         if title.isEmpty { title = "Nothing playing" }
         return track?.albumArtURI ?? source?.albumArtURI
-    }
-
-    static func isName(_ text: String?) -> Bool {
-        guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return false }
-        return !t.hasPrefix("x-") && !t.hasPrefix("ZPSTR_") && !t.contains("://")
     }
 }
 

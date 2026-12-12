@@ -144,24 +144,14 @@ struct SonosController {
             ("TuneIn route", lastTuneInRoute),
         ]
 
-        if np.isStation || !streamContent.isEmpty {
-            // Radio: the top line is always the station's name. Stations push all sorts of things into
-            // the track fields (file names, promo IDs like "bump_sonic_promo"), so only real names are used.
-            let names = [source?.title, track?.title, track?.album].compactMap { $0 }
-            np.title = names.first(where: isDisplayName) ?? "Radio"
-            // Second line: the current song, when the station sends a real one.
-            var songs = [streamContent]
-            if let creator = track?.creator, let title = track?.title,
-               isDisplayName(creator), isDisplayName(title), creator != np.title, title != np.title {
-                songs.append("\(creator) - \(title)")
-            }
-            np.artist = songs.first { isDisplayName($0) && $0 != np.title } ?? ""
-            np.album = ""
+        // The words are worked out in Shared/PlayingText, the same way the widget does.
+        let lines = PlayingText.lines(sourceURI: np.sourceURI, source: source, track: track)
+        np.title = lines.title
+        np.artist = lines.artist
+        np.album = lines.album
+        if lines.isRadio {
             np.albumArtURL = absoluteURL(source?.albumArtURI ?? track?.albumArtURI, host: host)
         } else if let track {
-            np.title = isDisplayName(track.title) ? track.title : (source?.title ?? "")
-            np.artist = track.creator ?? ""
-            np.album = track.album ?? ""
             np.albumArtURL = absoluteURL(track.albumArtURI ?? source?.albumArtURI, host: host)
         }
         return np
@@ -389,21 +379,10 @@ struct SonosController {
 
     /// Whether text is fit to show as a name, rather than an identifier the speaker or station leaked:
     /// URIs, file names ("wrct-hi.mp3"), promo/bumper IDs ("bump_sonic_promo"), Sonos status codes.
-    static func isDisplayName(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty || t.hasPrefix("x-") || t.hasPrefix("ZPSTR_") || t.contains("://") { return false }
-        if looksLikeStreamName(t) { return false }
-        if !t.contains(" ") && t.contains("_") { return false }   // snake_case IDs
-        return true
-    }
+    static func isDisplayName(_ text: String) -> Bool { PlayingText.isDisplayName(text) }
 
     /// True for titles that are really a stream's file name, like "wrct-hi.mp3".
-    static func looksLikeStreamName(_ title: String) -> Bool {
-        let lower = title.lowercased()
-        guard !lower.contains(" ") else { return false }
-        return [".mp3", ".aac", ".m3u", ".m3u8", ".pls", ".ogg", ".flac", ".asx", "/stream", ".aacp"]
-            .contains { lower.hasSuffix($0) || lower.contains($0 + "?") }
-    }
+    static func looksLikeStreamName(_ title: String) -> Bool { PlayingText.looksLikeStreamName(title) }
 
     private static func absoluteURL(_ string: String?, host: String) -> URL? {
         guard let string, !string.isEmpty else { return nil }
