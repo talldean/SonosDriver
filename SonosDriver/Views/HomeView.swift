@@ -22,7 +22,7 @@ struct HomeView: View {
         let genre = model.genreFilter   // nil = All genres
         let library = bySource.filtered(by: genre)
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
                 if !isLandscape {
                     roomHeader
                         .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
@@ -31,13 +31,16 @@ struct HomeView: View {
                 if model.library.listens.isEmpty {
                     emptyState
                 } else {
-                    // Applies to every section below.
-                    Picker("Source", selection: $source) {
-                        ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                    // Applies to every section below. In landscape it folds into a menu at the
+                    // start of the genre row, to leave the height for the Channels.
+                    if !isLandscape {
+                        Picker("Source", selection: $source) {
+                            ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .padding(.horizontal)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .padding(.horizontal)
 
                     // Genre chips, also applying to every section below.
                     genreChips(bySource.genres)
@@ -199,9 +202,27 @@ struct HomeView: View {
     }
 
     /// All / Jazz / Rock / … — only genres you have something in (for the current source).
+    /// Landscape: the Source picker as a menu chip ("YouTube Music ▾").
+    private var sourceMenu: some View {
+        Menu {
+            Picker("Source", selection: $source) {
+                ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+            }
+        } label: {
+            Label(source == .all ? "All Sources" : source.rawValue, systemImage: "chevron.down")
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.secondary.opacity(0.2), in: Capsule())
+        }
+        .padding(.trailing, 6)
+    }
+
     private func genreChips(_ genres: [Genre]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {
+                if isLandscape && visibleSources.count > 1 { sourceMenu }
                 chip("All", selected: model.genreFilter == nil) { model.genreFilter = nil }
                 ForEach(genres) { g in
                     chip(g.rawValue, selected: model.genreFilter == g) {
