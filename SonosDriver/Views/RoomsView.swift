@@ -90,9 +90,17 @@ struct RoomsView: View {
 
     /// Sits right under the speaker or group being controlled. Grayed out when it already is a preset.
     private var savePresetButton: some View {
-        Button("Save as Preset", systemImage: "plus") {
+        Button {
             presetName = ""
             naming = true
+        } label: {
+            // Right-justified, with a ↳ arrow pointing back at the row above.
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.turn.down.right")
+                Text("Save as Preset")
+            }
+            .contentShape(Rectangle())
         }
         .accentRowButton()
         .disabled(model.activePreset != nil)
