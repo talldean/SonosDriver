@@ -25,17 +25,6 @@ struct RoomsView: View {
                     }
                 }
 
-                // Its own button, just below the presets. Grayed out when the speakers being
-                // controlled already are a preset.
-                Section {
-                    Button("Save Current Speaker(s) as Preset", systemImage: "plus") {
-                        presetName = ""
-                        naming = true
-                    }
-                    .accentRowButton()
-                    .disabled(model.selectedGroup == nil || model.activePreset != nil)
-                }
-
                 // Groups of two or more rooms right now (tap to control, icon to edit).
                 let multi = model.groups.filter { Set($0.members.map(\.name)).count > 1 }
                 if !multi.isEmpty {
@@ -44,6 +33,7 @@ struct RoomsView: View {
                             row(title: model.name(of: group), subtitle: group.roomNames,
                                 selected: group.id == model.selectedGroup?.id,
                                 select: { model.select(group) }, edit: group.coordinator)
+                            if group.id == model.selectedGroup?.id { savePresetButton }
                         }
                     }
                 }
@@ -57,6 +47,7 @@ struct RoomsView: View {
                             selected: !grouped && group?.id == model.selectedGroup?.id,
                             select: { if let group { model.select(group) } },
                             edit: player)
+                        if !grouped, let group, group.id == model.selectedGroup?.id { savePresetButton }
                     }
                 } header: {
                     Text("Speakers")
@@ -95,6 +86,16 @@ struct RoomsView: View {
                 PresetEditView(preset: preset)
             }
         }
+    }
+
+    /// Sits right under the speaker or group being controlled. Grayed out when it already is a preset.
+    private var savePresetButton: some View {
+        Button("Save as Preset", systemImage: "plus") {
+            presetName = ""
+            naming = true
+        }
+        .accentRowButton()
+        .disabled(model.activePreset != nil)
     }
 
     /// A preset, laid out like the group and speaker rows: tap to apply, ••• to edit its name, speakers and volumes.
