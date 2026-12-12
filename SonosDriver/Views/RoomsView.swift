@@ -55,8 +55,6 @@ struct RoomsView: View {
                     }
                 } header: {
                     Text("Speakers")
-                } footer: {
-                    Text("Tap to control a speaker (or the group it's in). Tap its speaker icon to build a group around it.")
                 }
 
                 Section {
