@@ -147,3 +147,63 @@ final class AudibleAutoAddTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.first?.isFavorite, true)
     }
 }
+
+/// Grouping presets: saving, renaming, deleting, who leads, and the join volume cap.
+final class GroupPresetTests: XCTestCase {
+    private var saved: Data?
+
+    override func setUp() {
+        super.setUp()
+        saved = UserDefaults.standard.data(forKey: GroupPresets.key)
+        UserDefaults.standard.removeObject(forKey: GroupPresets.key)
+    }
+
+    override func tearDown() {
+        UserDefaults.standard.set(saved, forKey: GroupPresets.key)
+        super.tearDown()
+    }
+
+    func testSaveRenameDelete() {
+        let downstairs = GroupPresets.save(name: " Downstairs ", rooms: ["Kitchen", "Living Room", "Kitchen"])
+        XCTAssertEqual(downstairs?.name, "Downstairs", "trimmed")
+        XCTAssertEqual(downstairs?.rooms, ["Kitchen", "Living Room"], "no repeats, order kept")
+        GroupPresets.save(name: "Whole house", rooms: ["Kitchen", "Office", "Bedroom"])
+        XCTAssertEqual(GroupPresets.all.map(\.name), ["Downstairs", "Whole house"])
+
+        GroupPresets.rename(downstairs!.id, to: "Main floor")
+        XCTAssertEqual(GroupPresets.all.first?.name, "Main floor")
+        XCTAssertEqual(GroupPresets.all.first?.rooms, ["Kitchen", "Living Room"], "rename keeps the rooms")
+
+        GroupPresets.delete(downstairs!.id)
+        XCTAssertEqual(GroupPresets.all.map(\.name), ["Whole house"])
+    }
+
+    func testSavingTheSameNameReplacesTheRooms() {
+        GroupPresets.save(name: "Downstairs", rooms: ["Kitchen"])
+        GroupPresets.save(name: "downstairs", rooms: ["Kitchen", "Den"])
+        XCTAssertEqual(GroupPresets.all.count, 1)
+        XCTAssertEqual(GroupPresets.all.first?.rooms, ["Kitchen", "Den"])
+    }
+
+    func testEmptyNameOrNoRoomsIsNotSaved() {
+        XCTAssertNil(GroupPresets.save(name: "  ", rooms: ["Kitchen"]))
+        XCTAssertNil(GroupPresets.save(name: "Nothing", rooms: []))
+        XCTAssertTrue(GroupPresets.all.isEmpty)
+    }
+
+    func testThePlayingGroupKeepsItsMusic() {
+        let rooms = ["Kitchen", "Office", "Den"]
+        XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: ["Office", "Bedroom"], playingLeader: "Office"), "Office",
+                       "the playing leader stays leader")
+        XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: ["Bedroom", "Den"], playingLeader: "Bedroom"), "Den",
+                       "a preset room already playing takes over")
+        XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: ["Bedroom"], playingLeader: "Bedroom"), "Kitchen")
+        XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: nil, playingLeader: nil), "Kitchen", "nothing playing")
+    }
+
+    func testJoinVolumeCap() {
+        XCTAssertEqual(GroupPresets.cappedVolume(current: 70, cap: 40), 40)
+        XCTAssertNil(GroupPresets.cappedVolume(current: 25, cap: 40), "quieter speakers are left alone")
+        XCTAssertNil(GroupPresets.cappedVolume(current: 90, cap: 0), "0 means no limit")
+    }
+}

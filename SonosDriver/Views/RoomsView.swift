@@ -5,10 +5,56 @@ struct RoomsView: View {
     @Environment(\.dismiss) private var dismiss
     /// The group whose speakers are being edited (by coordinator, since group IDs change when regrouping).
     @State private var editing: SonosPlayer?
+    @State private var naming = false          // "Save as Preset" name prompt
+    @State private var renaming: GroupPreset?
+    @State private var presetName = ""
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    if !model.presets.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(model.presets) { preset in
+                                    Button {
+                                        model.applyPreset(preset)
+                                        dismiss()
+                                    } label: {
+                                        Text(preset.name)
+                                            .font(.subheadline.weight(.medium))
+                                            .padding(.horizontal, 14).padding(.vertical, 7)
+                                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Text(preset.rooms.joined(separator: ", "))
+                                        Button("Rename", systemImage: "pencil") {
+                                            presetName = preset.name
+                                            renaming = preset
+                                        }
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            model.deletePreset(preset)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    Button("Save as Preset", systemImage: "plus") {
+                        presetName = ""
+                        naming = true
+                    }
+                    .disabled(model.selectedGroup == nil)
+                } header: {
+                    Text("Presets")
+                } footer: {
+                    Text(model.presets.isEmpty
+                         ? "Group rooms below, then save them as a preset to regroup with one tap."
+                         : "Tap a preset to regroup; what's playing moves with it. Long-press to rename or delete.")
+                }
+
                 Section("Control") {
                     ForEach(model.groups) { group in
                         let isSelected = group.id == model.selectedGroup?.id
@@ -53,6 +99,18 @@ struct RoomsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .refreshable { await model.refreshGroups() }
+            .alert("Save as Preset", isPresented: $naming) {
+                TextField("Name, like Downstairs", text: $presetName)
+                Button("Save") { model.savePreset(named: presetName) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Saves the rooms in \(model.selectedGroup?.displayName ?? "this group").")
+            }
+            .alert("Rename Preset", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Name", text: $presetName)
+                Button("Save") { if let renaming { model.renamePreset(renaming, to: presetName) } }
+                Button("Cancel", role: .cancel) {}
+            }
             .sheet(item: $editing) { coordinator in
                 GroupSpeakersView(coordinator: coordinator)
                     .presentationDetents([.medium, .large])

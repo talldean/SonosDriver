@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var reloadResult: String?
 
     @State private var copiedDiagnostics = false
+    @AppStorage(GroupPresets.maxJoinVolumeKey) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
@@ -102,6 +103,17 @@ struct SettingsView: View {
                     Text("Genres")
                 } footer: {
                     Text("Turning off a Genre hides it everywhere until you turn it back on here.")
+                }
+
+                Section {
+                    Picker("Max volume when joining a group", selection: $maxJoinVolume) {
+                        Text("No limit").tag(0)
+                        ForEach([10, 20, 30, 40, 50, 60, 70, 80], id: \.self) { Text("\($0)").tag($0) }
+                    }
+                } header: {
+                    Text("Grouping")
+                } footer: {
+                    Text("A speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder. Speakers already in the group aren't changed.")
                 }
 
                 Section("Diagnostics") {

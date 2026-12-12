@@ -877,11 +877,89 @@ final class AppModel: ObservableObject {
             do {
                 if include {
                     try await SonosController.join(player, to: coordinator)
+                    await capJoinVolume(player)
                 } else {
                     try await SonosController.ungroup(player)
                 }
                 try? await Task.sleep(for: .milliseconds(600))
                 await refreshGroups()
+            } catch { report(error) }
+        }
+    }
+
+    /// A speaker that just joined a group is turned down to the "max volume when joining" setting.
+    private func capJoinVolume(_ player: SonosPlayer) async {
+        guard let current = try? await SonosController.playerVolume(player),
+              let capped = GroupPresets.cappedVolume(current: current.0, cap: GroupPresets.maxJoinVolume) else { return }
+        try? await SonosController.setPlayerVolume(player, capped)
+    }
+
+    // MARK: Grouping presets
+
+    @Published var presets: [GroupPreset] = GroupPresets.all
+
+    /// Saves the selected group's rooms as a preset.
+    func savePreset(named name: String) {
+        guard let group = selectedGroup else { return }
+        let rooms = [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name }
+        GroupPresets.save(name: name, rooms: rooms)
+        presets = GroupPresets.all
+    }
+
+    func renamePreset(_ preset: GroupPreset, to name: String) {
+        GroupPresets.rename(preset.id, to: name)
+        presets = GroupPresets.all
+    }
+
+    func deletePreset(_ preset: GroupPreset) {
+        GroupPresets.delete(preset.id)
+        presets = GroupPresets.all
+    }
+
+    /// Regroups the speakers to match the preset. Whatever the selected group is playing moves
+    /// along with them; if nothing is playing, it only regroups (it never starts music).
+    func applyPreset(_ preset: GroupPreset) {
+        Task {
+            await refreshGroups()
+            let players = allPlayers
+            let wanted = preset.rooms.compactMap { name in players.first { $0.name == name } }
+            guard !wanted.isEmpty else { return }
+            let wantedNames = wanted.map(\.name)
+            let playing = selectedGroup.flatMap { nowPlaying.isPlaying ? $0 : nil }
+            guard let leaderName = GroupPresets.leader(for: wantedNames, playingGroup: playing?.members.map(\.name),
+                                                       playingLeader: playing?.coordinator.name),
+                  let leader = wanted.first(where: { $0.name == leaderName }) else { return }
+            do {
+                if let playing {
+                    // Keep the music: the new leader takes over the playing group.
+                    if playing.coordinator.name != leader.name {
+                        if !playing.members.contains(where: { $0.name == leader.name }) {
+                            try await SonosController.join(leader, to: playing.coordinator)
+                            await capJoinVolume(leader)
+                            try? await Task.sleep(for: .milliseconds(600))
+                        }
+                        try await SonosController.handOff(from: playing.coordinator, to: leader)
+                        try? await Task.sleep(for: .milliseconds(800))
+                    }
+                } else if let current = groups.first(where: { $0.members.contains { $0.name == leader.name } }),
+                          current.coordinator.name != leader.name {
+                    try await SonosController.ungroup(leader)   // lead its own group
+                    try? await Task.sleep(for: .milliseconds(600))
+                }
+                await refreshGroups()
+                let leaderGroup = groups.first { $0.coordinator.name == leader.name }
+                let members = Set(leaderGroup?.members.map(\.name) ?? [leader.name])
+                for player in wanted where !members.contains(player.name) {
+                    try await SonosController.join(player, to: leader)
+                    await capJoinVolume(player)
+                }
+                for player in leaderGroup?.members ?? [] where !wantedNames.contains(player.name) {
+                    try await SonosController.ungroup(player)
+                }
+                selectedRoomName = leader.name
+                try? await Task.sleep(for: .milliseconds(800))
+                await refreshGroups()
+                await refreshNowPlaying()
             } catch { report(error) }
         }
     }
