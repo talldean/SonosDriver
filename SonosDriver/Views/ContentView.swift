@@ -23,6 +23,27 @@ struct ContentView: View {
                         Button("Try Again") { Task { await model.connect() } }
                             .buttonStyle(.borderedProminent)
                     }
+                case .notOnWiFi:
+                    ContentUnavailableView {
+                        Label("You're not on your home Wi‑Fi", systemImage: "wifi.slash")
+                    } description: {
+                        Text("Your Sonos speakers are only reachable on your home Wi‑Fi. This will reconnect by itself when you're back on it.")
+                    } actions: {
+                        Button("Try Again") { Task { await model.connect() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                case .localNetworkDenied:
+                    ContentUnavailableView {
+                        Label("Local Network is off", systemImage: "lock.shield")
+                    } description: {
+                        Text("iPhone is blocking SonosDriver from finding your speakers. In Settings, turn on Local Network for SonosDriver, then come back.")
+                    } actions: {
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("Try Again") { Task { await model.connect() } }
+                    }
                 case .connected:
                     // HomeView draws the room name itself, as a big tappable header that opens Rooms.
                     HomeView(showRooms: $showRooms)
@@ -70,6 +91,15 @@ struct ContentView: View {
             } else {
                 Text("\(listen.service) wouldn't play “\(listen.title)”. It may have been removed or made private, or it may belong to a different account linked to your Sonos.\n\nIf it doesn't play in the Sonos app either, it's gone and you can remove it here.")
             }
+        }
+        .alert(Text(model.signInNeeded.map { "\($0.service) needs you to sign in again" } ?? ""), isPresented: Binding(
+            get: { model.signInNeeded != nil },
+            set: { if !$0 { model.signInNeeded = nil } }
+        ), presenting: model.signInNeeded) { _ in
+            Button("Open Sonos App") { model.openSonosApp() }
+            Button("Cancel", role: .cancel) {}
+        } message: { listen in
+            Text("Sonos couldn't play “\(listen.title)” because your \(listen.service) sign‑in on Sonos has expired.\n\nIn the Sonos app, play anything from \(listen.service) and sign in when it asks. Then try again here.")
         }
         .alert("Sonos", isPresented: Binding(
             get: { model.lastError != nil },

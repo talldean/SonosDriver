@@ -33,6 +33,7 @@ struct SettingsView: View {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
         if !model.lastPlayFailure.isEmpty { parts.append("Last failed play:\n" + model.lastPlayFailure) }
+        if !model.lastErrorDetail.isEmpty { parts.append("Last error:\n" + model.lastErrorDetail) }
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
         return parts.joined(separator: "\n\n")
@@ -220,6 +221,12 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        if !model.lastErrorDetail.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last error").font(.caption).foregroundStyle(.secondary)
+                                Text(model.lastErrorDetail).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         if !SonosController.lastSkippedFavorites.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)

@@ -2,5 +2,5 @@ import Foundation
 
 /// Shown in Settings › Diagnostics so Dean can confirm which build is running.
 enum AppInfo {
-    static let build = "1.44 · Dec 12 · Volume Limits folds"
+    static let build = "1.45 · Dec 12 · Error states"
 }

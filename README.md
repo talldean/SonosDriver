@@ -70,17 +70,16 @@ Kept current with every change: done items come off, new ones go on.
 12. Alarms and sleep timer: wake up to a Channel and fade out at night.
 13. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
 14. Backup and sync: automatic iCloud sync (needs a paid dev account for the iCloud capability). Manual backup to Files/iCloud Drive shipped in 1.29.
-15. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
-16. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly. 1.31: the widget reads presets and Max volume from a shared store; it becomes truly shared once the app is signed with the paid team.
-17. Feedback: Report a bug functionality/feedback somewhere.
-18. YouTube Music: Add a shuffle for YouTube playlists.
-19. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.
-20. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
-21. Tests: Sonos Favorites import notes shown in Diagnostics.
-22. Tests: reading speaker error codes (802, 714, ...) from failed replies.
-23. Presets: "Save as Preset" is in the wrong spot.
-24. Widgets: Large and Extra large, especially for iPad.
-25. Multiple systems: what about some people with multiple systems on different wifi?
+15. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly. 1.31: the widget reads presets and Max volume from a shared store; it becomes truly shared once the app is signed with the paid team.
+16. Feedback: Report a bug functionality/feedback somewhere.
+17. YouTube Music: Add a shuffle for YouTube playlists.
+18. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.
+19. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
+20. Tests: Sonos Favorites import notes shown in Diagnostics.
+21. Tests: reading speaker error codes (802, 714, ...) from failed replies.
+22. Presets: "Save as Preset" is in the wrong spot.
+23. Widgets: Large and Extra large, especially for iPad.
+24. Multiple systems: what about some people with multiple systems on different wifi?
 
 ## How genres are picked
 
