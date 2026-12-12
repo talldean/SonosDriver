@@ -27,7 +27,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("You're not on your home Wi‑Fi", systemImage: "wifi.slash")
                     } description: {
-                        Text("Your Sonos speakers are only reachable on your home Wi‑Fi. This will reconnect by itself when you're back on it.")
+                        Text("Your Sonos speakers are only reachable on your home Wi‑Fi. This will reconnect automatically when you're back on your home Wi‑Fi.")
                     } actions: {
                         Button("Try Again") { Task { await model.connect() } }
                             .buttonStyle(.borderedProminent)
