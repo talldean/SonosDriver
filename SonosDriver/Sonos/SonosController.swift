@@ -170,6 +170,15 @@ struct SonosController {
             ("RequestedCount", "500"),
             ("SortCriteria", ""),
         ])
+        let read = readFavorites(from: result, host: host)
+        lastSkippedFavorites = read.notes
+        return read.listens
+    }
+
+    /// Turns the speaker's reply to "list Sonos Favorites" into channels, plus the notes shown
+    /// in Settings › Diagnostics: a count line first, then one note per favorite that was
+    /// skipped or needed special handling. Split from the network call so tests can cover it.
+    static func readFavorites(from result: [String: String], host: String) -> (listens: [Listen], notes: [String]) {
         var skipped: [String] = []
         let items = DIDLParser.parse(result["Result"] ?? "")
         // Which account (sn) each service's favorites use, most common first, for artists below.
@@ -209,8 +218,7 @@ struct SonosController {
             return listen
         }
         let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
-        lastSkippedFavorites = ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped
-        return listens
+        return (listens, ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped)
     }
 
     /// A playable container link for a favorite artist, built from its item ID and account token

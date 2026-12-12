@@ -1010,37 +1010,10 @@ final class AppModel: ObservableObject {
         var result = ImportResult()
         guard let host = anyHost,
               let favorites = try? await SonosController.sonosFavorites(via: host) else { return result }
-        var notes: [String] = []
-        func note(_ l: Listen, _ outcome: String) {
-            let sid = LibraryStore.queryValue("sid", in: l.uri) ?? "?"
-            notes.append("\(l.title) — \(outcome)\n  sid \(sid), \(l.service), \(l.kind.rawValue)\n  uri: \(l.uri)")
-        }
-        let unique = LibraryStore.withoutDuplicates(favorites)
-        for listen in favorites where !unique.contains(where: { $0.uri == listen.uri && $0.title == listen.title }) {
-            note(listen, "skipped: saved twice in Sonos Favorites")
-        }
-        for listen in unique {
-            if listen.kind == .other || listen.isDiscontinued { continue }   // already noted when read
-            if let existing = library.listen(listen.uri) {
-                if existing.isFavorite {
-                    note(listen, "already a favorite: \(existing.title) (\(existing.service), \(existing.effectiveGenre.rawValue))")
-                    continue
-                }
-                // Already here from playing it (Recent), but not a favorite yet: make it one,
-                // keeping its history. Before 0.84 these were skipped as "not new".
-                library.upsert(existing, favorite: true, fromSonos: true)
-                note(listen, "promoted: was here from playing it, now a favorite")
-            } else if library.hasFavorite(titled: listen) {
-                note(listen, "already a favorite with the same title and source")
-                continue
-            } else {
-                library.upsert(listen, favorite: true, fromSonos: true)
-                note(listen, "added")
-            }
-            result.added += 1
-            if listen.learnsGenreFromArtists && listen.kind == .playlist { result.awaitingGenre += 1 }
-        }
-        SonosController.lastSkippedFavorites += notes
+        let imported = library.importFavorites(favorites)
+        result.added = imported.added
+        result.awaitingGenre = imported.awaitingGenre
+        SonosController.lastSkippedFavorites += imported.notes
         return result
     }
 
