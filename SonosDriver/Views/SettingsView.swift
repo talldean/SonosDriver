@@ -124,7 +124,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    volumeSlider("Max volume", value: $maxVolume) { new in
+                    volumeSlider("Max volume for this app", value: $maxVolume) { new in
                         // The join cap can never be above the max.
                         let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
                         if join > new { maxJoinVolume = new }
@@ -133,7 +133,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Volume")
                 } footer: {
-                    Text("Max volume: no speaker is set above this from the app or the Lock Screen, and anything louder (from the widget or the Sonos app) is turned down while the app is open. Max volume when joining a group: a speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder; it can't be above Max volume. All the way up means no limit.")
+                    Text("Max volume for this app: no speaker is set above this from the app or the Lock Screen, and anything louder (from the widget or the Sonos app) is turned down while the app is open. Max volume when joining a group: a speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder; it can't be above Max volume for this app. All the way up means no limit.")
                 }
 
                 Section("Diagnostics") {
