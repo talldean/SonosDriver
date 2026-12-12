@@ -200,13 +200,15 @@ struct HomeView: View {
                             .padding(.horizontal)
                         }
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
+                        // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
+                        .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
                     }
 
                     // Genre chips, also applying to every section below.
                     // With one genre (or none) there's nothing to choose between, so no chips.
                     // They stay if a genre that's no longer listed is still picked, to get back to All.
                     let genres = bySource.genres
-                    if genres.count > 1 || (genre != nil && !genres.contains { $0 == genre }) {
+                    if showsGenreChips(genres, picked: genre) {
                         genreChips(genres)
                     }
 
@@ -239,6 +241,10 @@ struct HomeView: View {
 
     /// The Source filter in effect, the same in portrait and landscape.
     private var shownSource: SourceFilter { source }
+
+    private func showsGenreChips(_ genres: [Genre], picked genre: Genre?) -> Bool {
+        genres.count > 1 || (genre != nil && !genres.contains { $0 == genre })
+    }
 
     private func genreChips(_ genres: [Genre]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
