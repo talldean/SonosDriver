@@ -201,13 +201,23 @@ struct LibraryStore {
     /// Sonos Favorites with repeats dropped: the same item under another account link or flags,
     /// or the same title from the same service. The first one wins.
     static func withoutDuplicates(_ favorites: [Listen]) -> [Listen] {
+        splitDuplicates(favorites).kept
+    }
+
+    /// The same, also giving the repeats that were dropped (an exact copy counts too).
+    static func splitDuplicates(_ favorites: [Listen]) -> (kept: [Listen], dropped: [Listen]) {
         var seen = Set<String>()
-        return favorites.filter { l in
+        var kept: [Listen] = [], dropped: [Listen] = []
+        for l in favorites {
             let keys = [matchKey(of: TuneIn.normalized(l)), "title|" + titleKey(of: l)]
-            if keys.contains(where: seen.contains) { return false }
-            seen.formUnion(keys)
-            return true
+            if keys.contains(where: seen.contains) {
+                dropped.append(l)
+            } else {
+                seen.formUnion(keys)
+                kept.append(l)
+            }
         }
+        return (kept, dropped)
     }
 
     /// Whether the library already has a favorite with this service and title.
@@ -663,10 +673,8 @@ extension LibraryStore {
             let sid = LibraryStore.queryValue("sid", in: l.uri) ?? "?"
             notes.append("\(l.title) — \(outcome)\n  sid \(sid), \(l.service), \(l.kind.rawValue)\n  uri: \(l.uri)")
         }
-        let unique = LibraryStore.withoutDuplicates(favorites)
-        for listen in favorites where !unique.contains(where: { $0.uri == listen.uri && $0.title == listen.title }) {
-            note(listen, "skipped: saved twice in Sonos Favorites")
-        }
+        let (unique, repeats) = LibraryStore.splitDuplicates(favorites)
+        for listen in repeats { note(listen, "skipped: saved twice in Sonos Favorites") }
         for listen in unique {
             if listen.kind == .other || listen.isDiscontinued { continue }   // already noted when read
             if let existing = self.listen(listen.uri) {

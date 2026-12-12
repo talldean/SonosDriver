@@ -134,6 +134,17 @@ final class FavoritesImportNotesTests: SandboxedTestCase {
         XCTAssertEqual(store.listens.map(\.uri), [first.uri], "the first one wins")
     }
 
+    func testAnExactCopySavedTwiceIsNotedToo() {
+        var store = library()
+        let mix = Fixture.playlist("abc", "Mix")
+        let result = store.importFavorites([mix, mix])   // same title, same link
+        XCTAssertEqual(result.added, 1)
+        XCTAssertEqual(result.notes.count, 2)
+        XCTAssertTrue(result.notes[0].hasPrefix("Mix — skipped: saved twice in Sonos Favorites"), result.notes[0])
+        XCTAssertTrue(result.notes[1].hasPrefix("Mix — added"), result.notes[1])
+        XCTAssertEqual(store.listens.count, 1)
+    }
+
     func testPlaylistsThatLearnTheirGenreLaterAreCounted() {
         var store = library()
         let result = store.importFavorites([Fixture.playlist("abc", "Mix"), Fixture.station("s24861", "KEXP")])
