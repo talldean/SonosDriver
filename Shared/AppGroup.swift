@@ -6,8 +6,8 @@ import Foundation
 enum AppGroup {
     static let id = "group.com.talldean.SonosDriver"
 
-    /// Settings the widget needs too: grouping presets and the volume caps.
-    static let sharedKeys = ["groupPresets", "maxJoinVolume", "maxVolume"]
+    /// Settings the widget needs too: grouping presets, the volume caps, and the Channel each room last started.
+    static let sharedKeys = ["groupPresets", "maxJoinVolume", "maxVolume", "startedChannels"]
 
     /// The shared store. The first use copies the shared settings over from the app's
     /// old private store (builds up to 1.30 kept them there).

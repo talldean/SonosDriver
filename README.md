@@ -65,7 +65,7 @@ Kept current with every change: done items come off, new ones go on.
 7. Landscape mode on a phone
 8. iPad: portrait and landscape
 9. Audible Import: can we do better?
-10. Soul Jazz, Anjuna: show playlist and track names in the title. 1.33: Now Playing and the Lock Screen show the track as the title and the Channel as the subtitle; the Home Screen widget still shows the artist.
+10. Soul Jazz, Anjuna: show playlist and track names in the title. 1.34: the track is the title and the Channel is the subtitle in Now Playing, on the Lock Screen and in the widget, for Channels the app started. The widget gets the Channel name only once the app is on the paid team (App Group); until then it shows the service.
 11. Youtube Music: can I import favorites from there somehow?
 12. Widgets: see if paid dev account can do better for play/lag/widget start.
 13. Larger widget that enables room selection?

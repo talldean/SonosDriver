@@ -478,24 +478,22 @@ final class AppModel: ObservableObject {
         return "\(index + 1) of \(favorites.count)"
     }
 
-    /// The line under the title in Now Playing and on the Lock Screen. For a playlist, whose
-    /// title is the current track, it's the Channel's name ("Soul Jazz"), so you can see which
-    /// Channel is on. For a station (the title is already its name), or a Channel the app
-    /// doesn't know, it's the service ("TuneIn Radio").
+    /// The line under the title in Now Playing, on the Lock Screen and in the widget (one rule,
+    /// ChannelMemory.subtitle). For a playlist, whose title is the current track, it's the
+    /// Channel's name ("Soul Jazz"). For a station (the title is already its name), or a
+    /// Channel the app didn't start, it's the service ("TuneIn Radio").
     var nowPlayingSubtitle: String {
-        if !nowPlaying.isStation, let channel = Self.channelName(
-            library.listens.first(where: isCurrent)?.title ?? lastStartedListen.flatMap { isCurrent($0) ? $0.title : nil },
-            title: nowPlaying.title) {
-            return channel
-        }
-        return nowPlayingSource
+        ChannelMemory.subtitle(channel: nowPlayingChannel, title: nowPlaying.title, service: nowPlayingSource)
     }
 
-    /// The Channel's name to show under a track, or nil when it would only repeat the title.
-    nonisolated static func channelName(_ channel: String?, title: String) -> String? {
-        guard let channel = channel?.trimmingCharacters(in: .whitespaces), !channel.isEmpty,
-              channel.localizedCaseInsensitiveCompare(title) != .orderedSame else { return nil }
-        return channel
+    /// The playlist Channel playing now, or nil for a station or one the app can't name.
+    /// The queue doesn't say which playlist filled it, so this is the Channel the app started in
+    /// this room (remembered across restarts and room switches).
+    var nowPlayingChannel: String? {
+        guard !nowPlaying.isStation, !nowPlaying.sourceURI.isEmpty else { return nil }
+        if let listen = library.listens.first(where: isCurrent), listen.kind != .station { return listen.title }
+        guard nowPlaying.isQueue, let room = selectedGroup?.coordinator.name else { return nil }
+        return ChannelMemory.channel(inRoom: room, trackURI: nowPlaying.trackURI)
     }
 
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
@@ -508,11 +506,7 @@ final class AppModel: ObservableObject {
         if service == "Other", !nowPlaying.trackURI.isEmpty {
             service = Listen.service(uri: nowPlaying.trackURI, metadata: "", hint: "")
         }
-        switch service {
-        case "TuneIn": return "TuneIn Radio"
-        case "Other": return ""
-        default: return service
-        }
+        return SonosServices.label(service)
     }
 
     /// Track skip only means something for playlists; stations hide those buttons.
@@ -601,6 +595,7 @@ final class AppModel: ObservableObject {
         if listen.isArtist { unplayable = listen; return }
         if let target { select(target) }
         if !keepContext || playContext == nil { playContext = currentFilters }
+        ChannelMemory.remember(title: listen.title, service: listen.service, room: group.coordinator.name)
         recordWhenListenedTo(listen)
         pendingBind = (listen, nowPlaying.sourceURI)
         lastStartedListen = listen

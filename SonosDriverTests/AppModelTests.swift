@@ -223,15 +223,34 @@ final class FavoriteStepTests: SandboxedTestCase {
 }
 #endif
 
-/// The line under a playlist's track: the Channel's name (TODO #10).
-final class ChannelSubtitleTests: XCTestCase {
+/// The line under a playlist's track: the Channel's name (TODO #10), the same in every place.
+final class ChannelSubtitleTests: SandboxedTestCase {
     func testShowsTheChannelUnderTheTrack() {
-        XCTAssertEqual(AppModel.channelName("Soul Jazz", title: "Sleep Is Sacrament (Mixed)"), "Soul Jazz")
+        XCTAssertEqual(ChannelMemory.subtitle(channel: "Soul Jazz", title: "Sleep Is Sacrament (Mixed)", service: "YouTube Music"), "Soul Jazz")
     }
 
-    func testSkipsANameThatOnlyRepeatsTheTitle() {
-        XCTAssertNil(AppModel.channelName("Deep Mix", title: "deep mix"))
-        XCTAssertNil(AppModel.channelName("  ", title: "Track"))
-        XCTAssertNil(AppModel.channelName(nil, title: "Track"))
+    func testFallsBackToTheService() {
+        XCTAssertEqual(ChannelMemory.subtitle(channel: "Deep Mix", title: "deep mix", service: "YouTube Music"), "YouTube Music")
+        XCTAssertEqual(ChannelMemory.subtitle(channel: "  ", title: "Track", service: "YouTube Music"), "YouTube Music")
+        XCTAssertEqual(ChannelMemory.subtitle(channel: nil, title: "Track", service: "TuneIn Radio"), "TuneIn Radio")
+    }
+
+    func testRemembersTheChannelPerRoomAcrossRestarts() {
+        ChannelMemory.remember(title: "Soul Jazz", service: "YouTube Music", room: "Bedroom")
+        ChannelMemory.remember(title: "Anjunadeep", service: "YouTube Music", room: "Kitchen")
+        let track = "x-sonosapi-hls-static:ABC123?sid=284&flags=8&sn=32"
+        XCTAssertEqual(ChannelMemory.channel(inRoom: "Bedroom", trackURI: track), "Soul Jazz")
+        XCTAssertEqual(ChannelMemory.channel(inRoom: "Kitchen", trackURI: track), "Anjunadeep")
+        XCTAssertNil(ChannelMemory.channel(inRoom: "Office", trackURI: track))
+    }
+
+    func testForgetsWhenAnotherServiceReplacedTheQueue() {
+        ChannelMemory.remember(title: "Soul Jazz", service: "YouTube Music", room: "Bedroom")
+        XCTAssertNil(ChannelMemory.channel(inRoom: "Bedroom", trackURI: "x-sonos-http:track.mp3?sid=160&flags=8"))
+    }
+
+    func testServiceFromALink() {
+        XCTAssertEqual(SonosServices.name(ofURI: "x-sonosapi-hls-static:ABC?sid=284&flags=8&sn=32"), "YouTube Music")
+        XCTAssertNil(SonosServices.name(ofURI: "x-rincon-queue:RINCON_X#0"))
     }
 }
