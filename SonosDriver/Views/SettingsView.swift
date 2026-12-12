@@ -100,18 +100,6 @@ struct SettingsView: View {
                         dismiss()
                         Task { await model.connect() }
                     }
-                    Button("Clear Sonos Favorites and Reload") {
-                        confirmSonosReload = true
-                    }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear All Favorites and Reload") {
-                        confirmReload = true
-                    }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear Recent History") {
-                        confirmClearHistory = true
-                    }
-                    .disabled(reloading)
                 }
 
                 Section {
@@ -200,6 +188,22 @@ struct SettingsView: View {
                     case .success(let url): backupResult = model.restoreBackup(from: url)
                     case .failure(let error): backupResult = "Couldn't open: \(error.localizedDescription)"
                     }
+                }
+
+                // Clear and reload, near the bottom (Dean, 1.41).
+                Section {
+                    Button("Clear Sonos Favorites and Reload") {
+                        confirmSonosReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
+                    Button("Clear All Favorites and Reload") {
+                        confirmReload = true
+                    }
+                    .disabled(reloading || model.connection != .connected)
+                    Button("Clear Recent History") {
+                        confirmClearHistory = true
+                    }
+                    .disabled(reloading)
                 }
 
                 Section {
