@@ -201,6 +201,12 @@ struct GroupSpeakersView: View {
     @State private var followMembership = false
     @State private var naming = false
     @State private var presetName = ""
+    /// Switches just flipped, by room: shown the new way at once, with a spinner, while the
+    /// speaker catches up (it can take a few seconds). Cleared when the speakers agree, or
+    /// after `pendingHold` so a change that didn't take flips back.
+    @State private var pending: [String: Bool] = [:]
+    @State private var pendingStamp: [String: Date] = [:]
+    private static let pendingHold: Duration = .seconds(10)
 
     init(coordinator: SonosPlayer) {
         _leader = State(initialValue: coordinator)
@@ -222,8 +228,34 @@ struct GroupSpeakersView: View {
         return [primary] + others
     }
 
-    private func isIn(_ player: SonosPlayer) -> Bool {
+    /// What the speakers say right now.
+    private func reallyIn(_ player: SonosPlayer) -> Bool {
         group?.members.contains { $0.name == player.name } ?? (player.name == primary.name)
+    }
+
+    private func isIn(_ player: SonosPlayer) -> Bool {
+        pending[player.name] ?? reallyIn(player)
+    }
+
+    /// Shows a flipped switch right away and waits for the speakers to agree.
+    private func hold(_ player: SonosPlayer, on: Bool) {
+        let stamp = Date()
+        pending[player.name] = on
+        pendingStamp[player.name] = stamp
+        Task {
+            try? await Task.sleep(for: Self.pendingHold)
+            guard pendingStamp[player.name] == stamp else { return }   // flipped again since
+            pending[player.name] = nil
+            pendingStamp[player.name] = nil
+        }
+    }
+
+    /// Drops the holds the speakers now agree with.
+    private func settlePending() {
+        for player in rows where pending[player.name] == reallyIn(player) {
+            pending[player.name] = nil
+            pendingStamp[player.name] = nil
+        }
     }
 
     private var primaryIsAlone: Bool {
@@ -243,17 +275,25 @@ struct GroupSpeakersView: View {
                                     // Turning off the only speaker changes nothing: back to Rooms.
                                     if !on, primaryIsAlone { dismiss(); return }
                                     guard !on, let current = group, let heir = model.removePrimary(of: current) else { return }
+                                    hold(player, on: false)
                                     leader = heir
                                     followMembership = true
                                 } else {
+                                    hold(player, on: on)
                                     model.setRoom(player, inGroupLedBy: primary, include: on)
                                 }
                             }
                         )) {
-                            VStack(alignment: .leading) {
-                                Text(player.name)
-                                if isPrimary {
-                                    Text("Primary").font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(player.name)
+                                    if isPrimary {
+                                        Text("Primary").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                if pending[player.name] != nil {
+                                    ProgressView().accessibilityLabel("Waiting for \(player.name)")
                                 }
                             }
                         }
@@ -273,6 +313,7 @@ struct GroupSpeakersView: View {
                     }
                 }
             }
+            .onChange(of: model.groups) { settlePending() }
             .alert("Save as Preset", isPresented: $naming) {
                 TextField("Name, like Downstairs", text: $presetName)
                 Button("Save") { model.savePreset(named: presetName, group: group) }
