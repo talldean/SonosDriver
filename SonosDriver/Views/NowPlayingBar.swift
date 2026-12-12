@@ -16,11 +16,11 @@ struct NowPlayingBar: View {
             if let room = model.unreachableRoom {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text("Can't reach \(room)")
+                    Text(Messages.text(.bannerCantReach, room: room))
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Button("Retry") { Task { await model.retryReach() } }
+                    Button(Messages.text(.retry)) { Task { await model.retryReach() } }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.borderless)
                 }

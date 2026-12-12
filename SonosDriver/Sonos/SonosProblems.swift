@@ -26,16 +26,16 @@ enum SonosProblems {
 
     /// Plain English for a failure, for alerts and the banner. The raw code goes to Diagnostics.
     static func plainEnglish(_ error: Error) -> String {
-        if isUnreachable(error) { return "Couldn't reach your Sonos speakers. Check that this iPhone is on your home Wi‑Fi and the speakers are plugged in." }
-        if isSignInProblem(error) { return "Your music service sign‑in on Sonos has expired. Open the Sonos app and sign in again." }
+        if isUnreachable(error) { return Messages.text(.errorUnreachable) }
+        if isSignInProblem(error) { return Messages.text(.errorSignIn) }
         switch (error as? SonosError)?.upnpCode {
-        case "701": return "The speaker couldn't do that right now. Try again in a moment."
-        case "714": return "Sonos can't play this kind of file."
-        case "800": return "The music service wouldn't play this. It may not be available on your account."
-        case "802": return "Sonos won't play this kind of item directly from here."
+        case "701": return Messages.text(.error701)
+        case "714": return Messages.text(.error714)
+        case "800": return Messages.text(.error800)
+        case "802": return Messages.text(.error802)
         default:
-            if case .noSpeakers = error as? SonosError { return "No Sonos speakers found on this Wi‑Fi." }
-            return "Sonos couldn't do that. Try again in a moment."
+            if case .noSpeakers = error as? SonosError { return Messages.text(.errorNoSpeakers) }
+            return Messages.text(.errorOther)
         }
     }
 

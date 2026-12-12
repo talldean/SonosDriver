@@ -42,7 +42,7 @@ final class RegroupNoteTests: XCTestCase {
     func testJoiningSomeoneElsesGroup() {
         XCTAssertEqual(AppModel.regroupNote(room: "Upstairs", before: group(upstairs), after: group(living, upstairs, kitchen),
                                             newName: "Living Room + 2"),
-                       "Upstairs is now part of Living Room + 2.")
+                       Messages.text(.noteRegrouped, room: "Upstairs", group: "Living Room + 2"))
     }
 
     func testOthersJoiningYourGroupSaysNothing() {
@@ -51,7 +51,7 @@ final class RegroupNoteTests: XCTestCase {
 
     func testRoomGone() {
         XCTAssertEqual(AppModel.regroupNote(room: "Upstairs", before: group(upstairs), after: group(living), newName: "Living Room"),
-                       "Upstairs isn't available. Showing Living Room.")
+                       Messages.text(.noteRoomGone, room: "Upstairs", group: "Living Room"))
     }
 
     func testNoChangeSaysNothing() {

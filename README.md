@@ -52,6 +52,10 @@ Code layout:
 
 The project uses Xcode 16 folder-synced groups, so new files dropped into `SonosDriver/` are picked up automatically.
 
+## Changing the error messages
+
+All of the error wording lives in [SonosDriver/Messages.txt](SonosDriver/Messages.txt). Edit the text under a `[name]`, push, and deploy. The notes at the top of that file explain the rest.
+
 ## TODO
 
 The to-do list lives in [TODO.md](TODO.md).

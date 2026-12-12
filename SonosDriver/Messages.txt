@@ -1,0 +1,135 @@
+# SonosDriver messages
+#
+# Every error message the app shows, in one place. To change one:
+#   1. Edit the text under its [name] below. Keep the [name] line itself as it is.
+#   2. Text can run over several lines; a blank line inside it stays a blank line.
+#   3. Words in braces are filled in by the app: {room}, {group}, {channel}, {service}.
+#   4. Push, then deploy. The phone shows the new text after the next install.
+# Lines starting with # are notes and are ignored.
+
+# ---- Full screens ------------------------------------------------------------
+
+[noSonos.title]
+No Sonos found
+
+[noSonos.body]
+Couldn't find any Sonos speakers on this Wi‑Fi. Check that this is your home Wi‑Fi and that the speakers are plugged in.
+
+[wifi.title]
+You're not on your home Wi‑Fi
+
+[wifi.body]
+Your Sonos speakers are only reachable on your home Wi‑Fi. This will reconnect automatically when you're back on your home Wi‑Fi.
+
+[localNetwork.title]
+Local Network is off
+
+[localNetwork.body]
+iPhone is blocking SonosDriver from finding your speakers. In Settings, turn on Local Network for SonosDriver, then come back.
+
+# ---- Banner and notes --------------------------------------------------------
+
+[banner.cantReach]
+Can't reach {room}
+
+[note.regrouped]
+{room} is now part of {group}.
+
+[note.roomGone]
+{room} isn't available. Showing {group}.
+
+# ---- Expired sign-in alert ---------------------------------------------------
+
+[signIn.title]
+{service} needs you to sign in again
+
+[signIn.body]
+Sonos couldn't play “{channel}” because your {service} sign‑in on Sonos has expired.
+
+In the Sonos app, play anything from {service} and sign in when it asks. Then try again here.
+
+# ---- General alert ("Sonos" / OK): one of these sentences --------------------
+
+[alert.title]
+Sonos
+
+[error.unreachable]
+Couldn't reach your Sonos speakers. Check that this iPhone is on your home Wi‑Fi and the speakers are plugged in.
+
+[error.signIn]
+Your music service sign‑in on Sonos has expired. Open the Sonos app and sign in again.
+
+[error.701]
+The speaker couldn't do that right now. Try again in a moment.
+
+[error.714]
+Sonos can't play this kind of file.
+
+[error.800]
+The music service wouldn't play this. It may not be available on your account.
+
+[error.802]
+Sonos won't play this kind of item directly from here.
+
+[error.noSpeakers]
+No Sonos speakers found on this Wi‑Fi.
+
+[error.other]
+Sonos couldn't do that. Try again in a moment.
+
+# ---- TuneIn Pro alert --------------------------------------------------------
+
+[tuneIn.title]
+TuneIn Pro needs attention
+
+[tuneIn.body]
+Your TuneIn (New) account on Sonos needs to be reauthorized, so this channel is playing through free TuneIn, with ads. In the Sonos app, play any TuneIn station and tap Reauthorize when it asks. After that, TuneIn channels here play through your Pro account.
+
+# ---- This Channel Won't Play alert -------------------------------------------
+
+[wontPlay.title]
+This Channel Won't Play
+
+[wontPlay.artist]
+Sonos won't play the artist “{channel}” directly from here.
+
+In the Sonos app, open the artist, add their Top Songs playlist to Sonos Favorites, then use + › Add New From Sonos Favorites. You can remove the artist here.
+
+[wontPlay.shutDown]
+“{channel}” is from {service}, which has shut down, so it can't play anymore.
+
+You can remove it here.
+
+[wontPlay.other]
+{service} wouldn't play “{channel}”. It may have been removed or made private, or it may belong to a different account linked to your Sonos.
+
+If it doesn't play in the Sonos app either, it's gone and you can remove it here.
+
+# ---- Buttons -----------------------------------------------------------------
+
+[button.tryAgain]
+Try Again
+
+[button.openSettings]
+Open Settings
+
+[button.retry]
+Retry
+
+[button.openSonosApp]
+Open Sonos App
+
+[button.cancel]
+Cancel
+
+[button.ok]
+OK
+
+[button.notNow]
+Not Now
+
+[button.remove]
+Remove From SonosDriver
+
+[button.keep]
+Keep It

@@ -95,7 +95,7 @@ final class AppModel: ObservableObject {
         }
         if search.localNetworkDenied { connection = .localNetworkDenied; return }
         if networkKnown && !onWiFi { connection = .notOnWiFi; return }
-        connection = .failed("Couldn't find any Sonos speakers on this Wi‑Fi. Check that this is your home Wi‑Fi and that the speakers are plugged in.")
+        connection = .failed(Messages.text(.noSonosBody))
     }
 
     // MARK: Network (error states)
@@ -178,7 +178,7 @@ final class AppModel: ObservableObject {
             unreachableRoom = room
         case .regrouped:
             let other = groups.first { $0.id != selectedGroup?.id }.map(name(of:)) ?? "Living Room + 2"
-            toastMessage = "\(selectedRoomName.isEmpty ? "Upstairs" : selectedRoomName) is now part of \(other)."
+            toastMessage = Messages.text(.noteRegrouped, room: selectedRoomName.isEmpty ? "Upstairs" : selectedRoomName, group: other)
         case .signIn:
             signInNeeded = library.listens.first { $0.service == "YouTube Music" } ?? library.listens.first
                 ?? Listen(title: "Soul Jazz", uri: "x-rincon-cpcontainer:1006004cpreview?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
@@ -233,10 +233,10 @@ final class AppModel: ObservableObject {
     /// The app follows the room into its new group; this tells you why the screen changed.
     nonisolated static func regroupNote(room: String, before: SonosGroup?, after: SonosGroup?, newName: String?) -> String? {
         guard let before, let after, let newName, !room.isEmpty else { return nil }
-        if !after.members.contains(where: { $0.name == room }) { return "\(room) isn't available. Showing \(newName)." }
+        if !after.members.contains(where: { $0.name == room }) { return Messages.text(.noteRoomGone, room: room, group: newName) }
         // Your room joined someone else's group (when others join yours, the leader stays the same).
         if after.coordinator.name != room && after.coordinator.name != before.coordinator.name {
-            return "\(room) is now part of \(newName)."
+            return Messages.text(.noteRegrouped, room: room, group: newName)
         }
         return nil
     }
