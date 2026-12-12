@@ -18,12 +18,15 @@ struct HomeView: View {
     @State private var shuffleSeed: UInt64?
     /// True for a moment while the Favorites cards lift and tilt during a shuffle.
     @State private var shuffling = false
+    /// The floating controls panel's width in landscape.
+    static let landscapePanelWidth: CGFloat = 340
+    /// Room for the longest source name ("YouTube Music") in one Source picker segment.
+    static let sourceSegmentWidth: CGFloat = 112
 
     var body: some View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
         // Portrait: the controls sit along the bottom. Landscape (iPhone): they float in a panel
-        // on the right, over the Channels (Dean liked it floating, 1.36). No Source filter in
-        // landscape (Dean, 1.37): it shows everything.
+        // on the right, over the Channels (Dean liked it floating, 1.36).
         channels
             .safeAreaInset(edge: .bottom) {
                 if !isLandscape { NowPlayingBar() }
@@ -31,7 +34,7 @@ struct HomeView: View {
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 if isLandscape {
                     NowPlayingBar()
-                        .frame(width: 340)
+                        .frame(width: Self.landscapePanelWidth)
                         .frame(maxHeight: .infinity)
                 }
             }
@@ -191,7 +194,12 @@ struct HomeView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        // Landscape: the column beside the controls panel is too narrow for five
+                        // names ("YouTube…"), so the picker may run on to the right, above the
+                        // panel, up to a width where every name fits. Segments stay equal.
+                        .frame(maxWidth: isLandscape ? CGFloat(visibleSources.count) * Self.sourceSegmentWidth : .infinity)
                         .padding(.horizontal)
+                        .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                     }
 
                     // Genre chips, also applying to every section below.
