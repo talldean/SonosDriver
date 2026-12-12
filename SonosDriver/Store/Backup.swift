@@ -17,6 +17,8 @@ struct Backup: Codable {
     var removedAudibleBooks: [String]
     /// The listening log (1.96). Optional: backups made before then don't have one.
     var playLog: [PlayLogEntry]?
+    /// The weather log that goes with it (2.01).
+    var weatherLog: [WeatherLogEntry]?
 
     static let intSettingKeys = [GroupPresets.maxVolumeKey, GroupPresets.maxJoinVolumeKey]
 

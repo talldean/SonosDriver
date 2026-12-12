@@ -312,13 +312,34 @@ final class AppModel: ObservableObject {
 
     /// Every Channel played: what, where, how long, and how it started and stopped (Dean, 1.95).
     /// On the phone only, for a year.
-    private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL)
+    private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL) {
+        didSet {
+            // A new line just started (not one restored from a backup): get its weather line.
+            if let line = playLog.entries.last, line.id != oldValue.entries.last?.id,
+               line.isOpen, Date().timeIntervalSince(line.startedAt) < 60 {
+                logWeather(for: line)
+            }
+        }
+    }
+
+    /// The weather outside for every listening-log line (Dean, 2.01): same timestamp, its own file.
+    private(set) var weatherLog = WeatherLog(fileURL: AppInfo.isRunningTests ? nil : WeatherLog.defaultURL)
+
+    /// Fetched in the background (at most every 15 minutes), so playing never waits on it.
+    private func logWeather(for line: PlayLogEntry) {
+        guard !AppInfo.isRunningTests else { return }
+        Task {
+            let (reading, note) = await WeatherService.current()
+            weatherLog.add(playID: line.id, at: line.startedAt, reading: reading, note: note)
+        }
+    }
     private var systemName = ""
 
     /// "Clear All History and Logs" in Settings: Recent, play counts and the listening log.
     func clearHistoryAndLogs() {
         clearPlayHistory()
         playLog.clear()
+        weatherLog.clear()
         objectWillChange.send()
     }
 
@@ -1191,6 +1212,7 @@ final class AppModel: ObservableObject {
     func makeBackup() -> (BackupDocument, String)? {
         var backup = Backup.current(library)
         backup.playLog = playLog.entries
+        backup.weatherLog = weatherLog.entries
         guard let data = try? backup.encoded() else { return nil }
         return (BackupDocument(data: data), backup.fileName)
     }
@@ -1204,6 +1226,7 @@ final class AppModel: ObservableObject {
         }
         let added = backup.restore(into: &library)
         playLog.merge(backup.playLog ?? [])
+        weatherLog.merge(backup.weatherLog ?? [])
         presets = GroupPresets.all
         refreshOrdering()
         return "Restored \(backup.listens.count) channels (\(added) new) and \(backup.presets.count) presets."

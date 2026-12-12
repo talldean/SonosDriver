@@ -278,6 +278,10 @@ struct SettingsView: View {
                             Label("Export Listening Log", systemImage: "square.and.arrow.up")
                         }
                         .accentRowButton()
+                        ShareLink(item: WeatherLogFile(log: model.weatherLog), preview: SharePreview("Sonos Driver Weather Log")) {
+                            Label("Export Weather Log", systemImage: "cloud.sun")
+                        }
+                        .accentRowButton()
                         #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
                         Menu {
                             ForEach(AppModel.ErrorPreview.allCases) { kind in
