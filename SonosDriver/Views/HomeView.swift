@@ -18,21 +18,21 @@ struct HomeView: View {
     @State private var shuffling = false
 
     var body: some View {
-        Group {
-            if isLandscape {
-                // Landscape (iPhone): Channels on the left at full height, the controls in their
-                // own column on the right. No Source filter here (Dean, 1.37): it shows everything.
-                HStack(spacing: 0) {
-                    channels.clipped()
+        // Attached to the scroll view itself so the last row can scroll fully above the bar.
+        // Portrait: the controls sit along the bottom. Landscape (iPhone): they float in a panel
+        // on the right, over the Channels (Dean liked it floating, 1.36). No Source filter in
+        // landscape (Dean, 1.37): it shows everything.
+        channels
+            .safeAreaInset(edge: .bottom) {
+                if !isLandscape { NowPlayingBar() }
+            }
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if isLandscape {
                     NowPlayingBar()
                         .frame(width: 340)
                         .frame(maxHeight: .infinity)
                 }
-            } else {
-                // Attached to the scroll view itself so the last row can scroll fully above the bar.
-                channels.safeAreaInset(edge: .bottom) { NowPlayingBar() }
             }
-        }
         .toolbar {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
