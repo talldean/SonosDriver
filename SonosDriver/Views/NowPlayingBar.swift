@@ -5,6 +5,9 @@ struct NowPlayingBar: View {
     @State private var dragVolume: Double?
     @State private var volumeAtTouch: Double?
     @State private var showSpeakerVolumes = false
+    /// iPad (regular width): the title gets a larger font, since there's room (Dean, 1.39).
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private var isWide: Bool { UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular }
 
     var body: some View {
         let np = model.nowPlaying
@@ -16,7 +19,7 @@ struct NowPlayingBar: View {
                         .frame(width: 52, height: 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(isWide ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                             .lineLimit(2)
                         Text(model.nowPlayingSubtitle)
                             .font(.caption)
