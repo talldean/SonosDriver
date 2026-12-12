@@ -330,7 +330,15 @@ final class AppModel: ObservableObject {
         let speakers = group.members.map(\.name).filter { seen.insert($0).inserted }
         return PlayLog.Place(room: group.coordinator.name, speakers: speakers,
                              preset: GroupPresets.preset(matching: group.members.map(\.name), in: presets)?.name ?? "",
-                             systemName: systemName, deviceName: UIDevice.current.name)
+                             systemName: systemName, deviceName: DeviceInfo.name,
+                             deviceID: DeviceInfo.id, deviceModel: DeviceInfo.model, localIP: currentWiFiAddress())
+    }
+
+    /// The phone's Wi‑Fi address, looked up at most once a minute (the log asks on every poll).
+    private var wifiAddress: (value: String, at: Date) = ("", .distantPast)
+    private func currentWiFiAddress() -> String {
+        if Date().timeIntervalSince(wifiAddress.at) > 60 { wifiAddress = (DeviceInfo.wifiAddress, Date()) }
+        return wifiAddress.value
     }
 
     /// Tells the log what the room is doing now, so it notices starts and stops made elsewhere.

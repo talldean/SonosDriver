@@ -6,7 +6,8 @@ import XCTest
 final class PlayLogTests: XCTestCase {
     private let kexp = PlayLog.Channel(title: "KEXP", genre: "Rock", service: "TuneIn", kind: "station")
     private let mix = PlayLog.Channel(title: "Claude Mix", genre: "Electronic", service: "YouTube Music", kind: "playlist")
-    private let office = PlayLog.Place(room: "Office", speakers: ["Office", "Kitchen"], preset: "Downstairs", systemName: "Sonos_abc", deviceName: "iPhone")
+    private let office = PlayLog.Place(room: "Office", speakers: ["Office", "Kitchen"], preset: "Downstairs", systemName: "Sonos_abc", deviceName: "iPhone",
+                                       deviceID: "ABCD1234-0000", deviceModel: "iPhone (iPhone18,1)", localIP: "192.168.4.20")
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func t(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
@@ -182,8 +183,8 @@ final class PlayLogTests: XCTestCase {
         log.started(PlayLog.Channel(title: "Say \"Hi\", Radio", genre: "Mixed", service: "Pandora", kind: "station"), in: office, from: .widget, at: t0)
         log.stopped(room: "Office", .stopped, from: .lockScreen, at: t(90))
         let lines = log.csv.components(separatedBy: "\n")
-        XCTAssertEqual(lines[0], "Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,End Estimated")
-        XCTAssertTrue(lines[1].contains("\"Say \"\"Hi\"\", Radio\",\"Mixed\",\"Pandora\",20,,\"Stopped\",\"Widget\",\"Lock Screen\",\"Sonos_abc\",\"\",\"Downstairs\",\"Office; Kitchen\",\"iPhone\","), lines[1])
+        XCTAssertEqual(lines[0], "Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,Device ID,Device Model,Local IP,End Estimated")
+        XCTAssertTrue(lines[1].contains("\"Say \"\"Hi\"\", Radio\",\"Mixed\",\"Pandora\",20,,\"Stopped\",\"Widget\",\"Lock Screen\",\"Sonos_abc\",\"\",\"Downstairs\",\"Office; Kitchen\",\"iPhone\",\"ABCD1234-0000\",\"iPhone (iPhone18,1)\",\"192.168.4.20\","), lines[1])
     }
 
     func testBackupMergeAddsOnlyNewLinesAndClosesOpenOnes() {
@@ -208,7 +209,14 @@ final class PlayLogTests: XCTestCase {
         let lines = log.recentLines(10)
         XCTAssertEqual(lines.count, 10)
         XCTAssertTrue(lines[0].contains("Channel 11") && lines[0].contains("still playing"), lines[0])
-        XCTAssertTrue(lines[1].contains("Channel 10") && lines[1].contains("Something else picked") && lines[1].contains("Office, Kitchen [Downstairs]"), lines[1])
+        XCTAssertTrue(lines[1].contains("Channel 10") && lines[1].contains("Something else picked") && lines[1].contains("Office, Kitchen [Downstairs] · iPhone (iPhone18,1) ABCD1234 192.168.4.20"), lines[1])
+    }
+
+    @MainActor
+    func testDeviceInfoIsFilledIn() {
+        XCTAssertFalse(DeviceInfo.hardwareCode.isEmpty)
+        XCTAssertTrue(DeviceInfo.model.contains(DeviceInfo.hardwareCode))
+        XCTAssertFalse(DeviceInfo.id.isEmpty)
     }
 
     func testClearEmptiesTheLog() {

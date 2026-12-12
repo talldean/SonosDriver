@@ -46,6 +46,11 @@ struct PlayLogEntry: Codable, Identifiable, Equatable {
     /// The device the app was on. Optional so logs written by 1.95 still load. iOS gives apps
     /// only a generic name ("iPhone") unless Apple grants the user-assigned-device-name entitlement.
     var deviceName: String?
+    /// 1.97. Apple's per-app device ID (identifierForVendor): random, the same on this device
+    /// until every app from this developer is deleted. The one to tell devices apart by.
+    var deviceID: String?
+    var deviceModel: String?        // "iPhone (iPhone18,1)"
+    var localIP: String?            // the device's Wi‑Fi address at the time; changes, so not an ID
 
     // Bookkeeping while it's open.
     var lastSeenPlaying: Date
@@ -75,6 +80,9 @@ struct PlayLog {
         var systemName = ""
         var wifiName = ""
         var deviceName = ""
+        var deviceID = ""
+        var deviceModel = ""
+        var localIP = ""
     }
 
     static let keepFor: TimeInterval = 365 * 24 * 3600
@@ -218,6 +226,8 @@ struct PlayLog {
             line += " · from \(e.startedFrom.rawValue)" + (e.stoppedFrom.map { " to \($0.rawValue)" } ?? "")
             if e.endIsEstimate == true { line += " (end estimated)" }
             line += " · \(e.speakers.joined(separator: ", "))" + (e.preset.isEmpty ? "" : " [\(e.preset)]")
+            let device = [e.deviceModel, e.deviceID.map { String($0.prefix(8)) }, e.localIP].compactMap { $0 }.filter { !$0.isEmpty }
+            if !device.isEmpty { line += " · " + device.joined(separator: " ") }
             return line
         }
     }
@@ -237,7 +247,8 @@ struct PlayLog {
             startedAt: now, startedFrom: surface,
             systemName: place.systemName, wifiName: place.wifiName, preset: place.preset,
             speakers: place.speakers, room: place.room,
-            deviceName: place.deviceName, lastSeenPlaying: now, confirmed: confirmed))
+            deviceName: place.deviceName, deviceID: place.deviceID, deviceModel: place.deviceModel,
+            localIP: place.localIP, lastSeenPlaying: now, confirmed: confirmed))
     }
 
     private mutating func close(_ i: Int, _ reason: PlayLogEntry.StopReason, from surface: PlayLogEntry.Surface, at now: Date) {
@@ -266,14 +277,14 @@ struct PlayLog {
         let stamp = ISO8601DateFormatter()
         stamp.timeZone = .current
         func cell(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,End Estimated"]
+        var lines = ["Started,Channel,Genre,Service,Seconds Played,Track Percent,Stop Reason,Started From,Stopped From,System Name,Wifi Name,Optional Preset,Speaker List,Machine Name,Device ID,Device Model,Local IP,End Estimated"]
         for e in entries.reversed() {
             lines.append([
                 cell(stamp.string(from: e.startedAt)), cell(e.title), cell(e.genre), cell(e.service),
                 e.seconds.map(String.init) ?? "", e.trackPercent.map(String.init) ?? "",
                 cell(e.stopReason?.rawValue ?? "Still playing"), cell(e.startedFrom.rawValue), cell(e.stoppedFrom?.rawValue ?? ""),
                 cell(e.systemName), cell(e.wifiName), cell(e.preset), cell(e.speakers.joined(separator: "; ")),
-                cell(e.deviceName ?? ""),
+                cell(e.deviceName ?? ""), cell(e.deviceID ?? ""), cell(e.deviceModel ?? ""), cell(e.localIP ?? ""),
                 e.endIsEstimate == true ? "yes" : "",
             ].joined(separator: ","))
         }
