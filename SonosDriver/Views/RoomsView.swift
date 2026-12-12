@@ -32,6 +32,7 @@ struct RoomsView: View {
                         presetName = ""
                         naming = true
                     }
+                    .accentRowButton()
                     .disabled(model.selectedGroup == nil || model.activePreset != nil)
                 }
 
@@ -252,6 +253,7 @@ struct GroupSpeakersView: View {
                             presetName = ""
                             naming = true
                         }
+                        .accentRowButton()
                     } footer: {
                         Text("Saves these rooms: \(group.roomNames).")
                     }

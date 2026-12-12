@@ -41,6 +41,7 @@ struct ChannelSearchView: View {
                         } label: {
                             Label("Search TuneIn for “\(query)”", systemImage: "antenna.radiowaves.left.and.right")
                         }
+                        .accentRowButton()
                     }
                 }
             }

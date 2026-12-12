@@ -184,9 +184,11 @@ struct SettingsView: View {
                             exportingBackup = true
                         }
                     }
+                    .accentRowButton()
                     Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
                         importingBackup = true
                     }
+                    .accentRowButton()
                     if let backupResult {
                         Text(backupResult).font(.footnote).foregroundStyle(.secondary)
                     }
@@ -227,6 +229,7 @@ struct SettingsView: View {
                 // else the default mail app through a mailto link, else the Share sheet (1.54).
                 Section {
                     Button(Messages.text(.reportProblem), systemImage: "envelope") { reportProblem() }
+                        .accentRowButton()
                 }
                 .sheet(isPresented: $reportingProblem) {
                     ReportProblemMail(details: ProblemReport.details(model: model, diagnostics: diagnosticsText))
@@ -271,6 +274,7 @@ struct SettingsView: View {
                         } label: {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
                         }
+                        .accentRowButton()
                         #endif
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
@@ -356,5 +360,20 @@ struct SettingsView: View {
             reloadResult = count.map { "Reloaded from Sonos Favorites. You now have \($0) favorite channels." + note }
                 ?? "Couldn't read Sonos Favorites, so nothing was changed."
         }
+    }
+}
+
+extension View {
+    /// The app's look for a button that is a row in a list: all accent color (orange), icon and
+    /// words alike, gray when it can't be used. A list row with an icon otherwise colors only
+    /// the icon. Put it before `.disabled`. Destructive rows stay red and don't use this.
+    func accentRowButton() -> some View { modifier(AccentRowButton()) }
+}
+
+private struct AccentRowButton: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
     }
 }
