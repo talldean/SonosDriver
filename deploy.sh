@@ -135,27 +135,32 @@ WAIT_LIMIT="${WAIT_LIMIT:-600}"
 RETRY_EVERY=30
 # Hero: a ding used nowhere else here, so it only ever means "go unlock the phone".
 nag() { beep Hero; }
-install_and_launch() {
-  echo "[$(now)] installing"
-  xcrun devicectl device install app --device "$DEVICE_ID" --timeout 120 "$APP" || return 1
-  echo "[$(now)] installed; launching"
-  xcrun devicectl device process launch --device "$DEVICE_ID" --timeout 60 --terminate-existing "$BUNDLE_ID" || return 2
-  echo "[$(now)] launched"
+# Runs one step until it works. $1 = what it's called, $2 = seconds to wait between tries.
+# Each step is retried on its own: once the install is in, only the launch is tried again.
+STARTED=$SECONDS
+keep_trying() {
+  local what="$1" pause="$2" try=1; shift 2
+  echo "[$(now)] $what"
+  until "$@"; do
+    local waited=$((SECONDS - STARTED))
+    if (( waited + pause > WAIT_LIMIT )); then
+      die "Couldn't finish \"$what\" on $NAME after $((waited / 60)) min. Unlock the phone and run this again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
+    fi
+    red "[$(now)] $what: try $try failed. Unlock $NAME. Trying again in ${pause}s (giving up at $((WAIT_LIMIT / 60)) min)."
+    nag
+    sleep "$pause"
+    try=$((try + 1))
+  done
+  echo "[$(now)] $what: done"
 }
 
 step "Installing and launching on $NAME"
-STARTED=$SECONDS
-TRY=1
-until install_and_launch; do
-  WAITED=$((SECONDS - STARTED))
-  if (( WAITED + RETRY_EVERY > WAIT_LIMIT )); then
-    die "Couldn't install and launch on $NAME after $((WAITED / 60)) min and $TRY tries. Unlock the phone and run this again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
-  fi
-  red "[$(now)] Try $TRY failed. Unlock $NAME. Trying again in ${RETRY_EVERY}s (giving up at $((WAIT_LIMIT / 60)) min)."
-  nag
-  sleep "$RETRY_EVERY"
-  TRY=$((TRY + 1))
-done
+keep_trying "install" "$RETRY_EVERY" \
+  xcrun devicectl device install app --device "$DEVICE_ID" --timeout 120 "$APP"
+# A locked phone makes the launch hang until its timeout, so that's kept short (15s): the
+# first ding comes about 15 seconds in, then one every 30 seconds or so.
+keep_trying "launch" 15 \
+  xcrun devicectl device process launch --device "$DEVICE_ID" --timeout 15 --terminate-existing "$BUNDLE_ID"
 beep Glass
 
 green ""
