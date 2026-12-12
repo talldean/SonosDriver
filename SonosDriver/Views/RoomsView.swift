@@ -47,6 +47,11 @@ struct RoomsView: View {
                             .padding(.vertical, 2)
                         }
                     }
+                    Button("Save as Preset", systemImage: "plus") {
+                        presetName = ""
+                        naming = true
+                    }
+                    .disabled(model.selectedGroup == nil)
                 } header: {
                     Text("Presets")
                 } footer: {
@@ -63,14 +68,6 @@ struct RoomsView: View {
                             row(title: model.name(of: group), subtitle: group.roomNames,
                                 selected: group.id == model.selectedGroup?.id,
                                 select: { model.select(group) }, edit: group.coordinator)
-                        }
-                        // Only when the group being controlled isn't a preset already.
-                        if model.activePreset == nil, let selected = model.selectedGroup,
-                           multi.contains(where: { $0.id == selected.id }) {
-                            Button("Save as Preset", systemImage: "plus") {
-                                presetName = ""
-                                naming = true
-                            }
                         }
                     }
                 }
