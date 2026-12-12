@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var copiedDiagnostics = false
     @AppStorage(GroupPresets.maxJoinVolumeKey, store: AppGroup.defaults) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
     @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
+    @ObservedObject private var sync = ICloudSync.shared
     @State private var exportingBackup = false
     @State private var backupDocument: BackupDocument?
     @State private var backupName = ""
@@ -139,36 +140,18 @@ struct SettingsView: View {
                 } header: {
                     Text("Volume")
                 }
+                .onChange(of: maxVolume) { ICloudSync.shared.requestSync() }
+                .onChange(of: maxJoinVolume) { ICloudSync.shared.requestSync() }
 
                 Section {
-                    Button("Back Up to Files", systemImage: "square.and.arrow.up.on.square") {
-                        if let backup = model.makeBackup() {
-                            backupDocument = backup.0
-                            backupName = backup.1
-                            exportingBackup = true
-                        }
-                    }
-                    Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
-                        importingBackup = true
-                    }
-                    if let backupResult {
-                        Text(backupResult).font(.footnote).foregroundStyle(.secondary)
+                    Toggle("Sync and backup via iCloud", isOn: $sync.isOn)
+                    if sync.isOn && !sync.status.isEmpty {
+                        Text(sync.status).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Backup")
+                    Text("iCloud")
                 } footer: {
-                    Text("Saves your channels, genres, play history, presets and settings as one file. Pick iCloud Drive to keep it safe and to restore it on another iPhone or iPad. Restoring adds to what's here; nothing is deleted.")
-                }
-                .fileExporter(isPresented: $exportingBackup, document: backupDocument,
-                              contentType: .json, defaultFilename: backupName) { result in
-                    if case .success = result { backupResult = "Backup saved." }
-                    if case .failure(let error) = result { backupResult = "Couldn't save: \(error.localizedDescription)" }
-                }
-                .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
-                    switch result {
-                    case .success(let url): backupResult = model.restoreBackup(from: url)
-                    case .failure(let error): backupResult = "Couldn't open: \(error.localizedDescription)"
-                    }
+                    Text("Keeps your Channels, genres, play history, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Turning it on adds to what's here; turning it off keeps everything on this device.")
                 }
 
                 Section("Diagnostics") {

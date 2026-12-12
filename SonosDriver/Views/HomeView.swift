@@ -205,6 +205,8 @@ struct HomeView: View {
             }
             .padding(.vertical)
         }
+        // Pull down to check iCloud for changes from your other devices.
+        .refreshable { await ICloudSync.shared.syncNow() }
     }
 
     /// The Source filter in effect: yours in portrait, all of them in landscape (no picker there).

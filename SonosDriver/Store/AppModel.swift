@@ -18,7 +18,9 @@ final class AppModel: ObservableObject {
     @Published var connection: ConnectionState = .searching
     @Published var groups: [SonosGroup] = []
     @Published var nowPlaying = NowPlaying()
-    @Published var library = LibraryStore()
+    @Published var library = LibraryStore() {
+        didSet { ICloudSync.shared.requestSync() }   // any Channel, genre or play change
+    }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
     var visibleLibrary: LibraryStore { library.enabledOnly() }
@@ -28,6 +30,7 @@ final class AppModel: ObservableObject {
     /// Turns a source on or off (Settings › Sources). Off hides its channels everywhere; nothing is deleted.
     func setSource(_ service: String, enabled: Bool) {
         objectWillChange.send()
+        defer { ICloudSync.shared.requestSync() }
         if enabled { LibraryStore.disabledSources.remove(service) }
         else {
             LibraryStore.disabledSources.insert(service)
@@ -43,6 +46,7 @@ final class AppModel: ObservableObject {
     /// Turns a genre on or off (Settings › Genres). Off hides its channels everywhere; nothing is deleted.
     func setGenre(_ genre: Genre, enabled: Bool) {
         objectWillChange.send()
+        defer { ICloudSync.shared.requestSync() }
         if enabled { LibraryStore.disabledGenres.remove(genre) }
         else {
             LibraryStore.disabledGenres.insert(genre)
@@ -930,6 +934,20 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: iCloud sync
+
+    /// Connects "Sync and backup via iCloud" to the library and settings. Called once at launch.
+    func startICloudSync() {
+        let sync = ICloudSync.shared
+        sync.local = { [unowned self] in self.library.syncSnapshot }
+        sync.apply = { [unowned self] merged, settingsChanged in
+            self.library.applySync(merged)
+            if settingsChanged { self.presets = GroupPresets.all; self.objectWillChange.send() }
+            self.refreshOrdering()
+        }
+        sync.start()
+    }
+
     // MARK: Backup
 
     /// Everything worth keeping, as a file to save in Files (iCloud Drive, for example).
@@ -968,7 +986,9 @@ final class AppModel: ObservableObject {
     /// The selected group's name, or nil when nothing is selected.
     var selectedGroupName: String? { selectedGroup.map(name(of:)) }
 
-    @Published var presets: [GroupPreset] = GroupPresets.all
+    @Published var presets: [GroupPreset] = GroupPresets.all {
+        didSet { ICloudSync.shared.requestSync() }
+    }
 
     /// Saves the selected group's rooms as a preset.
     func savePreset(named name: String, group: SonosGroup? = nil) {

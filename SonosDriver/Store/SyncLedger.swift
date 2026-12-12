@@ -66,7 +66,7 @@ enum SyncLedger {
 /// Merging two devices' libraries.
 enum SyncMerge {
     /// How long a removal is remembered. A device offline for longer may bring a channel back.
-    static let removalMemory: TimeInterval = 180 * 24 * 3600
+    static let removalMemory: TimeInterval = 90 * 24 * 3600
 
     /// For each channel the most recently changed copy wins, play history is joined, and a
     /// channel removed after its last change stays removed. The order follows `a`, then any

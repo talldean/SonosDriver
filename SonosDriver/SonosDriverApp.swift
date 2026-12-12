@@ -19,15 +19,19 @@ struct SonosDriverApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
                     model.refreshOrdering()
+                    model.startICloudSync()
+                    await ICloudSync.shared.syncNow()   // catch changes from other devices
                     await model.connect()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
                         model.refreshOrdering()
+                        Task { await ICloudSync.shared.syncNow() }   // woke up: read other devices' changes
                         if model.connection == .connected { model.startPolling() }
                     case .background:
                         model.stopPolling()
+                        Task { await ICloudSync.shared.syncNow() }   // save anything not yet written
                         Self.scheduleBackgroundRefresh()
                     default:
                         break
