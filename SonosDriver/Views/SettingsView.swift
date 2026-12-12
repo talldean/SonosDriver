@@ -12,6 +12,7 @@ struct SettingsView: View {
 
     @State private var copiedDiagnostics = false
     @AppStorage(GroupPresets.maxJoinVolumeKey) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
+    @AppStorage(GroupPresets.maxVolumeKey) private var maxVolume = GroupPresets.defaultMaxVolume
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
@@ -23,6 +24,23 @@ struct SettingsView: View {
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
         return parts.joined(separator: "\n\n")
+    }
+
+    /// A 5–100 slider in steps of 5, with the number above it; 100 (or the old 0) reads "No limit".
+    private func volumeSlider(_ title: String, value: Binding<Int>, limit: Int = 100,
+                              onChange: @escaping (Int) -> Void) -> some View {
+        let shown = value.wrappedValue == 0 ? 100 : value.wrappedValue
+        return VStack(alignment: .leading, spacing: 6) {
+            LabeledContent(title, value: shown >= 100 ? "No limit" : "\(shown)")
+            HStack(spacing: 10) {
+                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                Slider(value: Binding(
+                    get: { Double(min(shown, limit)) },
+                    set: { let v = min(Int($0.rounded()), limit); value.wrappedValue = v; onChange(v) }
+                ), in: 5...100, step: 5)
+                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+            }
+        }
     }
 
     var body: some View {
@@ -106,23 +124,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // 100 (all the way right) means no limit; older "No limit" (0) shows as 100.
-                    VStack(alignment: .leading, spacing: 6) {
-                        LabeledContent("Max volume when joining a group",
-                                       value: maxJoinVolume == 0 || maxJoinVolume >= 100 ? "No limit" : "\(maxJoinVolume)")
-                        HStack(spacing: 10) {
-                            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                            Slider(value: Binding(
-                                get: { Double(maxJoinVolume == 0 ? 100 : maxJoinVolume) },
-                                set: { maxJoinVolume = Int($0.rounded()) }
-                            ), in: 5...100, step: 5)
-                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                        }
+                    volumeSlider("Max volume", value: $maxVolume) { new in
+                        // The join cap can never be above the max.
+                        let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
+                        if join > new { maxJoinVolume = new }
                     }
+                    volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                 } header: {
-                    Text("Grouping")
+                    Text("Volume")
                 } footer: {
-                    Text("A speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder. Speakers already in the group aren't changed. All the way up means no limit.")
+                    Text("Max volume: no speaker is set above this from the app or the Lock Screen, and anything louder (from the widget or the Sonos app) is turned down while the app is open. Max volume when joining a group: a speaker that joins a group (from Rooms or a preset) is turned down to this if it's louder; it can't be above Max volume. All the way up means no limit.")
                 }
 
                 Section("Diagnostics") {

@@ -118,7 +118,10 @@ final class AppModel: ObservableObject {
             var tick = 0
             while !Task.isCancelled {
                 await self?.refreshNowPlaying()
-                if tick % 15 == 0 { await self?.refreshGroups() }
+                if tick % 15 == 0 {
+                    await self?.refreshGroups()
+                    await self?.enforceMaxVolume()
+                }
                 tick += 1
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -303,7 +306,7 @@ final class AppModel: ObservableObject {
         case .playPause: np.state = np.isPlaying ? .paused : .playing
         case .toggleMute: np.isMuted.toggle()
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(np.playMode)
-        case .volumeUp: np.volume = min(100, np.volume + 5)
+        case .volumeUp: np.volume = GroupPresets.limited(np.volume + 5)
         case .volumeDown: np.volume = max(0, np.volume - 5)
         case .nextTrack, .previousTrack, .nextChannel, .previousChannel, .refresh, .startedFromWidget: return nil
         }
@@ -354,6 +357,7 @@ final class AppModel: ObservableObject {
             case .volumeUp, .volumeDown:
                 let step = action == .volumeUp ? 5 : -5
                 try await SonosController.setGroupVolume(group, min(100, max(0, base.volume + step)))
+                if action == .volumeUp { await enforceMaxVolume() }
             case .toggleMute:
                 try await SonosController.setGroupMute(group, !base.isMuted)
             case .toggleRepeat:
@@ -897,6 +901,18 @@ final class AppModel: ObservableObject {
         guard let current = try? await SonosController.playerVolume(player),
               let capped = GroupPresets.cappedVolume(current: current.0, cap: GroupPresets.maxJoinVolume) else { return }
         try? await SonosController.setPlayerVolume(player, capped)
+    }
+
+    /// Turns down any speaker in the selected group that's above the max volume (for example,
+    /// raised from the widget or the Sonos app). Runs every 30 seconds while the app is open.
+    func enforceMaxVolume() async {
+        let cap = GroupPresets.maxVolume
+        guard cap < 100, let group = selectedGroup else { return }
+        for player in group.members {
+            if let current = try? await SonosController.playerVolume(player), current.0 > cap {
+                try? await SonosController.setPlayerVolume(player, cap)
+            }
+        }
     }
 
     // MARK: Grouping presets

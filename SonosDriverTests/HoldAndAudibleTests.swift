@@ -262,6 +262,30 @@ final class GroupPresetTests: XCTestCase {
         XCTAssertEqual(GroupPresets.preset(matching: upstairs, in: GroupPresets.all)?.name, "Upstairs")
     }
 
+    func testMaxVolumeHoldsEveryVolumeTheAppSets() {
+        XCTAssertEqual(GroupPresets.limited(80, max: 50), 50)
+        XCTAssertEqual(GroupPresets.limited(30, max: 50), 30)
+        XCTAssertEqual(GroupPresets.limited(120, max: 100), 100)
+        XCTAssertEqual(GroupPresets.limited(-5, max: 50), 0)
+    }
+
+    func testJoinCapNeverExceedsTheMax() {
+        let defaults = UserDefaults.standard
+        let savedJoin = defaults.object(forKey: GroupPresets.maxJoinVolumeKey)
+        let savedMax = defaults.object(forKey: GroupPresets.maxVolumeKey)
+        defer {
+            defaults.set(savedJoin, forKey: GroupPresets.maxJoinVolumeKey)
+            defaults.set(savedMax, forKey: GroupPresets.maxVolumeKey)
+        }
+        defaults.set(60, forKey: GroupPresets.maxJoinVolumeKey)
+        defaults.set(40, forKey: GroupPresets.maxVolumeKey)
+        XCTAssertEqual(GroupPresets.maxJoinVolume, 40)
+        defaults.set(0, forKey: GroupPresets.maxJoinVolumeKey)   // old "No limit"
+        XCTAssertEqual(GroupPresets.maxJoinVolume, 40)
+        defaults.set(100, forKey: GroupPresets.maxVolumeKey)
+        XCTAssertEqual(GroupPresets.maxJoinVolume, 100, "no limits at all")
+    }
+
     func testJoinVolumeCap() {
         XCTAssertEqual(GroupPresets.cappedVolume(current: 70, cap: 40), 40)
         XCTAssertNil(GroupPresets.cappedVolume(current: 25, cap: 40), "quieter speakers are left alone")

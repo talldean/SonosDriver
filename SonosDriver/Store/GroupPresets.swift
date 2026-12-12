@@ -117,8 +117,26 @@ enum GroupPresets {
     /// 0 means no limit.
     static let defaultMaxJoinVolume = 40
 
+    /// The join cap in effect: never above the overall max volume.
     static var maxJoinVolume: Int {
-        UserDefaults.standard.object(forKey: maxJoinVolumeKey) as? Int ?? defaultMaxJoinVolume
+        let join = UserDefaults.standard.object(forKey: maxJoinVolumeKey) as? Int ?? defaultMaxJoinVolume
+        return min(join == 0 ? 100 : join, maxVolume)
+    }
+
+    // MARK: Max volume (system-wide)
+
+    static let maxVolumeKey = "maxVolume"
+    /// 100 means no limit.
+    static let defaultMaxVolume = 100
+
+    static var maxVolume: Int {
+        let v = UserDefaults.standard.object(forKey: maxVolumeKey) as? Int ?? defaultMaxVolume
+        return min(100, max(5, v))
+    }
+
+    /// A volume the app is about to set, held to the max.
+    static func limited(_ volume: Int, max cap: Int = maxVolume) -> Int {
+        Swift.max(0, Swift.min(volume, cap, 100))
     }
 
     /// The volume to set on a speaker that just joined a group, or nil to leave it alone.

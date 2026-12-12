@@ -58,7 +58,7 @@ struct SonosController {
         // Snapshot keeps the relative balance between rooms when changing group volume.
         try await client.call(.groupRenderingControl, "SnapshotGroupVolume", [("InstanceID", "0")])
         try await client.call(.groupRenderingControl, "SetGroupVolume",
-                              [("InstanceID", "0"), ("DesiredVolume", String(max(0, min(100, volume))))])
+                              [("InstanceID", "0"), ("DesiredVolume", String(GroupPresets.limited(volume)))])
     }
 
     // MARK: Volume (one speaker)
@@ -77,7 +77,7 @@ struct SonosController {
 
     static func setPlayerVolume(_ player: SonosPlayer, _ volume: Int) async throws {
         try await SOAPClient(host: player.host).call(.renderingControl, "SetVolume", [
-            ("InstanceID", "0"), ("Channel", "Master"), ("DesiredVolume", String(max(0, min(100, volume)))),
+            ("InstanceID", "0"), ("Channel", "Master"), ("DesiredVolume", String(GroupPresets.limited(volume))),
         ])
     }
 
