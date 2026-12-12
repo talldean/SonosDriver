@@ -75,6 +75,10 @@ Kept current with every change: done items come off, new ones go on.
 20. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly.
 21. Feedback: Report a bug functionality/feedback somewhere.
 22. YouTube Music: Add a shuffle for YouTube playlists.
+23. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.
+24. Tests: play recovery (the order of fallbacks when a play fails, and a new tap cancelling one still running).
+25. Tests: Sonos Favorites import notes shown in Diagnostics.
+26. Tests: reading speaker error codes (802, 714, ...) from failed replies.
 
 ## How genres are picked
 

@@ -181,7 +181,7 @@ final class AppModel: ObservableObject {
         let uri = np.sourceURI
         guard Listen.isAudibleBook(uri), !seenAudibleBooks.contains(uri), let group = selectedGroup else { return }
         seenAudibleBooks.insert(uri)
-        guard !library.contains(uri), !LibraryStore.removedAudibleBooks.contains(uri) else { return }
+        guard library.wantsAudibleBook(uri) else { return }
         Task {
             guard let book = try? await SonosController.currentListen(group), book.uri == uri else {
                 seenAudibleBooks.remove(uri)   // try again on a later poll
@@ -266,7 +266,7 @@ final class AppModel: ObservableObject {
     /// Sends what's playing to the Live Activity. Starts one when something is playing and the
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
-        if let held = liveActivityHeldUntil, held > Date() { return }   // a just-pressed button is still showing
+        if Self.isHeld(liveActivityHeldUntil, now: Date()) { return }   // a just-pressed button is still showing
         let np = nowPlaying
         // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
@@ -310,6 +310,18 @@ final class AppModel: ObservableObject {
         return np
     }
 
+    /// True while a just-pressed Lock Screen button's look should stay on screen.
+    nonisolated static func isHeld(_ until: Date?, now: Date) -> Bool {
+        guard let until else { return false }
+        return until > now
+    }
+
+    /// What a Lock Screen press acts on: what the Lock Screen showed when the look was predicted
+    /// (so play/pause does what its icon said), otherwise the speaker's state just read.
+    nonisolated static func commandBase(shown: NowPlaying, predicted: NowPlaying?, current: NowPlaying) -> NowPlaying {
+        predicted == nil ? current : shown
+    }
+
     /// Runs a Live Activity button. Waits for the speaker each step, because iOS may suspend
     /// the app again as soon as this returns.
     func handle(_ action: PlaybackAction) async {
@@ -326,7 +338,7 @@ final class AppModel: ObservableObject {
         if connection != .connected || selectedGroup == nil { await connect() }
         guard let group = selectedGroup else { return }
         if predicted == nil { await refreshNowPlaying() }   // the app may have been asleep; start from the real state
-        let base = predicted == nil ? nowPlaying : shown
+        let base = Self.commandBase(shown: shown, predicted: predicted, current: nowPlaying)
         do {
             switch action {
             case .playPause:

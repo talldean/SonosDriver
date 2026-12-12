@@ -1,0 +1,111 @@
+import AppIntents
+import Foundation
+import UIKit
+
+// The Home Screen widget's state and memory. In Shared/ so the app's unit tests can cover it.
+
+// MARK: What the widget shows
+
+struct WidgetNowPlaying {
+    var host = ""            // the group coordinator the buttons talk to
+    var room = ""
+    var title = ""
+    var subtitle = ""
+    var isPlaying = false
+    var isQueue = false      // playlists: track buttons and repeat
+    var playMode = ""
+    var volume = 0
+    var isMuted = false
+    var artwork: UIImage?
+    var problem: String?     // shown instead of a title when the speakers can't be reached
+
+    var isRepeating: Bool { PlayMode.repeats(playMode) }
+
+    /// What a button press should show right away (nil for presses we can't predict, like skips).
+    func predicted(after action: WidgetAction) -> WidgetNowPlaying? {
+        var np = self
+        switch action {
+        case .playPause: np.isPlaying.toggle()
+        case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(playMode)
+        case .toggleMute: np.isMuted.toggle()
+        case .volumeUp: np.volume = min(100, volume + 5)
+        case .volumeDown: np.volume = max(0, volume - 5)
+        case .nextTrack, .previousTrack, .refresh: return nil
+        }
+        return np
+    }
+}
+
+/// The widget's memory of what it last showed, per speaker, in its own UserDefaults (the intent
+/// and the timeline both run in the widget extension, so they share it). A button press saves its
+/// predicted look here with a hold time; until then the widget shows that instead of asking the
+/// speakers, which can take a few seconds to report the change.
+enum WidgetCache {
+    static let hold: TimeInterval = 8
+
+    private struct Stored: Codable {
+        var host, room, title, subtitle, playMode: String
+        var isPlaying, isQueue, isMuted: Bool
+        var volume: Int
+        var artwork: Data?
+        var heldUntil: Date?
+    }
+
+    /// The widget extension's own UserDefaults; tests swap in a scratch suite.
+    static var defaults: UserDefaults = .standard
+
+    static func save(_ np: WidgetNowPlaying, heldUntil: Date? = nil) {
+        guard !np.host.isEmpty, np.problem == nil else { return }
+        let stored = Stored(host: np.host, room: np.room, title: np.title, subtitle: np.subtitle, playMode: np.playMode,
+                            isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
+                            artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil)
+        defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
+    }
+
+    /// The last thing shown for this speaker, and until when a button press's look should stay.
+    static func load(host: String) -> (WidgetNowPlaying, heldUntil: Date?)? {
+        guard let data = defaults.data(forKey: "widgetCache." + host),
+              let s = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
+        let np = WidgetNowPlaying(host: s.host, room: s.room, title: s.title, subtitle: s.subtitle, isPlaying: s.isPlaying,
+                                  isQueue: s.isQueue, playMode: s.playMode, volume: s.volume, isMuted: s.isMuted,
+                                  artwork: s.artwork.flatMap(UIImage.init(data:)))
+        return (np, s.heldUntil)
+    }
+
+    /// A button press: saves what it should look like for `hold` seconds, or, for presses that
+    /// can't be predicted (skips, refresh), clears any hold so the widget re-reads the speakers.
+    /// Returns what the widget was showing before the press.
+    @discardableResult
+    static func recordPress(_ action: WidgetAction, host: String, now: Date = Date()) -> WidgetNowPlaying? {
+        let shown = load(host: host)?.0
+        if let predicted = shown?.predicted(after: action) {
+            save(predicted, heldUntil: now.addingTimeInterval(hold))
+        } else if let shown {
+            save(shown)
+        }
+        return shown
+    }
+
+    /// While a press is being held: what to show and until when. Nil once the hold is over.
+    static func held(forRoom room: String?, now: Date = Date()) -> (state: WidgetNowPlaying, until: Date)? {
+        guard let host = host(forRoom: room), let cached = load(host: host),
+              let until = cached.heldUntil, until > now else { return nil }
+        return (cached.0, until)
+    }
+
+    /// Which speaker each widget (by its pinned room, "" when none) showed last.
+    static func host(forRoom room: String?) -> String? { defaults.string(forKey: "widgetHost." + (room ?? "")) }
+    static func setHost(_ host: String, forRoom room: String?) { defaults.set(host, forKey: "widgetHost." + (room ?? "")) }
+}
+
+enum WidgetAction: String, AppEnum {
+    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute, refresh
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
+    static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
+        .playPause: "Play or Pause", .nextTrack: "Next Track",
+        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
+        .volumeUp: "Volume Up", .volumeDown: "Volume Down", .toggleMute: "Mute or Unmute",
+        .refresh: "Refresh",
+    ]
+}

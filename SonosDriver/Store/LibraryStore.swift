@@ -325,6 +325,11 @@ struct LibraryStore {
         set { UserDefaults.standard.set(Array(newValue), forKey: "removedAudibleBooks") }
     }
 
+    /// An Audible book seen playing should be added: it's a book, not here yet, and not one you removed.
+    func wantsAudibleBook(_ uri: String) -> Bool {
+        Listen.isAudibleBook(uri) && !contains(uri) && !Self.removedAudibleBooks.contains(uri)
+    }
+
     mutating func remove(_ listen: Listen) {
         if Listen.isAudibleBook(listen.uri) { Self.removedAudibleBooks.insert(listen.uri) }
         let key = Self.matchKey(of: listen)
