@@ -219,7 +219,7 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Set(order), Set(Genre.allCases), "every genre once")
         XCTAssertEqual(order.count, Genre.allCases.count)
         XCTAssertEqual(order.suffix(3), [.talk, .mixed, .other])
-        let names = order.dropLast(2).map(\.rawValue)
+        let names = order.dropLast(3).map(\.rawValue)   // all but the three pinned last
         XCTAssertEqual(names, names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
     }
 
