@@ -695,16 +695,54 @@ final class AppModel: ObservableObject {
         play(favorites[next], keepContext: true)
     }
 
+    /// The volume slider. A drag sends many values; only the latest is sent, one request at a time
+    /// (cancelling a request mid-flight is what made 1.45–1.48 show "Sonos couldn't do that").
+    /// A failure is retried quietly for a few seconds; if the speakers still don't take it, the
+    /// slider goes back to their real volume. Volume never shows an alert.
     func setVolume(_ volume: Int) {
         guard let group = selectedGroup else { return }
         nowPlaying.volume = volume
         pendingVolumeUntil = Date().addingTimeInterval(3)
-        volumeTask?.cancel()
-        volumeTask = Task {
-            try? await Task.sleep(for: .milliseconds(150))  // debounce slider drags
-            guard !Task.isCancelled else { return }
-            do { try await SonosController.setGroupVolume(group, volume) } catch { report(error) }
+        desiredVolume = volume
+        guard volumeTask == nil else { return }   // the running sender picks up the new value
+        volumeTask = Task { [weak self] in
+            await self?.sendVolumes(to: group)
+            self?.volumeTask = nil
         }
+    }
+
+    private var desiredVolume: Int?
+
+    private func sendVolumes(to group: SonosGroup) async {
+        try? await Task.sleep(for: .milliseconds(120))   // let a drag settle a little
+        var failures = 0
+        while let volume = desiredVolume {
+            desiredVolume = nil
+            do {
+                try await SonosController.setGroupVolume(group, volume)
+                failures = 0
+            } catch {
+                if Self.isCancellation(error) { return }
+                lastErrorDetail = "Volume: " + SonosProblems.detail(error)
+                failures += 1
+                if failures >= 4 {   // about 3 seconds of trying
+                    if SonosProblems.isUnreachable(error) { noteUnreachable(group, immediately: true) }
+                    pendingVolumeUntil = .distantPast   // let the next poll put the slider back
+                    await refreshNowPlaying()
+                    return
+                }
+                if desiredVolume == nil { desiredVolume = volume }   // try again unless a newer value came in
+                try? await Task.sleep(for: .milliseconds(700))
+                pendingVolumeUntil = Date().addingTimeInterval(3)
+            }
+        }
+    }
+
+    /// A request we stopped ourselves (a newer tap replaced it): never an error to show.
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
     }
 
     /// Repeat only applies to the queue (playlists), not radio or books played directly.
@@ -715,14 +753,14 @@ final class AppModel: ObservableObject {
         guard let group = selectedGroup, canRepeat else { return }
         let mode = PlayMode.togglingRepeat(nowPlaying.playMode)
         nowPlaying.playMode = mode
-        perform { try await SonosController.setPlayMode(group, mode) }
+        perform(quietly: true) { try await SonosController.setPlayMode(group, mode) }
     }
 
     func toggleMute() {
         guard let group = selectedGroup else { return }
         let muted = !nowPlaying.isMuted
         nowPlaying.isMuted = muted
-        perform { try await SonosController.setGroupMute(group, muted) }
+        perform(quietly: true) { try await SonosController.setGroupMute(group, muted) }
     }
 
     /// Starts a channel. Remembers the current Source and genre filters so Next and Previous
@@ -1194,15 +1232,28 @@ final class AppModel: ObservableObject {
 
     // MARK: Helpers
 
-    private func perform(_ action: @escaping () async throws -> Void) {
+    /// Runs a control. Quiet controls (mute, repeat: things you tap quickly and can see) retry
+    /// once and then just show the speakers' real state again, with no alert.
+    private func perform(quietly: Bool = false, _ action: @escaping () async throws -> Void) {
         Task {
             do {
-                try await action()
+                do {
+                    try await action()
+                } catch let error where quietly && !Self.isCancellation(error) {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    try await action()
+                }
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
                 await refreshNowPlaying()
             } catch {
-                report(error)
+                if quietly {
+                    lastErrorDetail = SonosProblems.detail(error)
+                    if SonosProblems.isUnreachable(error), let group = selectedGroup { noteUnreachable(group, immediately: true) }
+                    await refreshNowPlaying()
+                } else {
+                    report(error)
+                }
             }
         }
     }
@@ -1236,6 +1287,7 @@ final class AppModel: ObservableObject {
     /// A control that failed after a tap: the banner if the speakers didn't answer, otherwise a
     /// plain‑English alert. The technical details go to Diagnostics.
     private func report(_ error: Error) {
+        if Self.isCancellation(error) { return }   // replaced by a newer tap; nothing went wrong
         lastErrorDetail = SonosProblems.detail(error)
         if SonosProblems.isUnreachable(error), let group = selectedGroup {
             noteUnreachable(group, immediately: true)
