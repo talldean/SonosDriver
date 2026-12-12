@@ -41,7 +41,7 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
             (.hipHop, ["hip-hop/rap", "rap"]),
             (.rnb, ["r&b/soul"]),
             (.country, ["singer/songwriter"]),
-            (.audiobooks, ["audiobook", "spoken word", "books"]),
+            (.audiobooks, ["audiobook", "audiobooks", "spoken word", "books"]),
             (.talk, ["public radio", "news", "talk", "sports", "comedy", "religion", "spoken"]),
             (.rock, ["adult alternative", "aaa", "college"]),
             (.pop, ["adult contemporary", "top 40", "classic hits", "oldies", "adult hits", "contemporary hit"]),
@@ -76,7 +76,7 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     /// Words that suggest each genre, checked against a listen's title and description.
     private static let keywords: [(Genre, [String])] = [
         // Not "podcast": plenty of podcasts on SoundCloud and Mixcloud are DJ mixes (Dean, 0.68).
-        (.audiobooks, ["audiobook", "audio book", "audible", "chapter", "narrated", "unabridged", "abridged"]),
+        (.audiobooks, ["audiobook", "audiobooks", "audio book", "audio books", "audible", "chapter", "narrated", "unabridged", "abridged"]),
         (.talk, ["news", "talk", "npr", "sports", "espn", "bbc world", "c-span"]),
         (.classical, ["classical", "symphony", "orchestra", "baroque", "opera", "piano sonata", "wqxr"]),
         (.jazz, ["jazz", "jazzy", "bebop", "swing", "blue note", "bossa", "blues"]),

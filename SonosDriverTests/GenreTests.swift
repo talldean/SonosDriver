@@ -87,7 +87,7 @@ final class GenreTests: XCTestCase {
 
     func testDefaultOrderIsAlphabeticalWithTalkAndMixedLast() {
         let order = Genre.defaultOrder
-        XCTAssertEqual(order.first, .chill)
+        XCTAssertEqual(order.first, .audiobooks, "A–Z: Audiobooks comes before Chill")
         XCTAssertEqual(Array(order.suffix(2)), [.talk, .mixed])
         XCTAssertEqual(Array(order.dropLast(2)), Genre.alphabetical.filter { $0 != .talk && $0 != .mixed })
     }
@@ -210,6 +210,7 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.guess(from: "Project Hail Mary (Unabridged)"), .audiobooks)
         XCTAssertEqual(Genre.guess(from: "Chapter 3"), .audiobooks)
         XCTAssertEqual(Genre.fromCategory("Audiobooks"), .audiobooks)
+        XCTAssertEqual(Genre.guess(from: "Best Audiobooks of 2026"), .audiobooks, "plural is a whole word too")
         XCTAssertEqual(Genre.fromCategory("Spoken Word"), .audiobooks)
         XCTAssertEqual(Genre.pickerOrder.first, .audiobooks, "A–Z, not pinned")
         let book = Listen(title: "The Martian", uri: "x-rincon-cpcontainer:abc?sid=239&flags=1&sn=2", metadata: "", artURL: nil, serviceHint: "Audible")
