@@ -102,7 +102,7 @@ struct HomeView: View {
     private var roomHeader: some View {
         Button { showRooms = true } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(model.selectedGroup?.displayName ?? "Sonos")
+                Text(model.selectedGroupName ?? "Sonos")
                     .font(.largeTitle.bold())
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -115,7 +115,7 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
-        .accessibilityLabel("Room: \(model.selectedGroup?.displayName ?? "none")")
+        .accessibilityLabel("Room: \(model.selectedGroupName ?? "none")")
         .accessibilityHint("Opens Rooms")
     }
 
@@ -123,7 +123,7 @@ struct HomeView: View {
     private var compactRoomButton: some View {
         Button { showRooms = true } label: {
             HStack(spacing: 4) {
-                Text(model.selectedGroup?.displayName ?? "Sonos")
+                Text(model.selectedGroupName ?? "Sonos")
                     .font(.headline)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -133,7 +133,7 @@ struct HomeView: View {
             .foregroundStyle(.primary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Room: \(model.selectedGroup?.displayName ?? "none")")
+        .accessibilityLabel("Room: \(model.selectedGroupName ?? "none")")
         .accessibilityHint("Opens Rooms")
     }
 
@@ -350,7 +350,7 @@ struct ListenTile: View {
             }
             Menu("Play in…") {
                 ForEach(model.groups) { group in
-                    Button(group.displayName) { model.play(listen, on: group) }
+                    Button(model.name(of: group)) { model.play(listen, on: group) }
                 }
             }
             Menu("Genre: \(model.genre(of: listen).rawValue)") {

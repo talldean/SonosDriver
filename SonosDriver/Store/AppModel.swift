@@ -278,7 +278,7 @@ final class AppModel: ObservableObject {
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Nothing playing" : np.title,
             source: nowPlayingSource,
-            room: selectedGroup?.displayName ?? "",
+            room: selectedGroupName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
             canRepeat: canRepeat,
@@ -895,6 +895,15 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Grouping presets
+
+    /// A group's name: the preset's name when the group is exactly a preset's rooms
+    /// ("Downstairs"), otherwise "Kitchen + 2".
+    func name(of group: SonosGroup) -> String {
+        GroupPresets.preset(matching: group.members.map(\.name), in: presets)?.name ?? group.displayName
+    }
+
+    /// The selected group's name, or nil when nothing is selected.
+    var selectedGroupName: String? { selectedGroup.map(name(of:)) }
 
     @Published var presets: [GroupPreset] = GroupPresets.all
 

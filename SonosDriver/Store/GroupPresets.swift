@@ -50,6 +50,12 @@ enum GroupPresets {
         all = all.filter { $0.id != id }
     }
 
+    /// The preset whose rooms are exactly these rooms (order doesn't matter), if any.
+    static func preset(matching rooms: [String], in presets: [GroupPreset]) -> GroupPreset? {
+        let set = Set(rooms)
+        return presets.first { Set($0.rooms) == set }
+    }
+
     /// Which speaker should lead the preset's group, so whatever is playing keeps playing:
     /// the playing group's leader if it's in the preset, else a preset room already in the
     /// playing group, else (nothing playing, or no overlap) the first preset room.

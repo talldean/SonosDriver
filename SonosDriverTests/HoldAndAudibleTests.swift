@@ -201,6 +201,15 @@ final class GroupPresetTests: XCTestCase {
         XCTAssertEqual(GroupPresets.leader(for: rooms, playingGroup: nil, playingLeader: nil), "Kitchen", "nothing playing")
     }
 
+    func testAGroupMatchingAPresetGoesByItsName() {
+        let presets = [GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Living Room", "Den"]),
+                       GroupPreset(name: "Upstairs", rooms: ["Office", "Bedroom"])]
+        XCTAssertEqual(GroupPresets.preset(matching: ["Den", "Kitchen", "Living Room"], in: presets)?.name, "Downstairs",
+                       "order doesn't matter")
+        XCTAssertNil(GroupPresets.preset(matching: ["Kitchen", "Den"], in: presets), "a room short isn't a match")
+        XCTAssertNil(GroupPresets.preset(matching: ["Office", "Bedroom", "Den"], in: presets), "a room extra isn't either")
+    }
+
     func testJoinVolumeCap() {
         XCTAssertEqual(GroupPresets.cappedVolume(current: 70, cap: 40), 40)
         XCTAssertNil(GroupPresets.cappedVolume(current: 25, cap: 40), "quieter speakers are left alone")

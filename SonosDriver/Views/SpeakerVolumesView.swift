@@ -38,7 +38,7 @@ struct SpeakerVolumesView: View {
                     .padding(.vertical, 4)
                 }
             }
-            .navigationTitle(model.selectedGroup?.displayName ?? "Volume")
+            .navigationTitle(model.selectedGroupName ?? "Volume")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

@@ -65,7 +65,7 @@ struct RoomsView: View {
                                 dismiss()
                             } label: {
                                 VStack(alignment: .leading) {
-                                    Text(group.displayName)
+                                    Text(model.name(of: group))
                                         .fontWeight(isSelected ? .semibold : .regular)
                                         .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
                                     if group.members.count > 1 {
@@ -104,7 +104,7 @@ struct RoomsView: View {
                 Button("Save") { model.savePreset(named: presetName) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Saves the rooms in \(model.selectedGroup?.displayName ?? "this group").")
+                Text("Saves the rooms in \(model.selectedGroupName ?? "this group").")
             }
             .alert("Rename Preset", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $presetName)
@@ -188,7 +188,7 @@ struct GroupSpeakersView: View {
                     }
                 }
             }
-            .navigationTitle(group?.displayName ?? primary.name)
+            .navigationTitle(group.map(model.name(of:)) ?? primary.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
