@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
+    @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var confirmReload = false
@@ -145,14 +146,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    volumeSlider("Max volume for this app", value: $maxVolume) { new in
-                        // The join cap can never be above the max.
-                        let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
-                        if join > new { maxJoinVolume = new }
+                    if volumeOpen {
+                        volumeSlider("Max volume for this app", value: $maxVolume) { new in
+                            // The join cap can never be above the max.
+                            let join = maxJoinVolume == 0 ? 100 : maxJoinVolume
+                            if join > new { maxJoinVolume = new }
+                        }
+                        volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                     }
-                    volumeSlider("Max volume when joining a group", value: $maxJoinVolume, limit: maxVolume) { _ in }
                 } header: {
-                    Text("Volume")
+                    foldHeader("Volume Limits", isOpen: $volumeOpen)
                 }
 
                 Section {
