@@ -105,6 +105,25 @@ You can remove it here.
 
 If it doesn't play in the Sonos app either, it's gone and you can remove it here.
 
+# ---- Report a Problem (Settings) ----------------------------------------------
+
+[button.reportProblem]
+Report a Problem
+
+# The email's subject line.
+[report.subject]
+SonosDriver problem report
+
+# The email starts with this; the person types under it. Diagnostics are attached as a file.
+[report.body]
+What went wrong?
+
+[report.noMail.title]
+Mail Isn't Set Up
+
+[report.noMail.body]
+To report a problem, set up an email account in the Mail app on this iPhone, then try again.
+
 # ---- Buttons -----------------------------------------------------------------
 
 [button.tryAgain]

@@ -1,9 +1,12 @@
+import MessageUI
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     // Sections that fold shut (Dean, 1.40). Start folded; remembered between visits.
+    @State private var reportingProblem = false
+    @State private var noMail = false
     @AppStorage("settingsOpen.speakers") private var speakersOpen = false
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
@@ -204,6 +207,22 @@ struct SettingsView: View {
                         confirmClearHistory = true
                     }
                     .disabled(reloading)
+                }
+
+                // Report a Problem, just above Diagnostics (Dean, 1.53).
+                Section {
+                    Button(Messages.text(.reportProblem), systemImage: "envelope") {
+                        if MFMailComposeViewController.canSendMail() { reportingProblem = true } else { noMail = true }
+                    }
+                }
+                .sheet(isPresented: $reportingProblem) {
+                    ReportProblemMail(details: ProblemReport.details(model: model, diagnostics: diagnosticsText))
+                        .ignoresSafeArea()
+                }
+                .alert(Messages.text(.reportNoMailTitle), isPresented: $noMail) {
+                    Button(Messages.text(.ok), role: .cancel) {}
+                } message: {
+                    Text(Messages.text(.reportNoMailBody))
                 }
 
                 Section {

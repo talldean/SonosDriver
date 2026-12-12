@@ -20,6 +20,8 @@ enum Messages {
         case tryAgain = "button.tryAgain", openSettings = "button.openSettings", retry = "button.retry"
         case openSonosApp = "button.openSonosApp", cancel = "button.cancel", ok = "button.ok"
         case notNow = "button.notNow", remove = "button.remove", keep = "button.keep"
+        case reportProblem = "button.reportProblem", reportSubject = "report.subject", reportBody = "report.body"
+        case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
     }
 
     /// The text for a message, with {room}, {group}, {channel} and {service} filled in.
