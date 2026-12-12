@@ -33,6 +33,8 @@ struct NowPlaying: Equatable {
     var title: String = ""
     var artist: String = ""
     var album: String = ""
+    /// The station's name when the title is the song playing on it (Pandora). Else empty.
+    var station: String = ""
     var albumArtURL: URL?
     var volume: Int = 0
     var isMuted = false
@@ -47,7 +49,7 @@ struct NowPlaying: Equatable {
     var raw: [(String, String)] = []
 
     static func == (a: NowPlaying, b: NowPlaying) -> Bool {
-        a.state == b.state && a.title == b.title && a.artist == b.artist && a.album == b.album
+        a.state == b.state && a.title == b.title && a.artist == b.artist && a.album == b.album && a.station == b.station
             && a.albumArtURL == b.albumArtURL && a.volume == b.volume && a.isMuted == b.isMuted
             && a.sourceURI == b.sourceURI && a.trackURI == b.trackURI && a.trackCount == b.trackCount && a.playMode == b.playMode && a.raw.map(\.1) == b.raw.map(\.1)
     }

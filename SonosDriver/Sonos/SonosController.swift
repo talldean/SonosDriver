@@ -151,6 +151,7 @@ struct SonosController {
         np.title = lines.title
         np.artist = lines.artist
         np.album = lines.album
+        np.station = lines.station
         if lines.isRadio {
             np.albumArtURL = absoluteURL(source?.albumArtURI ?? track?.albumArtURI, host: host)
         } else if let track {

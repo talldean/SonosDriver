@@ -13,6 +13,8 @@ enum PlayingText {
         var artist = ""   // a track's artist, or the song a station says it's playing
         var album = ""
         var isRadio = false
+        /// The station's name, when the title is the song instead (Pandora, 1.99). Else empty.
+        var station = ""
     }
 
     /// - sourceURI: what the room is playing (GetMediaInfo CurrentURI): a station, or the queue.
@@ -33,6 +35,15 @@ enum PlayingText {
                 songs.append("\(creator) - \(title)")
             }
             lines.artist = songs.first { isDisplayName($0) && $0 != lines.title } ?? ""
+            // Pandora plays real tracks: show it like a playlist (Dean, 1.99), the song on top
+            // and the station's name where a playlist's Channel name goes.
+            if SonosServices.stationAllowsSkip(sourceURI), let track, let creator = track.creator,
+               isDisplayName(track.title), isDisplayName(creator), track.title != lines.title {
+                lines.station = lines.title
+                lines.title = track.title
+                lines.artist = creator
+                lines.album = track.album ?? ""
+            }
         } else if let track {
             lines.title = isDisplayName(track.title) ? track.title : (source?.title ?? "")
             lines.artist = track.creator ?? ""

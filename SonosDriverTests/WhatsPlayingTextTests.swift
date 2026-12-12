@@ -22,6 +22,16 @@ private enum Reply {
     static let queue = "x-rincon-queue:RINCON_000000000000001400#0"
     static let youTubeTrack = "x-sonosapi-hls-static:ABCDEFG1234?sid=284&flags=8&sn=32"
     static let station = "x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"
+    static let pandoraStation = "x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7"
+
+    /// A Pandora station: radio to the speaker, but every song comes with its title, artist and album.
+    static func pandora(name: String? = "Buttrock Pandora", trackTitle: String? = "Money", creator: String? = "Pink Floyd",
+                        album: String? = "The Best of Pink Floyd") -> (position: [String: String], media: [String: String]) {
+        var media = ["CurrentURI": pandoraStation, "NrTracks": "1"]
+        if let name { media["CurrentURIMetaData"] = didl(title: name) }
+        return (["TrackURI": "x-sonosapi-hls-static:TR%3a987?sid=236&flags=8&sn=7",
+                 "TrackMetaData": didl(title: trackTitle, creator: creator, album: album)], media)
+    }
 
     /// A YouTube Music playlist playing from the queue.
     static func playlist(title: String = "Come Together", creator: String? = "The Beatles", album: String? = "Abbey Road")
@@ -45,6 +55,36 @@ final class AppWhatsPlayingTests: XCTestCase {
     private func describe(_ reply: (position: [String: String], media: [String: String]), state: String = "PLAYING") -> NowPlaying {
         SonosController.describe(transport: ["CurrentTransportState": state], position: reply.position, media: reply.media,
                                  playMode: "NORMAL", host: "192.168.1.20")
+    }
+
+    func testPandoraShowsTheSongWithTheStationBelow() {
+        let np = describe(Reply.pandora())
+        XCTAssertEqual(np.title, "Money")
+        XCTAssertEqual(np.artist, "Pink Floyd")
+        XCTAssertEqual(np.station, "Buttrock Pandora")
+        XCTAssertTrue(np.isStation, "still a station: no repeat or shuffle, forward skip only")
+    }
+
+    func testPandoraWithNoSongYetShowsTheStation() {
+        let np = describe(Reply.pandora(trackTitle: nil, creator: nil, album: nil))
+        XCTAssertEqual(np.title, "Buttrock Pandora")
+        XCTAssertEqual(np.station, "")
+    }
+
+    func testOtherStationsKeepTheirNameOnTop() {
+        let np = describe(Reply.radio(name: "KEXP", trackTitle: "Money", creator: "Pink Floyd"))
+        XCTAssertEqual(np.title, "KEXP")
+        XCTAssertEqual(np.station, "")
+    }
+
+    func testTheWidgetShowsPandoraTheSameWay() {
+        var widget = WidgetNowPlaying()
+        let reply = Reply.pandora()
+        widget.setText(position: reply.position, media: reply.media, room: "Office")
+        XCTAssertEqual(widget.title, "Money")
+        XCTAssertEqual(widget.subtitle, "Buttrock Pandora")
+        XCTAssertTrue(widget.canSkipForward)
+        XCTAssertFalse(widget.isQueue)
     }
 
     func testAPlaylistShowsTheTrackItsArtistAndAlbum() {

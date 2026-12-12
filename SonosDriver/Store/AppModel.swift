@@ -284,9 +284,13 @@ final class AppModel: ObservableObject {
         bindPendingSource(np)
         // Prefer the station's name as it appears in your library.
         if let listen = currentLibraryListen(for: np.sourceURI), listen.kind == .station {
-            np.title = listen.title
-            if np.artist == listen.title { np.artist = "" }
-            np.album = ""
+            if np.station.isEmpty {
+                np.title = listen.title
+                if np.artist == listen.title { np.artist = "" }
+                np.album = ""
+            } else {
+                np.station = listen.title   // Pandora: the song stays on top, your name for the station below
+            }
             if np.albumArtURL == nil { np.albumArtURL = listen.artURL }
         }
         // Last line of defense: never show a file name or ID as the title.
@@ -691,6 +695,8 @@ final class AppModel: ObservableObject {
     /// Channel's name ("Soul Jazz"). For a station (the title is already its name), or a
     /// Channel the app didn't start, it's the service ("TuneIn Radio").
     var nowPlayingSubtitle: String {
+        // A station showing its song on top (Pandora) names itself below, like a playlist's Channel.
+        if !nowPlaying.station.isEmpty { return nowPlaying.station }
         ChannelMemory.subtitle(channel: nowPlayingChannel, title: nowPlaying.title, service: nowPlayingSource)
     }
 

@@ -62,7 +62,8 @@ extension WidgetNowPlaying {
                                               service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
         } else {
             // Radio: the station's name on top, the current song (when it sends a real one) below.
-            subtitle = lines.artist
+            // Pandora: the song is on top, so the station's name goes below, like a playlist's Channel.
+            subtitle = lines.station.isEmpty ? lines.artist : lines.station
         }
         if title.isEmpty { title = "Nothing playing" }
         return track?.albumArtURI ?? source?.albumArtURI
