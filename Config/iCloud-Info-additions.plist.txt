@@ -1,0 +1,13 @@
+<!-- PARKED: add these keys to Config/Info.plist when the paid team and iCloud entitlement are wired. Kept out so the branch builds exactly like main. -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.com.talldean.SonosDriver</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Sonos Driver</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>None</string>
+		</dict>
+	</dict>
