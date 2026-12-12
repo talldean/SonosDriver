@@ -40,6 +40,9 @@ struct NowPlaying: Equatable {
     var trackURI = ""    // the current track; for a queue this still says which service it's from
     var trackCount = 0   // tracks in what's playing (GetMediaInfo NrTracks); 0 = unknown
     var playMode = ""    // GetTransportSettings PlayMode, e.g. NORMAL, REPEAT_ALL, SHUFFLE
+    /// For the listening log; left out of == so a ticking position doesn't redraw the screen.
+    var trackNumber = 0      // GetPositionInfo Track
+    var trackPercent: Int?   // how far through the current track; nil for radio
     /// Raw fields from the speaker, shown under Settings → Diagnostics.
     var raw: [(String, String)] = []
 

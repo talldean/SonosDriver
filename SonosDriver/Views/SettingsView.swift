@@ -270,6 +270,12 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        // The listening log (1.95): on this phone only, a year at most.
+                        LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
+                        ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
+                            Label("Export Listening Log", systemImage: "square.and.arrow.up")
+                        }
+                        .accentRowButton()
                         #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
                         Menu {
                             ForEach(AppModel.ErrorPreview.allCases) { kind in

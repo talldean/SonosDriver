@@ -214,6 +214,12 @@ final class AppModel: ObservableObject {
         connection = .connected
         startPolling()
         Task { await lookUpStationsOnTuneIn() }
+        Task {
+            // The system's ID, for the listening log. Sonos keeps no name for a system on the speakers.
+            if let id = try? await SOAPClient(host: host).call(.deviceProperties, "GetHouseholdID")["CurrentHouseholdID"], !id.isEmpty {
+                systemName = id
+            }
+        }
         return true
     }
 
@@ -291,10 +297,46 @@ final class AppModel: ObservableObject {
         // Don't let a poll yank the slider while the user is dragging it.
         if Date() < pendingVolumeUntil { np.volume = nowPlaying.volume }
         if np != nowPlaying { nowPlaying = np }
+        logObserved(fetched, on: group)
         rememberPlaylistArtwork(np)
         learnFromAirplay(np)
         addAudibleBookIfNew(np)
         await syncLiveActivity()
+    }
+
+    // MARK: Listening log
+
+    /// Every Channel played: what, where, how long, and how it started and stopped (Dean, 1.95).
+    /// On the phone only, for a year.
+    private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL)
+    private var systemName = ""
+
+    func clearPlayLog() { playLog.clear(); objectWillChange.send() }
+
+    private func logChannel(_ listen: Listen) -> PlayLog.Channel {
+        PlayLog.Channel(title: listen.title, genre: genre(of: listen).rawValue, service: listen.service, kind: listen.kind.rawValue)
+    }
+
+    /// Where a group is playing: its speakers, the preset they match (if any) and the system.
+    /// The Wi‑Fi name stays empty: iOS only gives it to apps with the Access Wi‑Fi Information
+    /// entitlement (paid developer account) and location permission.
+    private func logPlace(_ group: SonosGroup) -> PlayLog.Place {
+        var seen = Set<String>()
+        let speakers = group.members.map(\.name).filter { seen.insert($0).inserted }
+        return PlayLog.Place(room: group.coordinator.name, speakers: speakers,
+                             preset: GroupPresets.preset(matching: group.members.map(\.name), in: presets)?.name ?? "",
+                             systemName: systemName)
+    }
+
+    /// Tells the log what the room is doing now, so it notices starts and stops made elsewhere.
+    private func logObserved(_ np: NowPlaying, on group: SonosGroup) {
+        var current: Listen?
+        if let started = lastStartedListen, isCurrent(started) { current = started }
+        else { current = currentLibraryListen(for: np.sourceURI) }
+        playLog.observe(logPlace(group), channel: current.map(logChannel),
+                        isPlaying: np.state == .playing || np.state == .transitioning,
+                        trackPercent: np.isStation ? nil : np.trackPercent,
+                        onLastTrack: np.trackCount > 0 && np.trackNumber >= np.trackCount)
     }
 
     // MARK: Genres from artists
@@ -486,14 +528,19 @@ final class AppModel: ObservableObject {
         do {
             switch action {
             case .playPause:
-                if base.isPlaying { try await SonosController.pause(group) }
-                else { try await SonosController.play(group) }
+                if base.isPlaying {
+                    playLog.stopped(room: group.coordinator.name, .stopped, from: .lockScreen)
+                    try await SonosController.pause(group)
+                } else {
+                    playLog.expectChange(room: group.coordinator.name, from: .lockScreen)
+                    try await SonosController.play(group)
+                }
             case .nextTrack:
                 try await SonosController.next(group)
             case .previousTrack:
                 try await SonosController.previous(group)
             case .nextChannel, .previousChannel:
-                stepFavorite(by: action == .nextChannel ? 1 : -1)
+                stepFavorite(by: action == .nextChannel ? 1 : -1, from: .lockScreen)
                 try? await Task.sleep(for: .seconds(1.5))   // play() finishes in the background
             case .volumeUp, .volumeDown:
                 let step = action == .volumeUp ? 5 : -5
@@ -532,6 +579,7 @@ final class AppModel: ObservableObject {
             playContext = nil
         }
         PlaybackActionHandler.widgetHost = nil
+        if let room = selectedGroup?.coordinator.name { playLog.expectChange(room: room, from: .widget) }
         liveActivityHeldUntil = nil
         startLiveActivityInBackground = true
         await refreshNowPlaying()
@@ -567,6 +615,8 @@ final class AppModel: ObservableObject {
         guard let group = selectedGroup else { return }
         let playing = nowPlaying.isPlaying
         nowPlaying.state = playing ? .paused : .playing
+        if playing { playLog.stopped(room: group.coordinator.name, .stopped, from: .app) }
+        else { playLog.expectChange(room: group.coordinator.name, from: .app) }
         perform {
             if playing { try await SonosController.pause(group) } else { try await SonosController.play(group) }
         }
@@ -686,7 +736,7 @@ final class AppModel: ObservableObject {
         return TuneIn.guideID(in: nowPlaying.sourceURI) == id
     }
 
-    private func stepFavorite(by step: Int) {
+    private func stepFavorite(by step: Int, from surface: PlayLogEntry.Surface = .app) {
         let favorites = favoritesToStep
         guard !favorites.isEmpty else { return }
         let current = currentIndex(in: favorites)
@@ -696,7 +746,7 @@ final class AppModel: ObservableObject {
         } else {
             next = step > 0 ? 0 : favorites.count - 1
         }
-        play(favorites[next], keepContext: true)
+        play(favorites[next], keepContext: true, from: surface, replacing: .fastForward)
     }
 
     /// The volume slider. A drag sends many values; only the latest is sent, one request at a time
@@ -777,13 +827,18 @@ final class AppModel: ObservableObject {
 
     /// Starts a channel. Remembers the current Source and genre filters so Next and Previous
     /// channel stay inside them; stepping itself passes keepContext so the original filters stick.
-    func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false) {
+    /// `surface` and `reason` are for the listening log: where the tap came from, and why
+    /// whatever was playing ended (.fastForward for next/previous Channel).
+    func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false,
+              from surface: PlayLogEntry.Surface = .app, replacing reason: PlayLogEntry.StopReason = .somethingElse) {
         guard let group = target ?? selectedGroup else { return }
+        let room = group.coordinator.name
         if listen.isDiscontinued { unplayable = listen; return }   // e.g. Google Play Music: no point asking Sonos
         // A favorite artist (Cafe Music BGM channel): every link form failed on Dean's speakers
         // (0.90–0.93), so explain the Top Songs workaround right away instead of retrying.
         if listen.isArtist { unplayable = listen; return }
         if let target { select(target) }
+        playLog.started(logChannel(listen), in: logPlace(group), from: surface, replacing: reason)
         if !keepContext || playContext == nil { playContext = currentFilters }
         ChannelMemory.remember(title: listen.title, service: listen.service, room: group.coordinator.name)
         recordWhenListenedTo(listen)
@@ -807,6 +862,7 @@ final class AppModel: ObservableObject {
                 await learnArtistGenre(of: listen, on: group)
             } catch {
                 guard generation == playGeneration, !Task.isCancelled else { return }   // replaced by a newer play
+                playLog.stopped(room: room, .error, from: surface)
                 let code = (error as? SonosError)?.upnpCode.map { " (error \($0))" } ?? ""
                 let tried = recoveryLog.isEmpty ? "" : "\nTried: " + recoveryLog.joined(separator: ", ")
                 lastPlayFailure = "\(listen.title)\(code)\n\(listen.uri)\n\(error.localizedDescription)\(tried)"

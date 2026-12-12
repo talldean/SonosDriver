@@ -128,6 +128,8 @@ struct SonosController {
         np.trackURI = position["TrackURI"] ?? ""
         np.trackCount = Int(media["NrTracks"] ?? "") ?? 0
         np.playMode = playMode
+        np.trackNumber = Int(position["Track"] ?? "") ?? 0
+        np.trackPercent = NowPlaying.percent(position: position["RelTime"] ?? "", duration: position["TrackDuration"] ?? "")
         let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first   // the station / container
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
         let streamContent = track?.streamContent ?? ""
