@@ -145,6 +145,7 @@ struct Listen: Codable, Identifiable, Hashable {
 
     /// Sonos music service IDs (sid). Confirmed against Dean's speakers, except Amazon Music (201),
     /// which he doesn't have: that one is Sonos's published ID, untested here (1.86).
+    /// Pandora (236) is also Sonos's published ID (1.94); Dean linked Pandora on Dec 12.
     static let knownServiceIDs: [String: String] = SonosServices.byID
 
     /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
@@ -182,6 +183,7 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("sonos radio") { return "Sonos Radio" }
         // Not just "amazon": plenty of artwork links from other services sit on amazonaws.com.
         if text.contains("amazon music") { return "Amazon Music" }
+        if text.contains("pandora") { return "Pandora" }
         return hint.isEmpty ? "Other" : hint
     }
 }

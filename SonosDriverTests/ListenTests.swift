@@ -25,6 +25,17 @@ final class ListenKindAndServiceTests: XCTestCase {
                        "an unfamiliar service link goes through the queue instead of being skipped")
     }
 
+    func testPandoraStations() {
+        // The link shape Sonos uses for a Pandora station (service 236).
+        let station = Listen(title: "M83 Radio", uri: "x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7", metadata: "", artURL: nil)
+        XCTAssertEqual(station.service, SourceFilter.pandora.rawValue)
+        XCTAssertEqual(station.kind, .station)
+        XCTAssertFalse(station.needsQueue)
+        XCTAssertTrue(station.learnsGenreFromArtists, "learns its genre from the artists it plays")
+        XCTAssertEqual(SonosServices.name(ofURI: station.uri), "Pandora")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:ST%3a1", metadata: "", hint: "Pandora"), "Pandora")
+    }
+
     func testAmazonMusicChannels() {
         // Link shapes Sonos uses for Amazon Music (service 201); not checked on a real account.
         let playlist = Listen(title: "Classic Rock Hits", uri: "x-rincon-cpcontainer:1006206ccatalog%2fplaylists%2fB07ABC%2f%23prime_playlist?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
