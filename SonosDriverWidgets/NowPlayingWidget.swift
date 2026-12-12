@@ -299,6 +299,10 @@ private struct NowPlayingWidgetView: View {
                 if state.isQueue {
                     Button(intent: WidgetControlIntent(.previousTrack, host: state.host)) { icon("backward.fill", .body) }
                     Spacer()
+                } else if state.canSkipForward {
+                    // Pandora: next song only. An unseen twin keeps play/pause in the middle.
+                    icon("backward.fill", .body).hidden()
+                    Spacer()
                 }
             }
             // Straight to the speaker from the widget, play and pause both. (1.15 sent play through
@@ -307,7 +311,7 @@ private struct NowPlayingWidgetView: View {
                 icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
             }
             Spacer()
-            if state.isQueue {
+            if state.isQueue || (family != .systemSmall && state.canSkipForward) {
                 Button(intent: WidgetControlIntent(.nextTrack, host: state.host)) { icon("forward.fill", .body) }
                 if family != .systemSmall { Spacer() }
             }

@@ -478,6 +478,7 @@ final class AppModel: ObservableObject {
             room: selectedGroupName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
+            canSkipForward: canSkipForward,
             canRepeat: canRepeat,
             isRepeating: np.isRepeating,
             isShuffling: np.isShuffling,
@@ -725,9 +726,36 @@ final class AppModel: ObservableObject {
         return true
     }
 
+    /// Next track shows for playlists, and for stations that allow a skip (Pandora, 1.98).
+    var canSkipForward: Bool { canSkipTracks || SonosServices.stationAllowsSkip(nowPlaying.sourceURI) }
+
     func next() {
         guard let group = selectedGroup else { return }
+        if !canSkipTracks && canSkipForward { skipStationSong(on: group); return }
         perform { try await SonosController.next(group) }
+    }
+
+    /// Skips a song on a station. Pandora allows only so many skips an hour; past that it
+    /// refuses or simply carries on, so instead of an error alert a short note says why.
+    private func skipStationSong(on group: SonosGroup) {
+        let before = nowPlaying.trackURI
+        let service = SonosServices.name(ofURI: nowPlaying.sourceURI) ?? "Pandora"
+        Task {
+            do {
+                try await SonosController.next(group)
+            } catch {
+                lastErrorDetail = SonosProblems.detail(error)
+                if SonosProblems.isUnreachable(error) { noteUnreachable(group, immediately: true) }
+                else { toastMessage = Messages.text(.noteSkipLimit, service: service) }
+                await refreshNowPlaying()
+                return
+            }
+            try? await Task.sleep(for: .seconds(3))
+            await refreshNowPlaying()
+            if !before.isEmpty, nowPlaying.trackURI == before, selectedGroup?.id == group.id {
+                toastMessage = Messages.text(.noteSkipLimit, service: service)
+            }
+        }
     }
 
     func previous() {

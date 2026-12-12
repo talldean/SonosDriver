@@ -38,6 +38,10 @@ Can't reach {room}
 [note.roomGone]
 {room} isn't available. Showing {group}.
 
+# Shown when a station (Pandora) won't skip to the next song.
+[note.skipLimit]
+{service} didn't skip. It only allows a few skips an hour.
+
 # ---- Expired sign-in alert ---------------------------------------------------
 
 [signIn.title]

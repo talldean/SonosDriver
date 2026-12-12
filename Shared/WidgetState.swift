@@ -18,6 +18,7 @@ struct WidgetNowPlaying {
     var isMuted = false
     var artwork: UIImage?
     var problem: String?     // shown instead of a title when the speakers can't be reached
+    var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
     var isShuffling: Bool { PlayMode.shuffles(playMode) }
@@ -45,6 +46,7 @@ extension WidgetNowPlaying {
     @discardableResult
     mutating func setText(position: [String: String], media: [String: String], room: String) -> String? {
         isQueue = (media["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
+        canSkipForward = isQueue || SonosServices.stationAllowsSkip(media["CurrentURI"] ?? "")
         let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
         // The same words as the app (Shared/PlayingText): the same junk filter for station
@@ -80,6 +82,7 @@ enum WidgetCache {
         var volume: Int
         var artwork: Data?
         var heldUntil: Date?
+        var canSkipForward: Bool?   // 1.98; missing in what older builds saved
     }
 
     /// The widget extension's own UserDefaults; tests swap in a scratch suite.
@@ -89,7 +92,8 @@ enum WidgetCache {
         guard !np.host.isEmpty, np.problem == nil else { return }
         let stored = Stored(host: np.host, room: np.room, title: np.title, subtitle: np.subtitle, playMode: np.playMode,
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
-                            artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil)
+                            artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
+                            canSkipForward: np.canSkipForward)
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
 
@@ -97,9 +101,10 @@ enum WidgetCache {
     static func load(host: String) -> (WidgetNowPlaying, heldUntil: Date?)? {
         guard let data = defaults.data(forKey: "widgetCache." + host),
               let s = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
-        let np = WidgetNowPlaying(host: s.host, room: s.room, title: s.title, subtitle: s.subtitle, isPlaying: s.isPlaying,
+        var np = WidgetNowPlaying(host: s.host, room: s.room, title: s.title, subtitle: s.subtitle, isPlaying: s.isPlaying,
                                   isQueue: s.isQueue, playMode: s.playMode, volume: s.volume, isMuted: s.isMuted,
                                   artwork: s.artwork.flatMap(UIImage.init(data:)))
+        np.canSkipForward = s.canSkipForward ?? s.isQueue
         return (np, s.heldUntil)
     }
 

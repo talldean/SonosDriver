@@ -82,6 +82,9 @@ struct NowPlayingBar: View {
                                 .frame(width: 36, height: 40)
                                 .contentShape(Rectangle())
                         }
+                    } else if model.canSkipForward {
+                        // Pandora: next song only. An empty slot keeps play/pause in the middle.
+                        Color.clear.frame(width: 36, height: 40)
                     }
                     Button { model.togglePlay() } label: {
                         Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
@@ -89,7 +92,7 @@ struct NowPlayingBar: View {
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
-                    if model.canSkipTracks {
+                    if model.canSkipForward {
                         Button { model.next() } label: {
                             Image(systemName: "forward.fill")
                                 .font(.body)

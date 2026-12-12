@@ -12,6 +12,9 @@ struct NowPlayingAttributes: ActivityAttributes {
         var room: String            // "Bedroom + 1"
         var isPlaying: Bool
         var canSkipTracks: Bool     // playlists only; stations hide the track buttons
+        /// Next track alone, for stations that allow a skip (Pandora). Optional so a Live
+        /// Activity started by an older build still decodes.
+        var canSkipForward: Bool?
         var canRepeat: Bool         // playlists from the queue only
         var isRepeating: Bool
         var isShuffling: Bool

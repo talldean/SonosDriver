@@ -125,9 +125,13 @@ private struct TransportRow: View {
     var body: some View {
         HStack(spacing: 26) {
             control(.previousChannel, "backward.end.fill", font: .title3)
+            // A station that allows skips (Pandora) gets next track only; an unseen twin on the
+            // left keeps play/pause in the middle.
+            let forwardOnly = !state.canSkipTracks && state.canSkipForward == true
             if state.canSkipTracks { control(.previousTrack, "backward.fill", font: .body) }
+            else if forwardOnly { control(.nextTrack, "backward.fill", font: .body).hidden() }
             control(.playPause, state.isPlaying ? "pause.fill" : "play.fill", font: .title)
-            if state.canSkipTracks { control(.nextTrack, "forward.fill", font: .body) }
+            if state.canSkipTracks || forwardOnly { control(.nextTrack, "forward.fill", font: .body) }
             control(.nextChannel, "forward.end.fill", font: .title3)
         }
         .frame(maxWidth: .infinity)

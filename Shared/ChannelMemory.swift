@@ -14,6 +14,12 @@ enum SonosServices {
         return nil
     }
 
+    /// Radio that lets you skip to the next song while staying on the station: Pandora (1.98).
+    /// Forward only, and Pandora limits how many skips an hour on free accounts.
+    static func stationAllowsSkip(_ uri: String) -> Bool {
+        PlayingText.isStation(uri) && name(ofURI: uri) == "Pandora"
+    }
+
     /// How a service is named under the title.
     static func label(_ service: String) -> String {
         switch service {

@@ -36,6 +36,13 @@ final class ListenKindAndServiceTests: XCTestCase {
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:ST%3a1", metadata: "", hint: "Pandora"), "Pandora")
     }
 
+    func testOnlyPandoraStationsAllowASkip() {
+        XCTAssertTrue(SonosServices.stationAllowsSkip("x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7"))
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"), "TuneIn")
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-radio:sonos%3aRADIO%3adp?sid=303&flags=8300&sn=4"), "Sonos Radio")
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-rincon-queue:RINCON_X#0"), "a playlist has its own buttons")
+    }
+
     func testAmazonMusicChannels() {
         // Link shapes Sonos uses for Amazon Music (service 201); not checked on a real account.
         let playlist = Listen(title: "Classic Rock Hits", uri: "x-rincon-cpcontainer:1006206ccatalog%2fplaylists%2fB07ABC%2f%23prime_playlist?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
