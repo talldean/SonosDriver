@@ -62,7 +62,6 @@ Kept current with every change: done items come off, new ones go on.
 4. Improve Suggestions; why these?  Weather, time of day, location, device?
 5. Lock Screen: consider a push server to smoothly update.
 6. Explore: section for novel channels not in Favorites
-8. iPad: portrait and landscape
 9. Audible Import: can we do better?
 10. Widget (paid account): update to use channel name for YouTube/Anjuna
 11. Youtube Music: can I import favorites from there somehow?
