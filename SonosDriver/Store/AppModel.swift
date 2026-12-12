@@ -1083,10 +1083,40 @@ final class AppModel: ObservableObject {
         setRoom(player, inGroupLedBy: group.coordinator, include: include)
     }
 
+    /// Grouping changes still being sent to the speakers (Rooms shows a spinner while above 0).
+    @Published private(set) var regroupsInFlight = 0
+    private var regroupChain: Task<Void, Never>?
+
+    /// Runs grouping changes one after another, in the order they were tapped. Two at once can
+    /// undo each other (a speaker starting a new group drops whoever just joined it), and each
+    /// one needs the groups as the one before left them. They keep running after the screen
+    /// that started them closes.
+    private func enqueueRegroup(_ work: @escaping @MainActor () async -> Void) {
+        noteOwnRegroup()
+        regroupsInFlight += 1
+        let previous = regroupChain
+        regroupChain = Task {
+            await previous?.value
+            noteOwnRegroup()
+            await work()
+            regroupsInFlight -= 1
+        }
+    }
+
+    /// Controls this room (and whatever group it's in, or is about to be in).
+    func selectRoom(named room: String) {
+        guard room != selectedRoomName else { return }
+        noteOwnRegroup()
+        selectedRoomName = room
+        nowPlaying = NowPlaying()
+        lastStartedListen = nil
+        playContext = nil
+        Task { await refreshNowPlaying() }
+    }
+
     /// Adds `player` to (or removes it from) the group whose coordinator is `coordinator`.
     func setRoom(_ player: SonosPlayer, inGroupLedBy coordinator: SonosPlayer, include: Bool) {
-        noteOwnRegroup()
-        Task {
+        enqueueRegroup { [self] in
             do {
                 if include {
                     // A speaker inside another group leaves it first, to lead a new group.
@@ -1233,6 +1263,24 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(800))
                 await refreshGroups()
                 await refreshNowPlaying()
+            } catch { report(error) }
+        }
+    }
+
+    /// Takes `old`, a group's primary speaker, out of its group and makes `heir` the primary, so
+    /// the music keeps playing. Queued behind any joins still running, so the heir may be a
+    /// speaker that was only just switched on.
+    func handOffPrimary(from old: SonosPlayer, to heir: SonosPlayer) {
+        if selectedRoomName == old.name { selectedRoomName = heir.name }   // keep controlling this group
+        enqueueRegroup { [self] in
+            do {
+                do {
+                    try await SonosController.handOff(from: old, to: heir)
+                } catch {
+                    try await SonosController.ungroup(old)   // fallback if the speaker refuses the handoff
+                }
+                try? await Task.sleep(for: .milliseconds(800))
+                await refreshGroups()
             } catch { report(error) }
         }
     }

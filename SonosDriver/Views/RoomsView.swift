@@ -34,8 +34,8 @@ struct RoomsView: View {
                             row(title: model.name(of: group), subtitle: group.roomNames,
                                 selected: selected,
                                 select: { model.select(group) }, edit: group.coordinator)
-                                .listRowSeparator(selected ? .hidden : .automatic, edges: .bottom)
-                            if selected { savePresetButton }
+                                .listRowSeparator(selected && model.activePreset == nil ? .hidden : .automatic, edges: .bottom)
+                            if selected, model.activePreset == nil { savePresetButton }
                         }
                     }
                 }
@@ -50,8 +50,8 @@ struct RoomsView: View {
                             selected: selected,
                             select: { if let group { model.select(group) } },
                             edit: player)
-                            .listRowSeparator(selected ? .hidden : .automatic, edges: .bottom)
-                        if selected { savePresetButton }
+                            .listRowSeparator(selected && model.activePreset == nil ? .hidden : .automatic, edges: .bottom)
+                        if selected, model.activePreset == nil { savePresetButton }
                     }
                 } header: {
                     Text("Speakers")
@@ -68,6 +68,12 @@ struct RoomsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                // Grouping changes still on their way to the speakers (they finish on their own).
+                if model.regroupsInFlight > 0 {
+                    ToolbarItem(placement: .cancellationAction) {
+                        ProgressView().accessibilityLabel("Updating speakers")
+                    }
+                }
             }
             .refreshable { await model.refreshGroups() }
             .alert("Save as Preset", isPresented: $naming) {
@@ -92,7 +98,7 @@ struct RoomsView: View {
         }
     }
 
-    /// Sits right under the speaker or group being controlled. Grayed out when it already is a preset.
+    /// Sits right under the speaker or group being controlled. Hidden when it already is a preset.
     private var savePresetButton: some View {
         Button {
             presetName = ""
@@ -107,7 +113,6 @@ struct RoomsView: View {
             .contentShape(Rectangle())
         }
         .accentRowButton()
-        .disabled(model.activePreset != nil)
         // One unit with the row above: no line between them, and a full-width line below
         // (a row's line otherwise starts at its first text, which here is on the right).
         .listRowSeparator(.hidden, edges: .top)
@@ -244,6 +249,8 @@ struct GroupSpeakersView: View {
         pendingStamp[player.name] = stamp
         Task {
             try? await Task.sleep(for: Self.pendingHold)
+            // Changes run one at a time, so this one may still be waiting its turn.
+            while model.regroupsInFlight > 0 { try? await Task.sleep(for: .milliseconds(500)) }
             guard pendingStamp[player.name] == stamp else { return }   // flipped again since
             pending[player.name] = nil
             pendingStamp[player.name] = nil
@@ -262,6 +269,9 @@ struct GroupSpeakersView: View {
         !(group?.members.contains { $0.name != primary.name } ?? false)
     }
 
+    /// The other speakers whose switches are on, counting ones still catching up.
+    private var othersOn: [SonosPlayer] { rows.dropFirst().filter(isIn) }
+
     var body: some View {
         NavigationStack {
             List {
@@ -272,9 +282,14 @@ struct GroupSpeakersView: View {
                             get: { isIn(player) },
                             set: { on in
                                 if isPrimary {
-                                    // Turning off the only speaker changes nothing: back to Rooms.
-                                    if !on, primaryIsAlone { dismiss(); return }
-                                    guard !on, let current = group, let heir = model.removePrimary(of: current) else { return }
+                                    guard !on else { return }
+                                    // Every switch off (as shown, even if a speaker is still
+                                    // catching up): nothing more to do, back to Rooms.
+                                    let others = othersOn
+                                    guard !others.isEmpty else { dismiss(); return }
+                                    // The next primary: a speaker really in the group if there is one.
+                                    let heir = others.first(where: reallyIn) ?? others[0]
+                                    model.handOffPrimary(from: player, to: heir)
                                     hold(player, on: false)
                                     leader = heir
                                     followMembership = true
@@ -324,7 +339,9 @@ struct GroupSpeakersView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        if let group, group.id != model.selectedGroup?.id { model.select(group) }   // you built it, so you now control it
+                        // You built it, so you now control it. By room, so it works while a
+                        // speaker is still catching up; those changes finish on their own.
+                        model.selectRoom(named: primary.name)
                         dismiss()
                     }
                 }
