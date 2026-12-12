@@ -22,6 +22,9 @@ struct HomeView: View {
     static let landscapePanelWidth: CGFloat = 340
     /// Room for the longest source name ("YouTube Music") in one Source picker segment.
     static let sourceSegmentWidth: CGFloat = 112
+    /// Portrait: the narrowest a segment gets before the picker scrolls sideways. About four fit
+    /// across an iPhone, with the next one peeking in to show there's more.
+    static let sourceSegmentMinWidth: CGFloat = 88
 
     var body: some View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
@@ -189,16 +192,24 @@ struct HomeView: View {
                     // Applies to every section below, in portrait and landscape (Dean, 1.84).
                     // Hidden with a single source: "All" and that source would show the same thing.
                     if visibleSources.count > 2 {
-                        Picker("Source", selection: $source) {
-                            ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                        // More sources than fit (Dean, 1.87): each one keeps a minimum width and
+                        // the line swipes left and right. With few sources it fills the width.
+                        // Segments stay equal. Landscape keeps 1.85's wider segments, where every
+                        // name fits, and may run on to the right above the controls panel.
+                        let count = CGFloat(visibleSources.count)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            Picker("Source", selection: $source) {
+                                ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .containerRelativeFrame(.horizontal) { available, _ in
+                                isLandscape ? count * Self.sourceSegmentWidth
+                                            : max(available - 32, count * Self.sourceSegmentMinWidth)
+                            }
+                            .padding(.horizontal)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        // Landscape: the column beside the controls panel is too narrow for five
-                        // names ("YouTube…"), so the picker may run on to the right, above the
-                        // panel, up to a width where every name fits. Segments stay equal.
-                        .frame(maxWidth: isLandscape ? CGFloat(visibleSources.count) * Self.sourceSegmentWidth : .infinity)
-                        .padding(.horizontal)
+                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                     }
 
