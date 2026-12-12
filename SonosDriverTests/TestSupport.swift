@@ -9,6 +9,7 @@ final class SandboxedState {
 
     private var savedLibrary: Data?
     private var savedDefaults: [String: Any] = [:]
+    private var savedGroupDefaults: [String: Any] = [:]
 
     init() {
         savedLibrary = try? Data(contentsOf: Self.libraryURL)
@@ -16,6 +17,11 @@ final class SandboxedState {
         for key in Self.defaultsKeys {
             if let value = UserDefaults.standard.object(forKey: key) { savedDefaults[key] = value }
             UserDefaults.standard.removeObject(forKey: key)
+        }
+        // Presets and volume caps live in the App Group store, shared with the widget.
+        for key in AppGroup.sharedKeys {
+            if let value = AppGroup.defaults.object(forKey: key) { savedGroupDefaults[key] = value }
+            AppGroup.defaults.removeObject(forKey: key)
         }
     }
 
@@ -30,6 +36,13 @@ final class SandboxedState {
                 UserDefaults.standard.set(value, forKey: key)
             } else {
                 UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        for key in AppGroup.sharedKeys {
+            if let value = savedGroupDefaults[key] {
+                AppGroup.defaults.set(value, forKey: key)
+            } else {
+                AppGroup.defaults.removeObject(forKey: key)
             }
         }
     }

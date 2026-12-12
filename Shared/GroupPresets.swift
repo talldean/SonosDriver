@@ -7,17 +7,18 @@ struct GroupPreset: Codable, Identifiable, Equatable {
     var rooms: [String]
 }
 
-/// Grouping presets, kept in UserDefaults.
+/// Grouping presets, kept in the App Group store so the widget can name groups by preset.
 enum GroupPresets {
     static let key = "groupPresets"
+    static var defaults: UserDefaults { AppGroup.defaults }
 
     static var all: [GroupPreset] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: key),
+            guard let data = defaults.data(forKey: key),
                   let presets = try? JSONDecoder().decode([GroupPreset].self, from: data) else { return [] }
             return presets
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 
     /// Saves the rooms under a name. A preset with the same name (any case) is replaced.
@@ -119,7 +120,7 @@ enum GroupPresets {
 
     /// The join cap in effect: never above the overall max volume.
     static var maxJoinVolume: Int {
-        let join = UserDefaults.standard.object(forKey: maxJoinVolumeKey) as? Int ?? defaultMaxJoinVolume
+        let join = defaults.object(forKey: maxJoinVolumeKey) as? Int ?? defaultMaxJoinVolume
         return min(join == 0 ? 100 : join, maxVolume)
     }
 
@@ -130,7 +131,7 @@ enum GroupPresets {
     static let defaultMaxVolume = 100
 
     static var maxVolume: Int {
-        let v = UserDefaults.standard.object(forKey: maxVolumeKey) as? Int ?? defaultMaxVolume
+        let v = defaults.object(forKey: maxVolumeKey) as? Int ?? defaultMaxVolume
         return min(100, max(5, v))
     }
 

@@ -15,13 +15,13 @@ final class BackupTests: SandboxedTestCase {
         var original = LibraryStore()
         original.merge([played, Fixture.station("s24861", "KEXP", favorite: true)])
         GroupPresets.save(name: "Downstairs", rooms: ["Kitchen", "Den"])
-        UserDefaults.standard.set(60, forKey: GroupPresets.maxVolumeKey)
+        GroupPresets.defaults.set(60, forKey: GroupPresets.maxVolumeKey)
         let data = try Backup.current(original).encoded()
 
         // "Reinstall": empty library, no presets, default settings.
         try? FileManager.default.removeItem(at: SandboxedState.libraryURL)
-        UserDefaults.standard.removeObject(forKey: GroupPresets.key)
-        UserDefaults.standard.removeObject(forKey: GroupPresets.maxVolumeKey)
+        GroupPresets.defaults.removeObject(forKey: GroupPresets.key)
+        GroupPresets.defaults.removeObject(forKey: GroupPresets.maxVolumeKey)
         var fresh = LibraryStore()
         XCTAssertTrue(fresh.listens.isEmpty)
 

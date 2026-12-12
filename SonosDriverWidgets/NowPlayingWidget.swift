@@ -30,13 +30,17 @@ enum WidgetSonos {
         guard let zones = try? await SOAPClient(host: host).call(.zoneGroupTopology, "GetZoneGroupState") else {
             return WidgetNowPlaying(problem: "Couldn't reach Sonos")
         }
+        let presets = GroupPresets.all   // shared from the app through the App Group
         // (coordinator host, room name) for every group with a visible speaker.
         let groups: [(host: String, coord: String, name: String, members: [String])] = ZoneGroupParser.parse(zones["ZoneGroupState"] ?? "")
             .compactMap { group in
                 let visible = group.members.filter { !$0.invisible }
                 guard let coord = group.members.first(where: { $0.uuid == group.coordinator }), !visible.isEmpty else { return nil }
                 let others = Set(visible.map(\.name)).subtracting([coord.name]).count
-                return (coord.host, coord.name, others == 0 ? coord.name : "\(coord.name) + \(others)", visible.map(\.name))
+                let fallback = others == 0 ? coord.name : "\(coord.name) + \(others)"
+                // Same naming as the app: a group that is exactly a preset shows the preset's name.
+                let name = GroupPresets.preset(matching: visible.map(\.name), in: presets)?.name ?? fallback
+                return (coord.host, coord.name, name, visible.map(\.name))
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard !groups.isEmpty else { return WidgetNowPlaying(problem: "No Sonos rooms found") }
@@ -153,7 +157,7 @@ struct WidgetControlIntent: AppIntent {
             try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingRepeat(mode))])
         case .volumeUp, .volumeDown:
             let current = Int((try? await client.call(.groupRenderingControl, "GetGroupVolume", args))?["CurrentVolume"] ?? "") ?? 0
-            let target = max(0, min(100, current + (action == .volumeUp ? 5 : -5)))
+            let target = GroupPresets.limited(current + (action == .volumeUp ? 5 : -5))   // the app's Max volume
             try await client.call(.groupRenderingControl, "SnapshotGroupVolume", args)   // keeps the rooms' balance
             try await client.call(.groupRenderingControl, "SetGroupVolume", args + [("DesiredVolume", String(target))])
         case .toggleMute:

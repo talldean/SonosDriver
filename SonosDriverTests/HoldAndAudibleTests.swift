@@ -154,12 +154,12 @@ final class GroupPresetTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        saved = UserDefaults.standard.data(forKey: GroupPresets.key)
-        UserDefaults.standard.removeObject(forKey: GroupPresets.key)
+        saved = GroupPresets.defaults.data(forKey: GroupPresets.key)
+        GroupPresets.defaults.removeObject(forKey: GroupPresets.key)
     }
 
     override func tearDown() {
-        UserDefaults.standard.set(saved, forKey: GroupPresets.key)
+        GroupPresets.defaults.set(saved, forKey: GroupPresets.key)
         super.tearDown()
     }
 
@@ -270,7 +270,7 @@ final class GroupPresetTests: XCTestCase {
     }
 
     func testJoinCapNeverExceedsTheMax() {
-        let defaults = UserDefaults.standard
+        let defaults = GroupPresets.defaults
         let savedJoin = defaults.object(forKey: GroupPresets.maxJoinVolumeKey)
         let savedMax = defaults.object(forKey: GroupPresets.maxVolumeKey)
         defer {

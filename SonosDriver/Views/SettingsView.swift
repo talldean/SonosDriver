@@ -12,8 +12,8 @@ struct SettingsView: View {
     @State private var reloadResult: String?
 
     @State private var copiedDiagnostics = false
-    @AppStorage(GroupPresets.maxJoinVolumeKey) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
-    @AppStorage(GroupPresets.maxVolumeKey) private var maxVolume = GroupPresets.defaultMaxVolume
+    @AppStorage(GroupPresets.maxJoinVolumeKey, store: AppGroup.defaults) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
+    @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
     @State private var exportingBackup = false
     @State private var backupDocument: BackupDocument?
     @State private var backupName = ""

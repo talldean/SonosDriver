@@ -74,7 +74,7 @@ Kept current with every change: done items come off, new ones go on.
 17. Apple Watch / CarPlay: quick play and pause from the wrist, or hand off on arriving home.
 18. Backup and sync: automatic iCloud sync (needs a paid dev account for the iCloud capability). Manual backup to Files/iCloud Drive shipped in 1.29.
 19. Error states: clear messages for speakers offline, an expired session, or a phone that isn't on home Wi-Fi.
-20. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly.
+20. Widgets: Look at app groups with paid accounts to join widgets to main app more smoothly. 1.31: the widget reads presets and Max volume from a shared store; it becomes truly shared once the app is signed with the paid team.
 21. Feedback: Report a bug functionality/feedback somewhere.
 22. YouTube Music: Add a shuffle for YouTube playlists.
 23. Tests: widget and app "what's playing" text (playlist vs radio titles, junk station names), from captured speaker replies.

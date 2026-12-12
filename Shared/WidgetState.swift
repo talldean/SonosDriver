@@ -28,7 +28,7 @@ struct WidgetNowPlaying {
         case .playPause: np.isPlaying.toggle()
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(playMode)
         case .toggleMute: np.isMuted.toggle()
-        case .volumeUp: np.volume = min(100, volume + 5)
+        case .volumeUp: np.volume = GroupPresets.limited(volume + 5)
         case .volumeDown: np.volume = max(0, volume - 5)
         case .nextTrack, .previousTrack, .refresh: return nil
         }

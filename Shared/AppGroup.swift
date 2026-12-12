@@ -1,0 +1,27 @@
+import Foundation
+
+/// Storage the app and the widget share. With a paid developer team both targets carry the
+/// App Group entitlement, so this suite is one store they both read. Without the entitlement
+/// (free Personal Team) iOS still hands back a working suite, just private to each process.
+enum AppGroup {
+    static let id = "group.com.talldean.SonosDriver"
+
+    /// Settings the widget needs too: grouping presets and the volume caps.
+    static let sharedKeys = ["groupPresets", "maxJoinVolume", "maxVolume"]
+
+    /// The shared store. The first use copies the shared settings over from the app's
+    /// old private store (builds up to 1.30 kept them there). Tests swap in a scratch suite.
+    static var defaults: UserDefaults = {
+        let group = UserDefaults(suiteName: id) ?? .standard
+        migrate(from: .standard, to: group)
+        return group
+    }()
+
+    /// Copies each shared key that the group store doesn't have yet. Never overwrites.
+    static func migrate(from old: UserDefaults, to group: UserDefaults) {
+        guard old !== group else { return }
+        for key in sharedKeys where group.object(forKey: key) == nil {
+            if let value = old.object(forKey: key) { group.set(value, forKey: key) }
+        }
+    }
+}

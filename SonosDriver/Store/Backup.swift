@@ -21,7 +21,7 @@ struct Backup: Codable {
     static func current(_ library: LibraryStore) -> Backup {
         let defaults = UserDefaults.standard
         var settings: [String: Int] = [:]
-        for key in intSettingKeys { if let v = defaults.object(forKey: key) as? Int { settings[key] = v } }
+        for key in intSettingKeys { if let v = GroupPresets.defaults.object(forKey: key) as? Int { settings[key] = v } }
         return Backup(listens: library.listens, presets: GroupPresets.all, settings: settings,
                       disabledSources: defaults.stringArray(forKey: "disabledSources") ?? [],
                       disabledGenres: defaults.stringArray(forKey: "disabledGenres") ?? [],
@@ -55,7 +55,7 @@ struct Backup: Codable {
         let added = library.merge(listens)
         for preset in presets { GroupPresets.save(name: preset.name, rooms: preset.rooms) }
         let defaults = UserDefaults.standard
-        for (key, value) in settings where Self.intSettingKeys.contains(key) { defaults.set(value, forKey: key) }
+        for (key, value) in settings where Self.intSettingKeys.contains(key) { GroupPresets.defaults.set(value, forKey: key) }
         defaults.set(Array(Set((defaults.stringArray(forKey: "disabledSources") ?? []) + disabledSources)), forKey: "disabledSources")
         defaults.set(Array(Set((defaults.stringArray(forKey: "disabledGenres") ?? []) + disabledGenres)), forKey: "disabledGenres")
         LibraryStore.removedAudibleBooks.formUnion(removedAudibleBooks)
