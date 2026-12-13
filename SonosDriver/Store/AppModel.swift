@@ -180,6 +180,7 @@ final class AppModel: ObservableObject {
         case regrouped = "Room Regrouped Note"
         case signIn = "Expired Sign‑In Alert"
         case playError = "Plain‑English Error"
+        case iCloudFull = "iCloud Storage Is Full"
         var id: String { rawValue }
     }
 
@@ -207,6 +208,9 @@ final class AppModel: ObservableObject {
                 ?? Listen(title: "Soul Jazz", uri: "x-rincon-cpcontainer:1006004cpreview?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
         case .playError:
             lastError = SonosProblems.plainEnglish(SonosError.badResponse(500, "<errorCode>701</errorCode>"))
+        case .iCloudFull:
+            // The real popup (ContentView), without touching the once-a-day record (Dean, 2.59).
+            ICloudSync.shared.showFullWarning = true
         }
     }
 
