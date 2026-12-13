@@ -161,20 +161,33 @@ struct Listen: Codable, Identifiable, Hashable {
         return name
     }
 
+    /// Which service a Channel is from. In order (2.78):
+    /// 1. a service that has shut down, named by Sonos or in the link's details;
+    /// 2. a TuneIn guide ID in a station link;
+    /// 3. the link's service ID (sid), when the app knows it;
+    /// 4. the name Sonos gives the service (`hint`), matched to one the app knows, else as it is;
+    /// 5. with no name from Sonos, a service named in the link or its details.
+    /// The Channel's title never counts: "Pandora's Box" on Apple Music is Apple Music.
     static func service(uri: String, metadata: String, hint: String) -> String {
-        let described = (hint + " " + metadata).lowercased()
+        let details = metadata.replacingOccurrences(of: #"<dc:title>.*?</dc:title>"#, with: "",
+                                                    options: [.regularExpression, .caseInsensitive])
+        let described = (hint + " " + details).lowercased()
         for (key, label) in discontinuedServices where described.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
         // Both the stream and HLS forms carry it ("x-sonosapi-hls:station%3as24861?sid=303").
         if uri.hasPrefix("x-sonosapi-stream:") || uri.hasPrefix("x-sonosapi-hls:"),
            TuneIn.guideID(in: uri) != nil { return "TuneIn" }
-        if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
-            .queryItems?.first(where: { $0.name == "sid" })?.value,
-           let name = knownServiceIDs[sid] {
-            return name
-        }
-        let text = (hint + " " + uri + " " + metadata).lowercased()
-        if text.contains("tunein") || uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
+        if let sid = LibraryStore.queryValue("sid", in: uri), let name = knownServiceIDs[sid] { return name }
+        if uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
+        // What Sonos calls the service. "Other" is this app's own word for not knowing.
+        let named = hint == "Other" ? "" : hint
+        if !named.isEmpty { return serviceNamed(in: named.lowercased()) ?? named }
+        return serviceNamed(in: (uri + " " + details).lowercased()) ?? "Other"
+    }
+
+    /// A service the app knows, if this text names one.
+    private static func serviceNamed(in text: String) -> String? {
+        if text.contains("tunein") { return "TuneIn" }
         if text.contains("youtube") { return "YouTube Music" }
         if text.contains("sirius") { return "SiriusXM" }
         if text.contains("soma") { return "SomaFM" }
@@ -185,7 +198,7 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("amazon music") { return "Amazon Music" }
         if text.contains("pandora") { return "Pandora" }
         if text.contains("spotify") { return "Spotify" }
-        return hint.isEmpty ? "Other" : hint
+        return nil
     }
 }
 
