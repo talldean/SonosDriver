@@ -52,16 +52,17 @@ struct ContentView: View {
             .navigationTitle(model.connection == .connected ? "" : "Sonos")
             .navigationBarTitleDisplayMode(model.connection == .connected ? .inline : .large)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                // Three groups (Dean, 2.21): Speaker and Sonos on the left, then Settings alone,
+                // then Search and Add (those two, and the gap before them, come from HomeView).
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showRooms = true } label: {
                         Label("Rooms", systemImage: "hifispeaker.2")
                     }
                     .disabled(model.connection != .connected)
-                }
-                // Sonos first, then Settings (Dean, 0.79); Search and + follow from HomeView.
-                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.openSonosApp() } label: { SonosAppGlyph() }
                         .accessibilityLabel("Open Sonos App")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
