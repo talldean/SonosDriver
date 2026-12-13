@@ -104,6 +104,9 @@ struct PlayLog {
     /// Lines changed since the last save. A save adds just these to the end of the file, so
     /// it costs the same on a long log as on a short one (2.91, code-health finding 6).
     private var dirty: Set<UUID> = []
+    /// A whole-file rewrite failed (after a clear, say): the next save tries it again, so
+    /// cleared lines can't come back at the next launch.
+    private var needsRewrite = false
     /// The newest line this log started itself (not one loaded or merged in), so the app can
     /// fetch its weather without comparing against a copy of the whole log.
     private(set) var newestStartedID: UUID?
@@ -318,6 +321,7 @@ struct PlayLog {
     private mutating func save(_ now: Date) {
         lastSaved = now
         guard let fileURL else { dirty = []; return }
+        if needsRewrite { rewrite(now); return }
         guard !dirty.isEmpty else { return }
         let changed = entries.filter { dirty.contains($0.id) }
         guard let data = Self.lines(changed) else { return }
@@ -329,8 +333,10 @@ struct PlayLog {
     private mutating func rewrite(_ now: Date) {
         lastSaved = now
         guard let fileURL else { dirty = []; return }
-        guard let data = Self.lines(entries) else { return }
-        if (try? data.write(to: fileURL, options: .atomic)) != nil { dirty = [] }
+        guard let data = Self.lines(entries) else { needsRewrite = true; return }
+        let ok = (try? data.write(to: fileURL, options: .atomic)) != nil
+        needsRewrite = !ok
+        if ok { dirty = [] }
     }
 
     /// One JSON object per line. JSONEncoder (not pretty-printed) never puts a raw newline

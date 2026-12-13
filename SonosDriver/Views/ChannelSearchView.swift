@@ -34,7 +34,7 @@ struct ChannelSearchView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, source, or genre")
+            .safeAreaInset(edge: .top, spacing: 0) { SearchField(prompt: "Name, source, or genre", text: $query) }
             .navigationTitle("Search Channels")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
