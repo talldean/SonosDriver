@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
     @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @AppStorage("settingsOpen.privacy") private var privacyOpen = false
+    @AppStorage("settingsOpen.developer") private var developerOpen = false
     @AppStorage("settingsOpen.notifications") private var notificationsOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
@@ -398,10 +399,14 @@ struct SettingsView: View {
                 }
 
                 #if DEBUG   // developer builds only, like Preview Error Screens (Dean, 2.37)
+                // Its own fold, "Developer Builds" (Dean, 2.67). The title says what the old
+                // "Developer builds only." footer said.
                 Section {
-                    Button("Reset App", role: .destructive) { confirmResetApp = true }
-                } footer: {
-                    Text("Developer builds only.")
+                    if developerOpen {
+                        Button("Reset App", role: .destructive) { confirmResetApp = true }
+                    }
+                } header: {
+                    foldHeader("Developer Builds", isOpen: $developerOpen)
                 }
                 #endif
             }
