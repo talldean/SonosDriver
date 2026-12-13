@@ -45,7 +45,7 @@ struct SettingsView: View {
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
-        parts.append("Sonos system: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
+        parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
@@ -274,6 +274,12 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
+                            Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
+                                .font(.caption.monospaced()).textSelection(.enabled)
+                        }
                         // The listening log (1.95): on this phone only, a year at most.
                         LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
                         ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
