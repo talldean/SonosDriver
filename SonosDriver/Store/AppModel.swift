@@ -572,8 +572,9 @@ final class AppModel: ObservableObject {
     /// Sends what's playing to the Live Activity. Starts one when something is playing and the
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
-        if Self.isHeld(liveActivityHeldUntil, now: Date()) { return }   // a just-pressed button is still showing
         let np = nowPlaying
+        await syncLockScreenWake()
+        if Self.isHeld(liveActivityHeldUntil, now: Date()) { return }   // a just-pressed button is still showing
         // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
         if widgetKey != lastWidgetKey {
@@ -598,6 +599,29 @@ final class AppModel: ObservableObject {
         )
         let foreground = UIApplication.shared.applicationState == .active
         await liveActivity.update(state, artURL: np.albumArtURL, canStart: (foreground || startLiveActivityInBackground) && np.isPlaying)
+    }
+
+    /// Lock Screen Turn-On Time (2.36): keeps the next turn-on scheduled. The controller comes up
+    /// paused, showing the last thing known here; pressing a button brings it up to date.
+    func syncLockScreenWake() async {
+        guard !AppInfo.isRunningTests else { return }
+        let np = nowPlaying
+        let state = NowPlayingAttributes.ContentState(
+            title: np.title.isEmpty ? "Sonos Driver" : np.title,
+            source: nowPlayingSubtitle,
+            room: selectedGroupName ?? "",
+            isPlaying: false,
+            canSkipTracks: canSkipTracks,
+            canSkipForward: canSkipForward,
+            canRepeat: canRepeat,
+            isRepeating: np.isRepeating,
+            isShuffling: np.isShuffling,
+            volume: np.volume,
+            isMuted: np.isMuted,
+            artwork: nil,
+            sleepEndsAt: nil
+        )
+        await liveActivity.syncWake(state)
     }
 
     /// How long a tapped Lock Screen button keeps its new look before the speakers' real state

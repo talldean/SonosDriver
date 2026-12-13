@@ -35,6 +35,7 @@ struct SonosDriverApp: App {
                         model.refreshOrdering()
                         Task { await ICloudSync.shared.syncNow() }   // woke up: read other devices' changes
                         if model.connection == .connected { model.startPolling() }
+                        Task { await model.syncLockScreenWake() }   // keep tomorrow's Lock Screen turn-on scheduled
                     case .background:
                         model.stopPolling()
                         Task { await ICloudSync.shared.syncNow() }   // save anything not yet written

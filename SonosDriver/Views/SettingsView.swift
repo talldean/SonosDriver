@@ -27,6 +27,8 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
+    @AppStorage(LockScreenWake.onKey) private var lockScreenWakeOn = false
+    @AppStorage(LockScreenWake.minutesKey) private var lockScreenWakeMinutes = LockScreenWake.defaultMinutes
     @State private var confirmReload = false
     @State private var confirmSonosReload = false
     @State private var confirmClearHistory = false
@@ -188,6 +190,25 @@ struct SettingsView: View {
                 }
                 .onChange(of: maxVolume) { ICloudSync.shared.requestSync() }
                 .onChange(of: maxJoinVolume) { ICloudSync.shared.requestSync() }
+
+                // Lock Screen Turn-On Time (Dean, 2.36). iOS 26 and later can start the controller at a set time.
+                if #available(iOS 26.0, *) {
+                    Section {
+                        Toggle("Lock Screen Turn-On Time", isOn: $lockScreenWakeOn)
+                        if lockScreenWakeOn {
+                            DatePicker("Time", selection: Binding(
+                                get: { LockScreenWake.date(forMinutes: lockScreenWakeMinutes) },
+                                set: { lockScreenWakeMinutes = LockScreenWake.minutes(of: $0) }
+                            ), displayedComponents: .hourAndMinute)
+                        }
+                    } header: {
+                        Text("Lock Screen")
+                    } footer: {
+                        Text("At this time every day, the controller is added to the Lock Screen if it isn't there already. The app sets up the next day each time you open it or use the controller.")
+                    }
+                    .onChange(of: lockScreenWakeOn) { Task { await model.syncLockScreenWake() } }
+                    .onChange(of: lockScreenWakeMinutes) { Task { await model.syncLockScreenWake() } }
+                }
 
                 Section {
                     Toggle(Messages.text(.syncToggle), isOn: $sync.isOn)

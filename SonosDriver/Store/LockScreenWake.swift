@@ -1,0 +1,70 @@
+import Foundation
+
+/// "Lock Screen Turn-On Time" (Dean, 2.36): at a set time every day the controller is added to
+/// the Lock Screen, as a morning reminder that the music is one tap away.
+///
+/// iOS 26 can start a Live Activity at a date without a push server
+/// (`Activity.request(…start:)`), but only one that the app asked for earlier, from the
+/// foreground or from a Lock Screen button. So the app keeps the next day's one scheduled
+/// whenever it runs; `LiveActivityController.syncWake` does that with the values here.
+enum LockScreenWake {
+    static let onKey = "lockScreenWake.on"
+    static let minutesKey = "lockScreenWake.minutes"
+    /// The scheduled Live Activity's ID and start time, so a later launch can find it again.
+    static let activityKey = "lockScreenWake.activityID"
+    static let fireDateKey = "lockScreenWake.fireDate"
+
+    static let defaultMinutes = 7 * 60   // 7:00 AM
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: onKey)
+    }
+
+    /// Minutes after midnight, kept inside one day.
+    static func minutes(_ defaults: UserDefaults = .standard) -> Int {
+        guard let stored = defaults.object(forKey: minutesKey) as? Int else { return defaultMinutes }
+        return min(max(stored, 0), 24 * 60 - 1)
+    }
+
+    /// The next time the clock reads `minutes` after midnight, strictly after `now`.
+    static func nextFire(minutes: Int, after now: Date, calendar: Calendar = .current) -> Date? {
+        let parts = DateComponents(hour: minutes / 60, minute: minutes % 60, second: 0)
+        return calendar.nextDate(after: now, matching: parts, matchingPolicy: .nextTime)
+    }
+
+    /// When the controller should next turn on; nil when the setting is off.
+    static func wanted(_ defaults: UserDefaults = .standard, after now: Date, calendar: Calendar = .current) -> Date? {
+        guard isOn(defaults) else { return nil }
+        return nextFire(minutes: minutes(defaults), after: now, calendar: calendar)
+    }
+
+    // MARK: What's scheduled right now
+
+    static func scheduled(_ defaults: UserDefaults = .standard) -> (id: String, fire: Date)? {
+        guard let id = defaults.string(forKey: activityKey),
+              let seconds = defaults.object(forKey: fireDateKey) as? Double else { return nil }
+        return (id, Date(timeIntervalSince1970: seconds))
+    }
+
+    static func setScheduled(id: String, fire: Date, in defaults: UserDefaults = .standard) {
+        defaults.set(id, forKey: activityKey)
+        defaults.set(fire.timeIntervalSince1970, forKey: fireDateKey)
+    }
+
+    static func clearScheduled(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: activityKey)
+        defaults.removeObject(forKey: fireDateKey)
+    }
+
+    // MARK: Time picker
+
+    /// The setting as a time today, for the picker in Settings.
+    static func date(forMinutes minutes: Int, calendar: Calendar = .current, now: Date = Date()) -> Date {
+        calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) ?? now
+    }
+
+    static func minutes(of date: Date, calendar: Calendar = .current) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+}

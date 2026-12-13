@@ -11,6 +11,8 @@ final class LiveActivityController {
     private var activity: Activity<NowPlayingAttributes>?
     private var lastState: NowPlayingAttributes.ContentState?
     private var artwork: (url: URL, data: Data?)?
+    /// The one iOS will start by itself at the Lock Screen Turn-On Time (2.36). Not showing yet.
+    private var scheduled: Activity<NowPlayingAttributes>?
 
     /// Whether a Live Activity is showing, so background refreshes can skip work when it isn't.
     var isActive: Bool {
@@ -20,10 +22,60 @@ final class LiveActivityController {
 
     init() {
         // Pick up the activity from a previous launch, and close any extras.
-        let existing = Activity<NowPlayingAttributes>.activities
+        var existing = Activity<NowPlayingAttributes>.activities
+        // The one waiting for the turn-on time isn't an extra; keep it apart.
+        if let waiting = LockScreenWake.scheduled(), let index = existing.firstIndex(where: { $0.id == waiting.id }) {
+            scheduled = existing.remove(at: index)
+        } else {
+            LockScreenWake.clearScheduled()
+        }
         activity = existing.first
         for extra in existing.dropFirst() {
             Task { await extra.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
+    // MARK: Lock Screen Turn-On Time (2.36)
+
+    /// Once the scheduled one's time has come, it is the Lock Screen controller: take it over,
+    /// or close it if a controller was already showing.
+    private func adoptFired(now: Date) async {
+        guard let waiting = scheduled, let stored = LockScreenWake.scheduled(), stored.fire <= now else { return }
+        scheduled = nil
+        LockScreenWake.clearScheduled()
+        guard waiting.activityState == .active || waiting.activityState == .stale else { return }
+        if isActive {
+            await waiting.end(nil, dismissalPolicy: .immediate)
+        } else {
+            activity = waiting
+            lastState = nil
+        }
+    }
+
+    /// Keeps tomorrow's turn-on scheduled (or cancels it when the setting is off or the time moved).
+    /// iOS only accepts the request in the foreground or from a Lock Screen button; anywhere
+    /// else it fails quietly and the next call tries again.
+    /// - Parameter state: what the controller shows when it turns on, before the app has run.
+    func syncWake(_ state: NowPlayingAttributes.ContentState, now: Date = Date()) async {
+        await adoptFired(now: now)
+        let wanted = LockScreenWake.wanted(after: now)
+        if let waiting = scheduled {
+            if let wanted, let stored = LockScreenWake.scheduled(), abs(stored.fire.timeIntervalSince(wanted)) < 1 { return }
+            scheduled = nil
+            LockScreenWake.clearScheduled()
+            await waiting.end(nil, dismissalPolicy: .immediate)
+        }
+        guard let wanted, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if #available(iOS 26.0, *) {
+            scheduled = try? Activity.request(
+                attributes: NowPlayingAttributes(),
+                content: ActivityContent(state: state, staleDate: nil),
+                pushType: nil,
+                style: .standard,
+                alertConfiguration: AlertConfiguration(title: "Sonos Driver", body: "Start the music from here.", sound: .default),
+                start: wanted
+            )
+            if let scheduled { LockScreenWake.setScheduled(id: scheduled.id, fire: wanted) }
         }
     }
 
@@ -31,6 +83,7 @@ final class LiveActivityController {
     func update(_ state: NowPlayingAttributes.ContentState, artURL: URL?, canStart: Bool) async {
         var state = state
         state.artwork = await thumbnail(for: artURL)
+        await adoptFired(now: Date())
 
         if let current = activity, current.activityState == .active || current.activityState == .stale {
             guard state != lastState else { return }
