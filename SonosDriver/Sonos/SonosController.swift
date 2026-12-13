@@ -209,15 +209,26 @@ struct SonosController {
     // MARK: Sonos Favorites (one-time import source)
 
     static func sonosFavorites(via host: String) async throws -> [Listen] {
-        let result = try await SOAPClient(host: host).call(.contentDirectory, "Browse", [
-            ("ObjectID", "FV:2"),
-            ("BrowseFlag", "BrowseDirectChildren"),
-            ("Filter", "*"),
-            ("StartingIndex", "0"),
-            ("RequestedCount", "500"),
-            ("SortCriteria", ""),
-        ])
-        let read = readFavorites(from: result, host: host)
+        // A speaker hands out a long list in pages, however many are asked for, so keep asking
+        // from where the last answer stopped until it has given them all (2.77).
+        let client = SOAPClient(host: host)
+        var items: [DIDLItem] = []
+        var total = "?"
+        for _ in 0..<50 {   // 50 pages is far more than any home has; a guard against a speaker that never finishes
+            let result = try await client.call(.contentDirectory, "Browse", [
+                ("ObjectID", "FV:2"),
+                ("BrowseFlag", "BrowseDirectChildren"),
+                ("Filter", "*"),
+                ("StartingIndex", String(items.count)),
+                ("RequestedCount", "500"),
+                ("SortCriteria", ""),
+            ])
+            let page = DIDLParser.parse(result["Result"] ?? "")
+            items += page
+            total = result["TotalMatches"] ?? total
+            guard !page.isEmpty, let all = Int(total), items.count < all else { break }
+        }
+        let read = readFavorites(items: items, total: total, returned: String(items.count), host: host)
         lastSkippedFavorites = read.notes
         return read.listens
     }
@@ -226,8 +237,13 @@ struct SonosController {
     /// in Settings › Diagnostics: a count line first, then one note per favorite that was
     /// skipped or needed special handling. Split from the network call so tests can cover it.
     static func readFavorites(from result: [String: String], host: String) -> (listens: [Listen], notes: [String]) {
+        readFavorites(items: DIDLParser.parse(result["Result"] ?? ""), total: result["TotalMatches"] ?? "?",
+                      returned: result["NumberReturned"] ?? "?", host: host)
+    }
+
+    /// The same, from favorites already read (every page of them).
+    static func readFavorites(items: [DIDLItem], total: String, returned: String, host: String) -> (listens: [Listen], notes: [String]) {
         var skipped: [String] = []
-        let items = DIDLParser.parse(result["Result"] ?? "")
         // Which account (sn) each service's favorites use, most common first, for artists below.
         var snCounts: [String: [String: Int]] = [:]
         for item in items {
@@ -264,7 +280,6 @@ struct SonosController {
             else if listen.isDiscontinued { skipped.append(describe("service discontinued")) }
             return listen
         }
-        let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
         return (listens, ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped)
     }
 
@@ -329,7 +344,7 @@ struct SonosController {
                     tuneInProRefused = true
                 }
             } else if TuneIn.guideID(in: listen.uri) != nil {
-                lastTuneInRoute = "Anonymous TuneIn (no TuneIn account seen on this system)"
+                if TuneIn.proAccountSerial == nil { lastTuneInRoute = "Anonymous TuneIn (no TuneIn account seen on this system)" }
                 tuneInProRefused = false
             }
             // Stations play directly.

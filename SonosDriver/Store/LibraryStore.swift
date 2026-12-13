@@ -581,11 +581,11 @@ struct LibraryStore {
             return
         }
         guard listens != saved else { return }
-        if let data = try? JSONEncoder().encode(listens) {
-            try? data.write(to: Self.fileURL, options: .atomic)
-            Self.writeCount += 1
-        }
         SyncLedger.record(from: saved, to: listens)
+        // A write that failed leaves `saved` as it was, so the next save tries again.
+        guard let data = try? JSONEncoder().encode(listens),
+              (try? data.write(to: Self.fileURL, options: .atomic)) != nil else { return }
+        Self.writeCount += 1
         saved = listens
     }
 
@@ -602,10 +602,12 @@ struct LibraryStore {
     /// not from now, so this device doesn't claim other devices' changes as its own.
     mutating func applySync(_ merged: SyncSnapshot) {
         listens = merged.listens
-        if let data = try? JSONEncoder().encode(listens) {
-            try? data.write(to: Self.fileURL, options: .atomic)
+        if let data = try? JSONEncoder().encode(listens),
+           (try? data.write(to: Self.fileURL, options: .atomic)) != nil {
             Self.writeCount += 1
         }
+        // Set even if the write failed: the dates come from the merge, and a later save must
+        // not date these Channels as changed here.
         saved = listens
         SyncLedger.save(SyncLedger.State(modified: merged.modified, removed: merged.removed,
                                          historyCleared: merged.historyCleared, logsCleared: merged.logsCleared))
