@@ -231,15 +231,16 @@ private struct NowPlayingWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
-                    // Small: an orange moon while a sleep timer runs, no countdown (Dean, 2.11).
-                    if family == .systemSmall { SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false) }
                     // Shuffle is medium only; the small widget has no room for it.
                     if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
-                    if state.isQueue, !state.host.isEmpty { repeatButton }
-                                        if family != .systemSmall {
-                        // An orange moon while a sleep timer runs. No refresh button (Dean, 2.13): keeping the
-                        // widget fresh waits for App Groups.
+                    // While a sleep timer runs, an orange moon takes repeat's place (Dean, 2.14):
+                    // nobody changes repeat once they've said they're going to sleep. Stations
+                    // have no repeat button, so the moon sits alone in the same corner.
+                    // No refresh button (Dean, 2.13): keeping the widget fresh waits for App Groups.
+                    if SleepIndicator.isOn(state.sleepEndsAt) {
                         SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
+                    } else if state.isQueue, !state.host.isEmpty {
+                        repeatButton
                     }
                 }
             }
