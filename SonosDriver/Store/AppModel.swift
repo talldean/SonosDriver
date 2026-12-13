@@ -212,6 +212,7 @@ final class AppModel: ObservableObject {
         if let id = await SonosController.householdID(via: host) {
             systemName = id
             if Household.adopt(id) { loadCurrentHousehold() }
+            loadLogsIfSystemChanged()
         }
         groups = found
         lastKnownHost = host
@@ -345,6 +346,19 @@ final class AppModel: ObservableObject {
 
     /// The weather outside for every listening-log line (Dean, 2.01): same timestamp, its own file.
     private(set) var weatherLog = WeatherLog(fileURL: AppInfo.isRunningTests ? nil : WeatherLog.defaultURL)
+
+    /// The system whose log files are loaded. The logs are one pair of files per Sonos system,
+    /// named with its ID (Dean, 2.03).
+    private var logsSystem = Household.current
+
+    /// Opens the current system's log files when the system has changed, or has just become
+    /// known (the first connect after 2.03, when the old un-named files become this system's).
+    private func loadLogsIfSystemChanged() {
+        guard logsSystem != Household.current, !AppInfo.isRunningTests else { return }
+        logsSystem = Household.current
+        playLog = PlayLog(fileURL: PlayLog.defaultURL)
+        weatherLog = WeatherLog(fileURL: WeatherLog.defaultURL)
+    }
 
     /// Fetched in the background (at most every 15 minutes), so playing never waits on it.
     private func logWeather(for line: PlayLogEntry) {
@@ -1245,6 +1259,7 @@ final class AppModel: ObservableObject {
         guard let data = try? Data(contentsOf: url), let backup = try? Backup.decode(data) else {
             return "That file isn't a SonosDriver backup."
         }
+        if backup.isFromAnotherSystem { return Messages.text(.noteBackupOtherSystem) }
         let added = backup.restore(into: &library)
         playLog.merge(backup.playLog ?? [])
         weatherLog.merge(backup.weatherLog ?? [])

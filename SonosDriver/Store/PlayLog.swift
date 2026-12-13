@@ -93,7 +93,8 @@ struct PlayLog {
     /// How long "the next change is from the Lock Screen" stays believable.
     static let hintLife: TimeInterval = 20
 
-    static let defaultURL = URL.documentsDirectory.appendingPathComponent("playlog.json")
+    /// One file per Sonos system, with its ID in the name (2.03).
+    static var defaultURL: URL { Household.idFile("playlog") }
 
     private(set) var entries: [PlayLogEntry] = []
     private let fileURL: URL?
@@ -310,9 +311,10 @@ extension NowPlaying {
 /// The log as a .csv file for the share sheet; written only when it's actually shared.
 struct PlayLogFile: Transferable {
     let log: PlayLog
+    var system = Household.current
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.log.csv.utf8) }
-            .suggestedFileName("Sonos Driver Listening Log.csv")
+            .suggestedFileName { "Sonos Driver Listening Log\($0.system.isEmpty ? "" : " " + Household.safe($0.system)).csv" }
     }
 }

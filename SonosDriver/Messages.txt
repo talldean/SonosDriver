@@ -42,6 +42,10 @@ Can't reach {room}
 [note.systemSwitched]
 This is a different Sonos system. Showing its own Channels and settings.
 
+# Shown when Restore From Backup is given a backup made on a different Sonos system.
+[note.backupOtherSystem]
+That backup is from a different Sonos system, so it wasn't restored here.
+
 # Shown when a station (Pandora) won't skip to the next song.
 [note.skipLimit]
 {service} didn't skip. It only allows a few skips an hour.

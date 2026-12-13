@@ -50,6 +50,26 @@ enum Household {
         isPrimary ? "\(base).\(ext)" : "\(base)-\(safe(current)).\(ext)"
     }
 
+    /// A file's name with the system's ID always in it ("playlog-ID.json"), so there's plainly
+    /// one per system (Dean, 2.03). Before any system has been met it's just "playlog.json".
+    static func idFileName(_ base: String, ext: String = "json") -> String {
+        current.isEmpty ? "\(base).\(ext)" : "\(base)-\(safe(current)).\(ext)"
+    }
+
+    /// The file for the system in use, in Documents. Lines written before files carried an ID
+    /// ("playlog.json") all belong to the first system, so on that system the old file is
+    /// renamed to the new name the first time it's asked for.
+    static func idFile(_ base: String, ext: String = "json", in folder: URL = URL.documentsDirectory,
+                       files: FileManager = .default) -> URL {
+        let named = folder.appendingPathComponent(idFileName(base, ext: ext))
+        let old = folder.appendingPathComponent("\(base).\(ext)")
+        if !current.isEmpty, isPrimary, named != old,
+           files.fileExists(atPath: old.path), !files.fileExists(atPath: named.path) {
+            try? files.moveItem(at: old, to: named)
+        }
+        return named
+    }
+
     /// The ID with anything a file name shouldn't hold replaced.
     static func safe(_ id: String) -> String {
         String(id.map { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == "." ? $0 : "_" })

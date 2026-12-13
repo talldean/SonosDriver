@@ -105,6 +105,51 @@ final class HouseholdTests: SandboxedTestCase {
         XCTAssertEqual(LibraryStore().listens.map(\.title), ["Cabin Radio"])
     }
 
+    func testLogFilesAlwaysCarryTheSystemsID() {
+        XCTAssertEqual(Household.idFileName("playlog"), "playlog.json", "no system met yet")
+        Household.adopt(home)
+        XCTAssertEqual(Household.idFileName("playlog"), "playlog-\(home).json", "the first system too")
+        Household.adopt(cabin)
+        XCTAssertEqual(Household.idFileName("weatherlog"), "weatherlog-\(cabin).json")
+    }
+
+    func testOldLogFileBecomesTheFirstSystemsAndNoOneElses() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("household-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = folder.appendingPathComponent("playlog.json")
+        try Data("[]".utf8).write(to: old)
+
+        XCTAssertEqual(Household.idFile("playlog", in: folder), old, "before a system is known, the old file is used as is")
+        Household.adopt(home)
+        Household.adopt(cabin)
+        let cabinFile = Household.idFile("playlog", in: folder)
+        XCTAssertEqual(cabinFile.lastPathComponent, "playlog-\(cabin).json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path), "another system doesn't take the old lines")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cabinFile.path))
+
+        Household.adopt(home)
+        let homeFile = Household.idFile("playlog", in: folder)
+        XCTAssertEqual(homeFile.lastPathComponent, "playlog-\(home).json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: homeFile.path), "renamed to the first system's file")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+    }
+
+    func testABackupNamesItsSystemAndIsNotRestoredOnAnother() throws {
+        Household.adopt(home)
+        let backup = Backup.current(LibraryStore())
+        XCTAssertEqual(backup.household, home)
+        XCTAssertTrue(backup.fileName.hasSuffix(" \(home)"), backup.fileName)
+        XCTAssertFalse(backup.isFromAnotherSystem)
+        let again = try Backup.decode(backup.encoded())
+        XCTAssertEqual(again.household, home)
+        Household.adopt(cabin)
+        XCTAssertTrue(again.isFromAnotherSystem)
+        var old = again
+        old.household = nil
+        XCTAssertFalse(old.isFromAnotherSystem, "backups from before 2.03 restore anywhere")
+    }
+
     func testFileNamesAreSafe() {
         XCTAssertEqual(Household.safe("Sonos_abc.DEF-123"), "Sonos_abc.DEF-123")
         XCTAssertEqual(Household.safe("a/b c:d"), "a_b_c_d")

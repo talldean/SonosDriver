@@ -19,6 +19,8 @@ struct Backup: Codable {
     var playLog: [PlayLogEntry]?
     /// The weather log that goes with it (2.01).
     var weatherLog: [WeatherLogEntry]?
+    /// The Sonos system this is a backup of (2.03): one backup per system. Missing in older backups.
+    var household: String?
 
     /// Named plainly in the file; stored under the current Sonos system's names (see Household).
     static let intSettingKeys = ["maxVolume", "maxJoinVolume"]
@@ -27,10 +29,19 @@ struct Backup: Codable {
         let defaults = UserDefaults.standard
         var settings: [String: Int] = [:]
         for key in intSettingKeys { if let v = GroupPresets.defaults.object(forKey: Household.key(key)) as? Int { settings[key] = v } }
-        return Backup(listens: library.listens, presets: GroupPresets.all, settings: settings,
+        var backup = Backup(listens: library.listens, presets: GroupPresets.all, settings: settings,
                       disabledSources: defaults.stringArray(forKey: Household.key("disabledSources")) ?? [],
                       disabledGenres: defaults.stringArray(forKey: Household.key("disabledGenres")) ?? [],
                       removedAudibleBooks: Array(LibraryStore.removedAudibleBooks))
+        backup.household = Household.current.isEmpty ? nil : Household.current
+        return backup
+    }
+
+    /// True when this backup was made on a different Sonos system from the one in use. Systems
+    /// stay fully separate, so it isn't restored here. Older backups (no system) always restore.
+    var isFromAnotherSystem: Bool {
+        guard let household, !household.isEmpty, !Household.current.isEmpty else { return false }
+        return household != Household.current
     }
 
     func encoded() throws -> Data {
@@ -46,10 +57,12 @@ struct Backup: Codable {
         return try decoder.decode(Backup.self, from: data)
     }
 
+    /// "SonosDriver Backup 2026-12-13 Sonos_abc…": the date, then the system's ID.
     var fileName: String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
-        return "SonosDriver Backup \(f.string(from: made))"
+        let system = household.map { " " + Household.safe($0) } ?? ""
+        return "SonosDriver Backup \(f.string(from: made))\(system)"
     }
 
     /// Restores into the app without losing anything: channels are merged (a channel you already

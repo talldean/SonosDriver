@@ -52,7 +52,8 @@ struct WeatherReading: Equatable {
 
 /// The weather log. On the phone only, a year at most, cleared with the listening log.
 struct WeatherLog {
-    static let defaultURL = URL.documentsDirectory.appendingPathComponent("weatherlog.json")
+    /// One file per Sonos system, with its ID in the name (2.03).
+    static var defaultURL: URL { Household.idFile("weatherlog") }
 
     private(set) var entries: [WeatherLogEntry] = []
     private let fileURL: URL?
@@ -143,10 +144,11 @@ struct WeatherLog {
 /// The weather log as a .csv file for the share sheet.
 struct WeatherLogFile: Transferable {
     let log: WeatherLog
+    var system = Household.current
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.log.csv.utf8) }
-            .suggestedFileName("Sonos Driver Weather Log.csv")
+            .suggestedFileName { "Sonos Driver Weather Log\($0.system.isEmpty ? "" : " " + Household.safe($0.system)).csv" }
     }
 }
 
