@@ -441,8 +441,11 @@ final class AppModel: ObservableObject {
         pollTask = Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {
+                // The sleep timer is read alongside what's playing, not after it (2.97).
+                let timerGroup = self?.unreachableRoom == nil ? self?.selectedGroup : nil
+                async let timer = SonosController.sleepTimerRead(timerGroup)
                 await self?.refreshNowPlaying()
-                await self?.refreshSleepTimer()
+                await self?.refreshSleepTimer(prefetched: await timer)
                 if tick % 15 == 0 {
                     await self?.refreshGroups()
                     await self?.enforceMaxVolume()
@@ -1337,10 +1340,17 @@ final class AppModel: ObservableObject {
 
     /// Every 2 seconds while the app is on screen: reads the speaker's timer for the countdown,
     /// and fades or restores the volume (see SleepTimer.step).
-    func refreshSleepTimer() async {
+    /// `prefetched`: the poll's read, made while it read what's playing. Used only if it's for
+    /// the room still selected; otherwise the timer is read here.
+    func refreshSleepTimer(prefetched: SonosController.SleepTimerRead? = nil) async {
         guard let group = selectedGroup, unreachableRoom == nil else { return }
         let remaining: Int?
-        do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+        if let prefetched, prefetched.room == group.coordinator.name {
+            guard case .success(let value) = prefetched.result else { return }
+            remaining = value
+        } else {
+            do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+        }
         guard group.coordinator.name == selectedGroup?.coordinator.name else { return }
         let ends = remaining.map { Date().addingTimeInterval(TimeInterval($0)) }
         switch (ends, sleepEndsAt) {
