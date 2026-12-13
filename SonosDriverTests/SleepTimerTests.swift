@@ -41,7 +41,7 @@ final class SleepTimerTests: XCTestCase {
     func testVolumeHoldsUntilTheLastMinutesThenComesDown() {
         XCTAssertEqual(SleepTimer.fadedVolume(start: 30, remaining: 600), 30)
         XCTAssertEqual(SleepTimer.fadedVolume(start: 30, remaining: 180), 30)
-        XCTAssertEqual(SleepTimer.fadedVolume(start: 30, remaining: 90), 17)   // halfway: 55% of 30
+        XCTAssertEqual(SleepTimer.fadedVolume(start: 30, remaining: 60), 12)   // a third left: 40% of 30
         XCTAssertEqual(SleepTimer.fadedVolume(start: 30, remaining: 0), 3)
         XCTAssertEqual(SleepTimer.fadedVolume(start: 4, remaining: 0), 1)      // never silent
         XCTAssertEqual(SleepTimer.fadedVolume(start: 1, remaining: 0), 1)
@@ -55,10 +55,10 @@ final class SleepTimerTests: XCTestCase {
     }
 
     func testFadeRemembersTheStartingVolumeAndStepsDown() {
-        let step = SleepTimer.step(fade(), remaining: 90, volume: 30, isPlaying: true)
-        XCTAssertEqual(step.send, 17)
-        XCTAssertEqual(step.fade, fade(start: 30, last: 17))
-        let later = SleepTimer.step(step.fade!, remaining: 0, volume: 17, isPlaying: true)
+        let step = SleepTimer.step(fade(), remaining: 60, volume: 30, isPlaying: true)
+        XCTAssertEqual(step.send, 12)
+        XCTAssertEqual(step.fade, fade(start: 30, last: 12))
+        let later = SleepTimer.step(step.fade!, remaining: 0, volume: 12, isPlaying: true)
         XCTAssertEqual(later.send, 3)
         XCTAssertEqual(later.fade?.startVolume, 30)
     }
