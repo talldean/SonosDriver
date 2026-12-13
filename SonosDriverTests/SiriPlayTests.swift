@@ -249,6 +249,12 @@ final class PretendHome: @unchecked Sendable {
     var station: String?
     /// A UPnP error code the speakers answer to Next (skip a song).
     var refuseNext: String?
+    /// Only the rooms led by these hosts are playing (nil: every room follows `playing`).
+    var playingHosts: Set<String>?
+    /// The rooms play a single track (one song in the queue).
+    var singleTrack = false
+    /// No speaker answers at all.
+    var unreachable = false
 
     init(players: [SonosPlayer], groups: [[String]]) {
         self.players = Dictionary(uniqueKeysWithValues: players.map { ($0.id, $0) })
@@ -272,7 +278,9 @@ final class PretendHome: @unchecked Sendable {
 
     func answer(_ r: PretendSonos.Request) -> PretendSonos.Reply {
         lock.withLock {
+            if unreachable { return .unreachable }
             let me = byHost[r.host] ?? ""
+            let playing = playingHosts.map { $0.contains(r.host) } ?? self.playing
             switch r.action {
             case "GetZoneGroupState":
                 return .ok([("ZoneGroupState", empty ? "<ZoneGroupState><ZoneGroups></ZoneGroups></ZoneGroupState>" : topology())])
@@ -308,7 +316,7 @@ final class PretendHome: @unchecked Sendable {
             case "GetMediaInfo":
                 guard playing else { return .ok([("NrTracks", "0"), ("CurrentURI", ""), ("CurrentURIMetaData", "")]) }
                 if let station { return .ok([("NrTracks", "1"), ("CurrentURI", station), ("CurrentURIMetaData", "")]) }
-                return .ok([("NrTracks", "20"), ("CurrentURI", "x-rincon-queue:\(me)#0"), ("CurrentURIMetaData", "")])
+                return .ok([("NrTracks", singleTrack ? "1" : "20"), ("CurrentURI", "x-rincon-queue:\(me)#0"), ("CurrentURIMetaData", "")])
             case "GetTransportSettings": return .ok([("PlayMode", "NORMAL")])
             case "GetVolume", "GetGroupVolume": return .ok([("CurrentVolume", "20")])
             case "GetMute", "GetGroupMute": return .ok([("CurrentMute", "0")])
