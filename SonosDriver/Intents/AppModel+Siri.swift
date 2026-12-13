@@ -23,7 +23,8 @@ extension AppModel {
 
     /// Plays it and returns what Siri says. A genre plays one of its favorites at random
     /// (any of its Channels if none is a favorite), so the same request isn't always the same.
-    /// A speaker plays with whatever it's grouped with; a preset regroups the speakers first.
+    /// A speaker plays by itself: it leaves its group first, and the rest of the group keeps
+    /// playing. A preset regroups the speakers first.
     func playFromSiri(music: String, place: String, volume: Int?) async -> String {
         if connection != .connected || groups.isEmpty { await connect() }
         guard connection == .connected, !groups.isEmpty else { return Messages.text(.siriNoSpeakers) }
@@ -44,10 +45,11 @@ extension AppModel {
             spokenPlace = name
         } else {
             let name = String(place.dropFirst("speaker:".count))
-            guard let group = groups.first(where: { g in g.members.contains { $0.name == name } }) else {
+            guard let group = groups.first(where: { g in g.members.contains { $0.name == name } }),
+                  let alone = await standAlone(name, from: group) else {
                 return Messages.text(.siriSpeakerGone, room: name)
             }
-            target = group
+            target = alone
             spokenPlace = name
         }
 
@@ -62,6 +64,28 @@ extension AppModel {
             do { try await SonosController.setGroupVolume(target, min(max(volume, 0), 100)) } catch { report(error) }
         }
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
+    }
+
+    /// Takes the speaker out of its group, so it plays alone; the rest keep playing what they
+    /// were. A speaker already on its own is left as it is. Returns its own group.
+    func standAlone(_ name: String, from group: SonosGroup) async -> SonosGroup? {
+        let others = group.members.filter { $0.name != name }   // a stereo pair or Sub shares the name
+        guard !others.isEmpty, let player = group.members.first(where: { $0.name == name }) else { return group }
+        noteOwnRegroup()
+        do {
+            if group.coordinator.name == name {
+                // The leader hands the group to another speaker and drops out of it.
+                try await SonosController.handOff(from: group.coordinator, to: others[0])
+            } else {
+                try await SonosController.ungroup(player)
+            }
+        } catch {
+            report(error)
+            return nil
+        }
+        try? await Task.sleep(for: .milliseconds(800))   // let the speakers settle, as presets do
+        await refreshGroups()
+        return groups.first { $0.coordinator.name == name } ?? groups.first { g in g.members.contains { $0.name == name } }
     }
 
     /// The Channel for a MusicChoice id: that Channel, or one from that genre.
