@@ -116,7 +116,8 @@ extension AppModel {
     /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,
     /// which skips the start-up look for the music). Siri has no room of its own, so the app's own
     /// rule applies: if the selected room isn't playing and exactly one group is, use that one and
-    /// select it. With none or several playing, the selected room stays.
+    /// select it. With none or several playing, the selected room stays. Nil when the speakers
+    /// can't be found or don't answer.
     private func siriRoom() async -> SonosGroup? {
         if connection != .connected || groups.isEmpty { await connect() }
         guard connection == .connected, selectedGroup != nil else { return nil }
@@ -126,7 +127,8 @@ extension AppModel {
                 selectRoom(named: only)
             }
         }
-        await refreshNowPlaying()
+        // A speaker that doesn't answer can't skip or play a Channel either.
+        guard await refreshNowPlaying() else { return nil }
         return selectedGroup
     }
 

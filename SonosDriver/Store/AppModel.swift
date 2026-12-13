@@ -468,14 +468,16 @@ final class AppModel: ObservableObject {
         pollTask = nil
     }
 
-    func refreshNowPlaying() async {
-        guard let group = selectedGroup else { return }
+    /// Returns false only when the speaker didn't answer at all (Siri's skips check it, 3.03).
+    @discardableResult
+    func refreshNowPlaying() async -> Bool {
+        guard let group = selectedGroup else { return true }
         let fetched: NowPlaying
         do {
             fetched = try await SonosController.nowPlaying(group)
         } catch {
-            if SonosProblems.isUnreachable(error) { noteUnreachable(group) }
-            return
+            if SonosProblems.isUnreachable(error) { noteUnreachable(group); return false }
+            return true
         }
         noteReachable()
         var np = fetched
@@ -504,6 +506,7 @@ final class AppModel: ObservableObject {
         learnFromAirplay(np)
         addAudibleBookIfNew(np)
         await syncLiveActivity()
+        return true
     }
 
     // MARK: Listening log
