@@ -2,7 +2,7 @@
 # Test owns this file. Names are test FILES in SonosDriverTests/, without ".swift".
 #
 # smoke: runs on every deploy. Keep it quick (well under a minute).
-smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTests SpeakerCommandTests AppModelTests HomeSectionsTests
+smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTests SpeakerCommandTests AppModelTests HomeSectionsTests HouseholdTests SiriTests
 #
 # A changed source file runs the test files on its line, as well as smoke. A line matches
 # when the changed path starts with the text before the colon. A changed test file always
@@ -16,7 +16,7 @@ CLAUDE.md : -
 SonosDriver/Intents/ : SiriTests SiriPlayTests SiriSkipTests SiriStopTests
 SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests
 SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests
-SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests
+SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests OtherSystemsTests FavoritesImportNotesTests
 SonosDriver/Store/Genre.swift : GenreTests GenreGuessCacheTests
 SonosDriver/Store/ArtistGenres.swift : GenreTests GenreGuessCacheTests
 SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests
@@ -29,21 +29,29 @@ SonosDriver/Store/Backup.swift : BackupTests
 SonosDriver/Store/AppReset.swift : AppResetTests
 SonosDriver/Store/LockScreenWake.swift : LockScreenWakeTests
 SonosDriver/Store/LiveActivityController.swift : LockScreenWakeTests HoldAndAudibleTests
-SonosDriver/Store/SleepTimer.swift : SleepTimerTests
+SonosDriver/Store/SleepTimer.swift : SleepTimerTests SpeakerCommandTests
 SonosDriver/Store/TuneInPresence.swift : TuneInPresenceTests
 SonosDriver/Store/Messages.swift : MessagesTests
 SonosDriver/Messages.txt : MessagesTests SiriSkipTests SiriStopTests SiriPlayTests
-SonosDriver/Sonos/SonosController.swift : SpeakerCommandTests SpeakerErrorCodeTests PollSpeedTests SiriStopTests
+SonosDriver/Sonos/SonosController.swift : SpeakerCommandTests SpeakerErrorCodeTests PollSpeedTests SiriStopTests OtherSystemsTests RedrawAndSpeedTests FavoritesImportNotesTests
 SonosDriver/Sonos/SonosProblems.swift : ErrorStateTests SpeakerErrorCodeTests
 SonosDriver/Sonos/SonosModels.swift : DisplayNameTests
 SonosDriver/Sonos/PlayRecovery.swift : PlayRecoveryTests
-SonosDriver/Sonos/SonosAlarms.swift : SonosAlarmTests
+SonosDriver/Sonos/SonosAlarms.swift : SonosAlarmTests SpeakerCommandTests
 SonosDriver/Views/ : ScreenSmokeTests TileRedrawTests RedrawAndSpeedTests
 Shared/AppGroup.swift : AppGroupTests
+Shared/ChannelMemory.swift : AppModelTests WhatsPlayingTextTests ListenTests OtherSystemsTests
+Shared/GeneratedArtwork.swift : DisplayNameTests WidgetSampleTests
+Shared/SleepIndicator.swift : SleepTimerTests
+Shared/NowPlayingActivity.swift : HoldAndAudibleTests LockScreenWakeTests
+Shared/Colors.swift : -
+SonosDriver/Store/DeviceInfo.swift : PlayLogTests
+SonosDriver/Store/Appearance.swift : -
+SonosDriver/SonosDriverApp.swift : ScreenSmokeTests
 Shared/Household.swift : HouseholdTests OtherSystemsTests
-Shared/GroupPresets.swift : HoldAndAudibleTests ICloudSyncTests
+Shared/GroupPresets.swift : HoldAndAudibleTests ICloudSyncTests SpeakerCommandTests SiriPlayTests HouseholdTests
 Shared/PlayingText.swift : WhatsPlayingTextTests
-Shared/Sonos/ : XMLParsingTests SpeakerCommandTests DisplayNameTests
+Shared/Sonos/ : XMLParsingTests SpeakerCommandTests DisplayNameTests OtherSystemsTests SiriPlayTests
 Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests
 SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests
 SonosDriverTests/PretendSonos.swift : SiriPlayTests SiriSkipTests SiriStopTests SpeakerCommandTests OtherSystemsTests
