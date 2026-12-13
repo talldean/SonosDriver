@@ -27,24 +27,33 @@ final class TileRedrawTests: SandboxedTestCase {
             model.nowPlaying = NowPlaying()
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+        func probe(_ phase: String) {
+            print("TILE PROBE \(phase): draws \(ListenTile.drawCount), eqCalls \(ListenTile.eqCalls), eqFalse \(ListenTile.eqFalse), "
+                  + "appears \(ListenTile.appearCount), first difference: \(ListenTile.firstDifference.isEmpty ? "none" : ListenTile.firstDifference)")
+        }
+        probe("before the screen")
         host.view.layoutIfNeeded()
         settle()
         let firstShow = ListenTile.drawCount - atStart
+        probe("after first show")
         XCTAssertGreaterThan(firstShow, 0, "the home screen shows tiles")
 
         let before = ListenTile.drawCount
         model.nowPlaying.title = "A Song"
         settle()
+        probe("after playing changed")
         let other = SonosPlayer(id: "RINCON_TILES2", name: "Den", host: "127.0.0.1")
         model.groups = [SonosGroup(id: "tiles", coordinator: room, members: [room]),
                         SonosGroup(id: "den", coordinator: other, members: [other])]
         settle()
+        probe("after rooms changed")
         XCTAssertEqual(ListenTile.drawCount, before, "no tile redraws when what's playing or the rooms change")
 
         let afterRooms = ListenTile.drawCount
         model.library.toggleFavorite(channels[3])
         settle()
         let redrawn = ListenTile.drawCount - afterRooms
+        probe("after one unfavorite")
         // The three numbers, for Principal (2.83): find "TILE COUNTS" in the test log.
         print("TILE COUNTS first show: \(firstShow), after playing and rooms changed: \(afterRooms - before), after one unfavorite: \(redrawn)")
         XCTAssertLessThan(redrawn, 10, "unfavoriting one Channel redrew \(redrawn) tiles")

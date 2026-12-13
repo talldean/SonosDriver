@@ -453,10 +453,39 @@ struct ListenTile: View, Equatable {
     let size: CGFloat
     let onPlay: (Listen) -> Void
 
-    static func == (a: ListenTile, b: ListenTile) -> Bool { a.size == b.size && a.listen == b.listen }
+    static func == (a: ListenTile, b: ListenTile) -> Bool {
+        eqCalls += 1
+        let same = a.size == b.size && a.listen == b.listen
+        if !same {
+            eqFalse += 1
+            if firstDifference.isEmpty { firstDifference = difference(a, b) }
+        }
+        return same
+    }
 
-    /// How many times a tile was drawn. For tests.
+    /// How many times a tile was drawn, compared, found different, and put on screen. For tests
+    /// (TileRedrawTests): they tell why tiles redraw.
     private(set) static var drawCount = 0
+    private(set) static var eqCalls = 0
+    private(set) static var eqFalse = 0
+    private(set) static var appearCount = 0
+    /// Which part differed the first time two tiles weren't equal.
+    private(set) static var firstDifference = ""
+
+    private static func difference(_ a: ListenTile, _ b: ListenTile) -> String {
+        if a.size != b.size { return "size" }
+        let x = a.listen, y = b.listen
+        let checks: [(String, Bool)] = [
+            ("uri", x.uri == y.uri), ("title", x.title == y.title), ("subtitle", x.subtitle == y.subtitle),
+            ("metadata", x.metadata == y.metadata), ("artURL", x.artURL == y.artURL), ("kind", x.kind == y.kind),
+            ("service", x.service == y.service), ("isFavorite", x.isFavorite == y.isFavorite),
+            ("plays \(x.plays.count)/\(y.plays.count)", x.plays == y.plays), ("lastStarted", x.lastStarted == y.lastStarted),
+            ("addedAt", x.addedAt == y.addedAt), ("genre", x.genre == y.genre), ("fromSonos", x.fromSonos == y.fromSonos),
+            ("tuneInGenre", x.tuneInGenre == y.tuneInGenre && x.tuneInGenreName == y.tuneInGenreName && x.tuneInLookedUp == y.tuneInLookedUp),
+            ("artistGenre", x.artistGenre == y.artistGenre && x.artistGenreChecked == y.artistGenreChecked && x.airplayVotes == y.airplayVotes),
+        ]
+        return checks.first { !$0.1 }?.0 ?? "listen differs in a field not listed"
+    }
 
     var body: some View {
         let _ = Self.drawCount += 1
@@ -484,6 +513,7 @@ struct ListenTile: View, Equatable {
         }
         .buttonStyle(.plain)
         .contextMenu { ChannelMenu(listen: listen) }
+        .onAppear { Self.appearCount += 1 }
     }
 }
 
