@@ -33,7 +33,8 @@ struct HomeView: View {
                 if isLandscape {
                     NowPlayingBar()
                         .frame(width: Self.landscapePanelWidth)
-                        .frame(maxHeight: .infinity)
+                        // At the top, level with the filter rows beside it (Dean, 2.17).
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
         .toolbar {
@@ -191,7 +192,7 @@ struct HomeView: View {
                         // Chips that swipe sideways (Dean, 1.88), so every name shows in full however
                         // many sources there are, on one shared gray track like the old segmented
                         // picker had (2.06, a trial): it reads as a single control, apart from the
-                        // genre chips below. Landscape: it may run on to the right, above the panel.
+                        // genre chips below.
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 2) {
                                 ForEach(visibleSources) { item in
@@ -203,8 +204,8 @@ struct HomeView: View {
                         // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
                         .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
                         .clipShape(RoundedRectangle(cornerRadius: 10))
+                        // Landscape: both filter rows end just before the player panel (Dean, 2.17).
                         .padding(.horizontal)
-                        .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
                         .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
                         .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
@@ -267,9 +268,6 @@ struct HomeView: View {
         // (Dean, 2.15), rather than running off the right edge. Rounded ends match the chips.
         .clipShape(Capsule())
         .padding(.horizontal)
-        // Landscape: runs on to the right exactly as far as the Source track does, so when either
-        // row has more than fits, their right edges line up (Dean, 2.16).
-        .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
