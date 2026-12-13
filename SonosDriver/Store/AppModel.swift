@@ -268,9 +268,11 @@ final class AppModel: ObservableObject {
             for group in found {
                 let host = group.coordinator.host, name = group.coordinator.name
                 tasks.addTask {
-                    // PLAYING only: TRANSITIONING can be a stream that's stuck.
-                    let state = (try? await SOAPClient(host: host).call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"]
-                    return state == "PLAYING" ? name : nil
+                    let client = SOAPClient(host: host), args = [("InstanceID", "0")]
+                    let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
+                    guard state == "PLAYING" else { return nil }
+                    let source = (try? await client.call(.avTransport, "GetPositionInfo", args))?["TrackURI"] ?? ""
+                    return Self.countsAsPlaying(state: state, trackURI: source) ? name : nil
                 }
             }
             var names: [String] = []
@@ -282,6 +284,13 @@ final class AppModel: ObservableObject {
         startRoomNote = "Playing: \(playing.isEmpty ? "none" : playing.sorted().joined(separator: ", ")). Was on \(current ?? "none"). "
             + (room.map { "Switched to \($0)." } ?? "Stayed.")
         if let room { selectRoom(named: room) }
+    }
+
+    /// Whether a group counts as playing music for the start-up pick.
+    /// PLAYING only: TRANSITIONING can be a stream that's stuck. And not a soundbar on its TV
+    /// input, which says PLAYING all day whether or not the TV is on (2.51).
+    static func countsAsPlaying(state: String, trackURI: String) -> Bool {
+        state == "PLAYING" && !trackURI.hasPrefix("x-sonos-htastream:")
     }
 
     /// The room to switch to at launch: the only one playing, unless the app is on it already.
