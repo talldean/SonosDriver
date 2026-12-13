@@ -184,6 +184,7 @@ struct Listen: Codable, Identifiable, Hashable {
         // Not just "amazon": plenty of artwork links from other services sit on amazonaws.com.
         if text.contains("amazon music") { return "Amazon Music" }
         if text.contains("pandora") { return "Pandora" }
+        if text.contains("spotify") { return "Spotify" }
         return hint.isEmpty ? "Other" : hint
     }
 }

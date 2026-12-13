@@ -2,7 +2,9 @@ import Foundation
 
 /// Music services by their Sonos service ID (the sid in a link).
 enum SonosServices {
-    static let byID: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible", "201": "Amazon Music", "236": "Pandora"]
+    static let byID: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible", "201": "Amazon Music", "236": "Pandora",
+                                         // Spotify is 9 in the US and 12 elsewhere (2.23; not yet seen on Dean's speakers).
+                                         "9": "Spotify", "12": "Spotify"]
 
     /// The service a link belongs to, from its sid ("…?sid=284&…" is YouTube Music).
     static func name(ofURI uri: String) -> String? {

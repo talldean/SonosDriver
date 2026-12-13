@@ -25,6 +25,20 @@ final class ListenKindAndServiceTests: XCTestCase {
                        "an unfamiliar service link goes through the queue instead of being skipped")
     }
 
+    func testSpotifyChannels() {
+        // The link shape Sonos uses for a Spotify playlist; service 9 in the US, 12 elsewhere.
+        // Not yet checked against Dean's own favorite.
+        for sid in ["9", "12"] {
+            let playlist = Listen(title: "Discover Weekly", uri: "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a37i9dQZEVXcABC?sid=\(sid)&flags=8300&sn=3", metadata: "", artURL: nil)
+            XCTAssertEqual(playlist.service, SourceFilter.spotify.rawValue)
+            XCTAssertEqual(playlist.kind, .playlist)
+            XCTAssertTrue(playlist.needsQueue)
+            XCTAssertEqual(SonosServices.name(ofURI: playlist.uri), "Spotify")
+        }
+        // A link with an unfamiliar service number is still recognized by the word in it.
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a1?sid=3079&flags=8300&sn=3", metadata: "", hint: ""), "Spotify")
+    }
+
     func testPandoraStations() {
         // The link shape Sonos uses for a Pandora station (service 236).
         let station = Listen(title: "M83 Radio", uri: "x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7", metadata: "", artURL: nil)
