@@ -14,6 +14,8 @@ struct HomeSections: Equatable {
     var libraryIsEmpty = true
     /// The Source chips: All first, then each source with Channels.
     var sources: [SourceFilter] = [.all]
+    /// The Kind chips (TODO 18): All, then each kind with Channels in the picked source.
+    var kinds: [KindFilter] = [.all]
     /// The genre chips for the picked source.
     var genres: [Genre] = []
     /// Nothing matches the picked source and genre.
@@ -29,15 +31,17 @@ struct HomeSections: Equatable {
     /// Calls the library's own functions exactly as the home screen did before 2.81. The two
     /// turned-off sets are read once by the caller and passed down, so what is built can't
     /// disagree with what the caller remembers it by.
-    static func build(library: LibraryStore, source: SourceFilter, genre: Genre?, shuffleSeed: UInt64?,
+    static func build(library: LibraryStore, source: SourceFilter, kind: KindFilter = .all, genre: Genre?, shuffleSeed: UInt64?,
                       now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
         var sections = HomeSections()
         let visible = library.enabledOnly(disabled: disabledSources, disabledGenres: disabledGenres)
         let bySource = visible.filtered(by: source)
-        let shown = bySource.filtered(by: genre)
+        let byKind = bySource.filtered(by: kind)
+        let shown = byKind.filtered(by: genre)
         sections.libraryIsEmpty = library.listens.isEmpty
         sections.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
-        sections.genres = bySource.genres
+        sections.kinds = [.all] + bySource.kindsWithChannels
+        sections.genres = byKind.genres
         sections.isEmpty = shown.listens.isEmpty
         if !sections.isEmpty {
             sections.suggested = shown.suggested(now: now, genre: genre)

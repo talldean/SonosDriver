@@ -69,7 +69,7 @@ struct ChannelSearchView: View {
                 ArtworkView(url: listen.artURL, title: listen.title).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(listen.title).lineLimit(2)
-                    Text("\(listen.service) · \(model.genre(of: listen).rawValue)")
+                    Text("\(listen.service) · \(model.genre(of: listen).rawValue)\(listen.isSong ? " · Song" : listen.isAlbum ? " · Album" : "")")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
