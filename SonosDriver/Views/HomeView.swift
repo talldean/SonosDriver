@@ -226,59 +226,31 @@ struct HomeView: View {
                 if sections.libraryIsEmpty {
                     emptyState
                 } else {
-                    // Applies to every section below, in portrait and landscape (Dean, 1.84).
-                    // Hidden with a single source: "All" and that source would show the same thing.
-                    if visibleSources.count > 2 {
-                        // Chips that swipe sideways (Dean, 1.88), so every name shows in full however
-                        // many sources there are, on one shared gray track like the old segmented
-                        // picker had (2.06, a trial): it reads as a single control, apart from the
-                        // genre chips below.
-                        // When they all fit, the sources spread across the whole track, like a
-                        // segmented control, so it has no empty tail (Dean, 2.94); otherwise they scroll.
-                        ViewThatFits(in: .horizontal) {
-                            SpreadRow(spacing: 2) { sourceChips(visibleSources) }
-                                .padding(3)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2) { sourceChips(visibleSources) }
-                                    .padding(3)
-                            }
-                        }
-                        // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
-                        .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        // Landscape: both filter rows end just before the player panel (Dean, 2.17).
-                        .padding(.horizontal)
-                        // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
-                        .padding(.bottom, sections.kinds.count > 2 || showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
-                        .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
-                    }
-
-                    // Kind chips (Dean, TODO 18): their own short row under the Source chips, in the
-                    // same style. Shown once there's more than one kind of Channel to choose between.
-                    if sections.kinds.count > 2 {
-                        ViewThatFits(in: .horizontal) {
-                            SpreadRow(spacing: 2) { kindChips(sections.kinds) }
-                                .padding(3)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2) { kindChips(sections.kinds) }
-                                    .padding(3)
-                            }
-                        }
-                        .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .padding(.horizontal)
-                        .padding(.bottom, showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
-                        .padding(.vertical, -4)
-                    }
-
-                    // Genre chips, also applying to every section below.
-                    // With one genre (or none) there's nothing to choose between, so no chips.
-                    // They stay if a genre that's no longer listed is still picked, to get back to All.
+                    // The filters (Dean, 3.1: a "Filters" heading over the rows, and every row as
+                    // pills with the orange highlight, like the genres). Each applies to every
+                    // section below, in portrait and landscape (Dean, 1.84).
+                    // Source: hidden with a single source ("All" and that source would show the same).
+                    // Kind (TODO 18): shown once there's more than one kind of Channel.
+                    // Genre: with one genre (or none) there's nothing to choose between; the row
+                    // stays if a genre that's no longer listed is still picked, to get back to All.
                     let genres = sections.genres
-                    if showsGenreChips(genres, picked: genre) {
-                        genreChips(genres)
+                    let showsSources = visibleSources.count > 2
+                    let showsKinds = sections.kinds.count > 2
+                    let showsGenres = showsGenreChips(genres, picked: genre)
+                    if showsSources || showsKinds || showsGenres {
+                        VStack(alignment: .leading, spacing: 8) {
+                            header("Filters")
+                            if showsSources {
+                                pillRow(visibleSources, title: \.rawValue, isPicked: { source == $0 }) { source = $0 }
+                            }
+                            if showsKinds {
+                                pillRow(sections.kinds, title: \.rawValue, isPicked: { kind == $0 }) { kind = $0 }
+                            }
+                            if showsGenres {
+                                genreChips(genres)
+                            }
+                        }
                     }
-
                     if sections.isEmpty {
                         Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
@@ -313,6 +285,21 @@ struct HomeView: View {
 
     private func showsGenreChips(_ genres: [Genre], picked genre: Genre?) -> Bool {
         genres.count > 1 || (genre != nil && !genres.contains { $0 == genre })
+    }
+
+    /// One filter row as pills, like the genre chips: picking one picks it (no toggling off;
+    /// "All" is the way back).
+    private func pillRow<Item: Identifiable>(_ items: [Item], title: KeyPath<Item, String>, isPicked: @escaping (Item) -> Bool,
+                                             pick: @escaping (Item) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                ForEach(items) { item in
+                    chip(item[keyPath: title], selected: isPicked(item)) { pick(item) }
+                }
+            }
+        }
+        .clipShape(Capsule())
+        .padding(.horizontal)
     }
 
     private func genreChips(_ genres: [Genre]) -> some View {
@@ -432,35 +419,6 @@ struct HomeView: View {
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
-    }
-
-    private func kindChips(_ kinds: [KindFilter]) -> some View {
-        ForEach(kinds) { item in
-            sourceChip(item.rawValue, selected: kind == item) { kind = item }
-        }
-    }
-
-    private func sourceChips(_ sources: [SourceFilter]) -> some View {
-        ForEach(sources) { item in
-            sourceChip(item.rawValue, selected: source == item) { source = item }
-        }
-    }
-
-    /// A Source on the shared gray track: plain text, with a lighter pill behind the one that's
-    /// picked (the old segmented picker's look), so the row isn't mistaken for genres.
-    private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(selected ? .semibold : .medium))
-                .lineLimit(1)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .frame(maxWidth: .infinity)   // fills its share when the row is spread (2.94)
-                .background(Color.secondary.opacity(selected ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(Color.primary)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
