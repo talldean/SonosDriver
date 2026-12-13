@@ -43,12 +43,6 @@ struct SettingsView: View {
     @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
     @ObservedObject private var sync = ICloudSync.shared
 
-    /// Dean's line for the three Clear alerts, after their first paragraph: only when iCloud
-    /// sync is on and the sync file shows more than one device (2.60). Empty otherwise.
-    private var syncClearNote: String {
-        sync.reachesOtherDevices ? "\n\n" + Messages.text(.syncClearNote) : ""
-    }
-
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
@@ -412,13 +406,13 @@ struct SettingsView: View {
             Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes all of your favorite channels, then reloads fresh from Sonos Favorites.\(syncClearNote)\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites you added directly in SonosDriver will be lost.\n\nYour play history will be kept.")
+            Text("This removes all of your favorite channels, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites you added directly in SonosDriver will be lost.\n\nYour play history will be kept.")
         }
         .alert("Clear Sonos Favorites?", isPresented: $confirmSonosReload) {
             Button("Clear and Reload", role: .destructive) { reload(keepAppAdded: true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\(syncClearNote)\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
+            Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
         }
         .alert("Clear All History and Logs?", isPresented: $confirmClearHistory) {
             Button("Clear", role: .destructive) {
@@ -427,7 +421,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears Recent and all play counts.\(syncClearNote)\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nIt also erases the listening log and the weather log.\n\nThis applies to every Sonos system this phone has used.\n\nYour favorite channels and their genres will be kept.")
+            Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nIt also erases the listening log and the weather log.\n\nThis applies to every Sonos system this phone has used.\n\nYour favorite channels and their genres will be kept.")
         }
         .alert("Reset App?", isPresented: $confirmResetApp) {
             Button("Reset App", role: .destructive) { Task { await AppReset.resetAndClose() } }
