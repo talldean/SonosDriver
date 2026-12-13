@@ -150,7 +150,7 @@ Couldn't Start a Report
 [report.noMail.body]
 No mail app on this iPhone could open the report. Set up an email account, then try again.
 
-# ---- Settings › iCloud --------------------------------------------------------
+# ---- Settings › Privacy and Data (iCloud) --------------------------------------------------------
 
 [sync.toggle]
 Sync and backup via iCloud
