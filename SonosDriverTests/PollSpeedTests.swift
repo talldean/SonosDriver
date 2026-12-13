@@ -40,7 +40,7 @@ final class SlowSonos: URLProtocol {
         case "GetTransportInfo": values = [("CurrentTransportState", "PLAYING")]
         case "GetPositionInfo": values = [("Track", "1"), ("TrackURI", "x-sonos-spotify:abc"), ("RelTime", "0:01:00"),
                                           ("TrackDuration", "0:03:00"), ("TrackMetaData", "")]
-        case "GetMediaInfo": values = [("NrTracks", "12"), ("CurrentURI", "x-rincon-queue:RINCON_KITCHEN01400#0"), ("CurrentURIMetaData", "")]
+        case "GetMediaInfo": values = [("NrTracks", "12"), ("CurrentURI", "x-rincon-queue:RINCON_POLLKITCHEN01400#0"), ("CurrentURIMetaData", "")]
         case "GetTransportSettings": values = [("PlayMode", "NORMAL")]
         case "GetGroupVolume": values = [("CurrentVolume", "31")]
         case "GetGroupMute": values = [("CurrentMute", "0")]
@@ -69,10 +69,12 @@ final class SlowSonos: URLProtocol {
 /// The poll's reads go out together (2.97, code-health finding 5).
 final class PollSpeedTests: SandboxedTestCase {
     private var realSession: URLSession?
-    private let kitchen = SonosPlayer(id: "RINCON_KITCHEN01400", name: "Kitchen", host: "10.0.0.11")
-    private let den = SonosPlayer(id: "RINCON_DEN01400", name: "Den", host: "10.0.0.12")
-    private let office = SonosPlayer(id: "RINCON_OFFICE01400", name: "Office", host: "10.0.0.13")
-    private var threeRooms: SonosGroup { SonosGroup(id: "RINCON_KITCHEN01400:1", coordinator: kitchen, members: [kitchen, den, office]) }
+    // Addresses no other test uses: an AppModel left polling by an earlier test in this process
+    // can still be talking to the other tests' pretend speakers, and its requests would land here.
+    private let kitchen = SonosPlayer(id: "RINCON_POLLKITCHEN01400", name: "Poll Kitchen", host: "10.9.0.1")
+    private let den = SonosPlayer(id: "RINCON_POLLDEN01400", name: "Poll Den", host: "10.9.0.2")
+    private let office = SonosPlayer(id: "RINCON_POLLOFFICE01400", name: "Poll Office", host: "10.9.0.3")
+    private var threeRooms: SonosGroup { SonosGroup(id: "RINCON_POLLKITCHEN01400:1", coordinator: kitchen, members: [kitchen, den, office]) }
 
     override func setUp() {
         super.setUp()
@@ -103,13 +105,14 @@ final class PollSpeedTests: SandboxedTestCase {
     func testThePollAsksTheSameThingsAsBefore() async throws {
         SlowSonos.mutedHosts = [kitchen.host, den.host, office.host]   // every speaker muted: each is asked
         _ = try await SonosController.nowPlaying(threeRooms)
-        let asked = SlowSonos.requests.map { "\($0.host) \($0.action)" }.sorted()
+        let ours: Set<String> = [kitchen.host, den.host, office.host]
+        let asked = SlowSonos.requests.filter { ours.contains($0.host) }.map { "\($0.host) \($0.action)" }.sorted()
         let expected = [
-            "10.0.0.11 GetTransportInfo", "10.0.0.11 GetPositionInfo", "10.0.0.11 GetMediaInfo",
-            "10.0.0.11 GetTransportSettings", "10.0.0.11 GetGroupVolume", "10.0.0.11 GetGroupMute",
-            "10.0.0.11 GetMute", "10.0.0.12 GetMute", "10.0.0.13 GetMute",
+            "10.9.0.1 GetTransportInfo", "10.9.0.1 GetPositionInfo", "10.9.0.1 GetMediaInfo",
+            "10.9.0.1 GetTransportSettings", "10.9.0.1 GetGroupVolume", "10.9.0.1 GetGroupMute",
+            "10.9.0.1 GetMute", "10.9.0.2 GetMute", "10.9.0.3 GetMute",
         ].sorted()
-        XCTAssertEqual(asked, expected)
+        XCTAssertEqual(asked, expected, "everything the speakers were asked: \(SlowSonos.requests.map { "\($0.host) \($0.action)" })")
     }
 
     func testASpeakerThatDoesNotAnswerItsMuteDoesNotCountAgainstIt() async throws {
