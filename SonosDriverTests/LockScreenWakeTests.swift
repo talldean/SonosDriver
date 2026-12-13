@@ -73,6 +73,16 @@ final class LockScreenWakeTests: XCTestCase {
         XCTAssertEqual(LockScreenWake.minutes(defaults), 6 * 60 + 45)
     }
 
+    func testThePickerListsEveryQuarterHour() {
+        XCTAssertEqual(LockScreenWake.choices.count, 96)
+        XCTAssertEqual(LockScreenWake.choices.first, 0)
+        XCTAssertEqual(LockScreenWake.choices.last, 23 * 60 + 45)
+        XCTAssertTrue(LockScreenWake.choices.contains(LockScreenWake.defaultMinutes))
+        let label = LockScreenWake.label(forMinutes: 7 * 60 + 15, calendar: calendar, locale: Locale(identifier: "en_US"))
+        XCTAssertTrue(label.contains("7:15"), label)
+        XCTAssertTrue(label.contains("AM"), label)
+    }
+
     func testScheduledIsRememberedAndCleared() {
         XCTAssertNil(LockScreenWake.scheduled(defaults))
         LockScreenWake.setScheduled(id: "abc", fire: date(14, 7, 0), in: defaults)

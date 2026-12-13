@@ -67,6 +67,18 @@ enum LockScreenWake {
 
     // MARK: Time picker
 
+    /// Every quarter hour of the day, as minutes after midnight: 0, 15, … 1425.
+    static let choices = Array(stride(from: 0, to: 24 * 60, by: step))
+
+    /// "7:15 AM" (or "07:15" on a 24-hour phone).
+    static func label(forMinutes minutes: Int, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.locale = locale
+        style.timeZone = calendar.timeZone
+        style.calendar = calendar
+        return date(forMinutes: minutes, calendar: calendar).formatted(style)
+    }
+
     /// The setting as a time today, for the picker in Settings.
     static func date(forMinutes minutes: Int, calendar: Calendar = .current, now: Date = Date()) -> Date {
         calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) ?? now

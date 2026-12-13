@@ -199,9 +199,17 @@ struct SettingsView: View {
                         Toggle("Lock Screen Turn-On Time", isOn: $lockScreenWakeOn)
                         if lockScreenWakeOn {
                             // Quarter hours only (Dean, 2.50): :00, :15, :30, :45.
-                            LabeledContent("Time") {
-                                QuarterHourTimePicker(minutes: $lockScreenWakeMinutes).fixedSize()
+                            // A plain list of the day's quarter hours. (2.50 wrapped the UIKit time
+                            // picker for this, and it came out with no size: the row was empty.)
+                            Picker("Time", selection: Binding(
+                                get: { LockScreenWake.onTheQuarter(lockScreenWakeMinutes) },
+                                set: { lockScreenWakeMinutes = $0 }
+                            )) {
+                                ForEach(LockScreenWake.choices, id: \.self) { minutes in
+                                    Text(LockScreenWake.label(forMinutes: minutes)).tag(minutes)
+                                }
                             }
+                            .pickerStyle(.menu)
                         }
                     } header: {
                         Text("Lock Screen")
@@ -440,40 +448,5 @@ private struct AccentRowButton: ViewModifier {
 
     func body(content: Content) -> some View {
         content.foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
-    }
-}
-
-/// A time picker that moves in quarter hours (:00, :15, :30, :45). SwiftUI's own DatePicker
-/// can't change its minute step, so this wraps the UIKit one.
-struct QuarterHourTimePicker: UIViewRepresentable {
-    /// Minutes after midnight.
-    @Binding var minutes: Int
-
-    func makeUIView(context: Context) -> UIDatePicker {
-        let picker = UIDatePicker()
-        picker.datePickerMode = .time
-        picker.preferredDatePickerStyle = .compact
-        picker.minuteInterval = LockScreenWake.step
-        picker.date = LockScreenWake.date(forMinutes: LockScreenWake.onTheQuarter(minutes))
-        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
-        picker.setContentHuggingPriority(.required, for: .horizontal)
-        return picker
-    }
-
-    func updateUIView(_ picker: UIDatePicker, context: Context) {
-        context.coordinator.parent = self
-        let wanted = LockScreenWake.onTheQuarter(minutes)
-        if LockScreenWake.minutes(of: picker.date) != wanted { picker.date = LockScreenWake.date(forMinutes: wanted) }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject {
-        var parent: QuarterHourTimePicker
-        init(_ parent: QuarterHourTimePicker) { self.parent = parent }
-
-        @objc func changed(_ picker: UIDatePicker) {
-            parent.minutes = LockScreenWake.onTheQuarter(LockScreenWake.minutes(of: picker.date))
-        }
     }
 }
