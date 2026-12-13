@@ -113,6 +113,24 @@ extension AppModel {
         return Messages.text(.siriPlaying, room: room, channel: listen.title)
     }
 
+    /// "Stop Sonos Driver" (Dean, 3.05): pauses the room that's playing, found the same way as the
+    /// skips. A room that's already quiet is left alone and Siri says so.
+    func siriStop() async -> String {
+        guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
+        let room = group.coordinator.name
+        guard nowPlaying.isPlaying else { return Messages.text(.siriNothingToStop, room: room) }
+        do {
+            try await SonosController.pause(group)
+        } catch {
+            if SonosProblems.isUnreachable(error) { return Messages.text(.siriNoSpeakers) }
+            return Messages.text(.siriCouldNotStop, room: room)
+        }
+        playLog.stopped(room: room, .stopped, from: .app)
+        nowPlaying.state = .paused
+        await refreshNowPlaying()
+        return Messages.text(.siriStopped, room: room)
+    }
+
     /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,
     /// which skips the start-up look for the music). Siri has no room of its own, so the app's own
     /// rule applies: if the selected room isn't playing and exactly one group is, use that one and

@@ -245,3 +245,12 @@ Skipping to the next track on {room}.
 
 [siri.noFavorites]
 You don't have any favorite Channels to skip to yet.
+
+[siri.stopped]
+Stopped the music on {room}.
+
+[siri.nothingToStop]
+Nothing is playing on {room}.
+
+[siri.couldNotStop]
+I couldn't stop the music on {room}. Open Sonos Driver to see why.
