@@ -16,26 +16,37 @@ extension AppModel {
     /// Every speaker, then every preset. Looks for the speakers first if the app hasn't yet.
     func siriSpeakerChoices() async -> [SpeakerChoice] {
         if connection != .connected || groups.isEmpty { await connect() }
-        let speakers = allPlayers.map { SpeakerChoice(id: "speaker:" + $0.name, name: $0.name, detail: "Speaker") }
-        let presets = self.presets.map { SpeakerChoice(id: "preset:" + $0.name, name: $0.name, detail: "Preset") }
+        let speakers = allPlayers.map { SpeakerChoice(kind: "speaker", key: $0.id, name: $0.name) }
+        let presets = self.presets.map { SpeakerChoice(kind: "preset", key: $0.id.uuidString, name: $0.name) }
         return speakers + presets
+    }
+
+    /// A saved choice by its ID: a genre by name, a Channel from the whole library.
+    func siriMusicChoice(id: String) -> MusicChoice? {
+        if id.hasPrefix("genre:"), let genre = Genre(rawValue: String(id.dropFirst("genre:".count))) { return .genre(genre) }
+        if id.hasPrefix("channel:"), let listen = library.listen(String(id.dropFirst("channel:".count))) { return .channel(listen) }
+        return nil
     }
 
     /// Plays it and returns what Siri says. A genre plays one of its favorites at random
     /// (any of its Channels if none is a favorite), so the same request isn't always the same.
     /// A speaker plays by itself: it leaves its group first, and the rest of the group keeps
-    /// playing. A preset regroups the speakers first.
+    /// playing (unless what they play can't be handed on, when the speakers stop it). A preset regroups the speakers first.
     func playFromSiri(music: String, place: String, volume: Int?) async -> String {
         if connection != .connected || groups.isEmpty { await connect() }
         guard connection == .connected, !groups.isEmpty else { return Messages.text(.siriNoSpeakers) }
 
         guard let listen = siriListen(for: music) else { return Messages.text(.siriNotFound) }
 
+        guard let where_ = SpeakerChoice.parts(place) else { return Messages.text(.siriSpeakerGone, room: place) }
         let target: SonosGroup
         let spokenPlace: String
-        if place.hasPrefix("preset:") {
-            let name = String(place.dropFirst("preset:".count))
-            guard let preset = presets.first(where: { $0.name == name }) else { return Messages.text(.siriSpeakerGone, room: name) }
+        if where_.kind == "preset" {
+            // By ID, then by name (a preset made again under the same name).
+            guard let preset = presets.first(where: { $0.id.uuidString == where_.key }) ?? presets.first(where: { $0.name == where_.name }) else {
+                return Messages.text(.siriSpeakerGone, room: where_.name)
+            }
+            let name = preset.name
             await applyPresetNow(preset)
             guard let group = groups.first(where: { g in preset.rooms.allSatisfy { r in g.members.contains { $0.name == r } } })
                     ?? groups.first(where: { g in g.members.contains { $0.name == preset.rooms.first } }) else {
@@ -44,24 +55,25 @@ extension AppModel {
             target = group
             spokenPlace = name
         } else {
-            let name = String(place.dropFirst("speaker:".count))
-            guard let group = groups.first(where: { g in g.members.contains { $0.name == name } }),
+            // By the speaker's Sonos ID, then by name (a speaker replaced under the same name).
+            let found = allPlayers.first { $0.id == where_.key } ?? allPlayers.first { $0.name == where_.name }
+            guard let name = found?.name,
+                  let group = groups.first(where: { g in g.members.contains { $0.name == name } }),
                   let alone = await standAlone(name, from: group) else {
-                return Messages.text(.siriSpeakerGone, room: name)
+                return Messages.text(.siriSpeakerGone, room: where_.name)
             }
             target = alone
             spokenPlace = name
         }
 
-        unplayable = nil
-        play(listen, on: target)
-        await waitForPlay()
-        if unplayable != nil || signInNeeded?.uri == listen.uri || spotifyRefused?.uri == listen.uri
-            || unreachableRoom == target.coordinator.name {
-            return Messages.text(.siriCouldNotPlay, room: spokenPlace, channel: listen.title)
-        }
+        // Volume first, so a morning routine doesn't start at last night's volume.
+        // setGroupVolume keeps it under Max volume.
         if let volume {
             do { try await SonosController.setGroupVolume(target, min(max(volume, 0), 100)) } catch { report(error) }
+        }
+        play(listen, on: target)
+        guard await waitForPlay() else {
+            return Messages.text(.siriCouldNotPlay, room: spokenPlace, channel: listen.title)
         }
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
     }

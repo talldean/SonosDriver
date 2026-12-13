@@ -1408,12 +1408,9 @@ final class AppModel: ObservableObject {
     /// channel stay inside them; stepping itself passes keepContext so the original filters stick.
     /// `surface` and `reason` are for the listening log: where the tap came from, and why
     /// whatever was playing ended (.fastForward for next/previous Channel).
-    /// Waits for the play started last to finish its tries (Siri runs with the app unseen, so it
-    /// waits before answering, 2.99).
-    func waitForPlay() async { await playTask?.value }
-
     func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false,
               from surface: PlayLogEntry.Surface = .app, replacing reason: PlayLogEntry.StopReason = .somethingElse) {
+        playAttempt = nil   // a play that stops here has no attempt for Siri to wait on
         guard let group = target ?? selectedGroup else { return }
         let room = group.coordinator.name
         if listen.isDiscontinued { unplayable = listen; return }   // e.g. Google Play Music: no point asking Sonos
@@ -1434,11 +1431,23 @@ final class AppModel: ObservableObject {
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
         playTask?.cancel()   // a second tap replaces the first, so their retries don't mix
+        playAttempt?.cancel()
         playGeneration += 1
         let generation = playGeneration
+        // The speaker's part on its own, so Siri can wait for just that (2.99), not for the
+        // refresh and genre lookup after it.
+        let attempt = Task { () -> Result<Void, Error> in
+            do { try await playWithRecovery(listen, on: group, generation: generation); return .success(()) }
+            catch { return .failure(error) }
+        }
+        playAttempt = attempt
         playTask = Task {
             do {
-                try await playWithRecovery(listen, on: group, generation: generation)
+                try await withTaskCancellationHandler {
+                    try await attempt.value.get()
+                } onCancel: {
+                    attempt.cancel()
+                }
                 guard generation == playGeneration else { return }
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
@@ -1463,6 +1472,15 @@ final class AppModel: ObservableObject {
 
     private var historyTask: Task<Void, Never>?
     private var playTask: Task<Void, Never>?
+    private var playAttempt: Task<Result<Void, Error>, Never>?
+
+    /// Waits for the play started last to reach the speaker, or fail (Siri runs with the app
+    /// unseen and answers only after this, 2.99). False if it failed or never started.
+    func waitForPlay() async -> Bool {
+        guard let attempt = playAttempt else { return false }
+        if case .success = await attempt.value { return true }
+        return false
+    }
     private var playGeneration = 0
 
     // MARK: Playlists that won't play
