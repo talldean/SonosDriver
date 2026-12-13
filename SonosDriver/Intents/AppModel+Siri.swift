@@ -209,7 +209,10 @@ extension AppModel {
         }
         guard music.hasPrefix("genre:"), let genre = Genre(rawValue: String(music.dropFirst("genre:".count))) else { return nil }
         let inGenre = playable.filter { self.genre(of: $0) == genre }
-        let pool = inGenre.filter(\.isFavorite).isEmpty ? inGenre : inGenre.filter(\.isFavorite)
+        // Stations and playlists first; an album or song only when the genre has nothing else (Dean, TODO 18).
+        let mixes = inGenre.filter { $0.kindFilter != .albums }
+        let candidates = mixes.isEmpty ? inGenre : mixes
+        let pool = candidates.filter(\.isFavorite).isEmpty ? candidates : candidates.filter(\.isFavorite)
         guard !pool.isEmpty else { return nil }
         return pool[random(pool.count)]
     }

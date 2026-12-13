@@ -107,6 +107,17 @@ struct LibraryStore {
         source == .all ? self : LibraryStore(listens: listens.filter { $0.service == source.rawValue })
     }
 
+    /// Same idea for the Kind chips (TODO 18).
+    func filtered(by kind: KindFilter) -> LibraryStore {
+        kind == .all ? self : LibraryStore(listens: listens.filter { $0.kindFilter == kind })
+    }
+
+    /// The kinds (in chip order) that have at least one channel in this library.
+    var kindsWithChannels: [KindFilter] {
+        let present = Set(listens.map(\.kindFilter))
+        return KindFilter.allCases.filter { $0 != .all && present.contains($0) }
+    }
+
     /// The library without channels from sources you turned off in Settings › Sources. Never
     /// saved, so turning a source back on brings everything back as it was.
     /// Genres turned off in Settings › Genres hide their channels the same way.
@@ -699,12 +710,12 @@ struct LibraryStore {
     /// With a Source or genre filter set in the app, the first half follow the filter and the
     /// rest go wider (you may have forgotten the filter is on). With no filter they're simply
     /// the top suggestions.
-    func widgetSuggestions(source: SourceFilter, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
+    func widgetSuggestions(source: SourceFilter, kind: KindFilter = .all, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
         // More than the usual eight (the wide widget, 2.44): ask for that many and fill the list.
         let limit = max(8, count), fill = count > 8
         let wide = suggested(now: now, limit: limit, fill: fill)
-        guard source != .all || genre != nil else { return Array(wide.prefix(count)) }
-        let narrow = filtered(by: source).filtered(by: genre).suggested(now: now, genre: genre, limit: limit, fill: fill)
+        guard source != .all || kind != .all || genre != nil else { return Array(wide.prefix(count)) }
+        let narrow = filtered(by: source).filtered(by: kind).filtered(by: genre).suggested(now: now, genre: genre, limit: limit, fill: fill)
         var picks = Array(narrow.prefix((count + 1) / 2))
         // The wider half; then, if that still leaves gaps, more from inside the filter.
         for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {

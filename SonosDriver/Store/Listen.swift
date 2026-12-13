@@ -1,5 +1,15 @@
 import Foundation
 
+/// The Kind chips on the home screen (Dean, TODO 18): everything, or one kind of Channel.
+enum KindFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case stations = "Stations"
+    case playlists = "Playlists"
+    case albums = "Albums"
+
+    var id: String { rawValue }
+}
+
 /// The unit of listening in this app: a radio station or a playlist.
 /// A TuneIn station and a YouTube Music playlist are treated the same way.
 struct Listen: Codable, Identifiable, Hashable {
@@ -114,6 +124,30 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     var isSingleTrack: Bool { Self.trackPrefixes.contains(where: uri.hasPrefix) }
+
+    /// One song (Dean, 3.1x): a single-track link, or a favorite Sonos saved as a track.
+    /// Radio (audioBroadcast) is an audioItem too, so stations are ruled out first.
+    var isSong: Bool {
+        kind != .station && (isSingleTrack || metadata.contains("object.item.audioItem.musicTrack"))
+    }
+
+    /// An album: Sonos saves it with the album class, or its container ID starts with 1004
+    /// (YouTube Music and other services: 1004… album, 1005… artist, 1006… playlist).
+    var isAlbum: Bool {
+        if metadata.contains("object.container.album") { return true }
+        if metadata.contains("object.container.playlistContainer") { return false }
+        guard uri.hasPrefix("x-rincon-cpcontainer:") else { return false }
+        return uri.dropFirst("x-rincon-cpcontainer:".count).hasPrefix("1004")
+    }
+
+    /// Which Kind chip it falls under (Dean, TODO 18): stations stream live and can't skip
+    /// ahead (all of TuneIn); playlists go forward and back a track; albums are usually one
+    /// artist or group, and single songs, favorite artists and Audible books go with them.
+    var kindFilter: KindFilter {
+        if kind == .station { return .stations }
+        if isAlbum || isSong || isArtist || service == "Audible" { return .albums }
+        return .playlists
+    }
 
     /// Artists named in a title like "Sam Feldt - Winterdromen (Mixtape)" or "A & B - Live Set":
     /// the part before the first dash, split on "&", " x ", "feat." and commas. Empty if there's no dash.

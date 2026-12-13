@@ -25,6 +25,8 @@ struct HomeView: View {
     private var playerOnSide: Bool { isLandscape || isPadLandscape }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
+    /// Stations, Playlists or Albums (Dean, TODO 18).
+    @AppStorage("kindFilter") private var kind = KindFilter.all
     /// Favorites shuffle: nil = normal order; a seed = shuffled (a new seed each time it's turned on).
     @State private var shuffleSeed: UInt64?
     /// True for a moment while the Favorites cards lift and tilt during a shuffle.
@@ -89,6 +91,10 @@ struct HomeView: View {
         .onChange(of: visibleSources, initial: true) { _, sources in
             if !sources.contains(source) { source = .all }
         }
+        .onChange(of: sections.kinds, initial: true) { _, kinds in
+            if !kinds.contains(kind) { kind = .all }
+        }
+        .onChange(of: kind) { _, _ in model.syncWidgetSuggestions() }   // the widgets' first half follows it too
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast)
@@ -108,7 +114,7 @@ struct HomeView: View {
     private var visibleSources: [SourceFilter] { sections.sources }
 
     /// Everything listed below, worked out once per change (2.81), not once per redraw.
-    private var sections: HomeSections { model.homeSections(source: source, shuffleSeed: shuffleSeed) }
+    private var sections: HomeSections { model.homeSections(source: source, kind: kind, shuffleSeed: shuffleSeed) }
 
     /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.
     private var roomHeader: some View {
@@ -243,8 +249,26 @@ struct HomeView: View {
                         // Landscape: both filter rows end just before the player panel (Dean, 2.17).
                         .padding(.horizontal)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
-                        .padding(.bottom, showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.bottom, sections.kinds.count > 2 || showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
                         .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
+                    }
+
+                    // Kind chips (Dean, TODO 18): their own short row under the Source chips, in the
+                    // same style. Shown once there's more than one kind of Channel to choose between.
+                    if sections.kinds.count > 2 {
+                        ViewThatFits(in: .horizontal) {
+                            SpreadRow(spacing: 2) { kindChips(sections.kinds) }
+                                .padding(3)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 2) { kindChips(sections.kinds) }
+                                    .padding(3)
+                            }
+                        }
+                        .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal)
+                        .padding(.bottom, showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.vertical, -4)
                     }
 
                     // Genre chips, also applying to every section below.
@@ -256,7 +280,7 @@ struct HomeView: View {
                     }
 
                     if sections.isEmpty {
-                        Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
+                        Text(genre == nil ? "No \(kind == .all ? shownSource.rawValue : kind.rawValue.lowercased()) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
@@ -408,6 +432,12 @@ struct HomeView: View {
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+    }
+
+    private func kindChips(_ kinds: [KindFilter]) -> some View {
+        ForEach(kinds) { item in
+            sourceChip(item.rawValue, selected: kind == item) { kind = item }
+        }
     }
 
     private func sourceChips(_ sources: [SourceFilter]) -> some View {

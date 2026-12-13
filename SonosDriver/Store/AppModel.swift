@@ -83,6 +83,7 @@ final class AppModel: ObservableObject {
     private struct HomeKey: Equatable {
         var library: Int
         var source: SourceFilter
+        var kind: KindFilter
         var genre: Genre?
         var disabledSources: Set<String>
         var disabledGenres: Set<Genre>
@@ -98,14 +99,14 @@ final class AppModel: ObservableObject {
 
     /// The home screen's sections for the picked source (the screen passes its own value) and
     /// the genre filter. Worked out once per change, not once per redraw. Not published.
-    func homeSections(source: SourceFilter, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
-        let key = HomeKey(library: libraryVersion, source: source, genre: genreFilter,
+    func homeSections(source: SourceFilter, kind: KindFilter = .all, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
+        let key = HomeKey(library: libraryVersion, source: source, kind: kind, genre: genreFilter,
                           disabledSources: LibraryStore.disabledSources, disabledGenres: LibraryStore.disabledGenres,
                           genreOrder: LibraryStore.genreOrder, sourceOrder: LibraryStore.sourceOrder,
                           shuffleSeed: shuffleSeed, timeSlot: Int(now.timeIntervalSince1970 / 300))
         if let memo = homeMemo, memo.key == key { return memo.sections }
         homeSectionBuilds += 1
-        let sections = HomeSections.build(library: library, source: source, genre: genreFilter, shuffleSeed: shuffleSeed,
+        let sections = HomeSections.build(library: library, source: source, kind: kind, genre: genreFilter, shuffleSeed: shuffleSeed,
                                           now: now, disabledSources: key.disabledSources, disabledGenres: key.disabledGenres)
         homeMemo = (key, sections)
         return sections
@@ -405,6 +406,7 @@ final class AppModel: ObservableObject {
         sourceAliases = UserDefaults.standard.dictionary(forKey: Household.key("sourceAliases")) as? [String: String] ?? [:]
         selectedRoomName = UserDefaults.standard.string(forKey: Household.key("selectedRoomName")) ?? ""
         UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
+        UserDefaults.standard.set(KindFilter.all.rawValue, forKey: "kindFilter")
         genreFilter = nil
         playContext = nil
         lastStartedListen = nil
@@ -696,7 +698,7 @@ final class AppModel: ObservableObject {
     func syncWidgetSuggestions() {
         guard !AppInfo.isRunningTests else { return }
         let filters = currentFilters
-        let picks = visibleLibrary.widgetSuggestions(source: filters.source, genre: filters.genre, count: WidgetSuggestions.wideCount + 2)
+        let picks = visibleLibrary.widgetSuggestions(source: filters.source, kind: filters.kind, genre: filters.genre, count: WidgetSuggestions.wideCount + 2)
             .filter { !$0.isArtist && !$0.isDiscontinued }
             .prefix(WidgetSuggestions.wideCount)
             .map { WidgetSuggestion(uri: $0.uri, title: $0.title, service: $0.service, art: $0.artURL) }
@@ -978,6 +980,7 @@ final class AppModel: ObservableObject {
     /// The Source and genre filters at a moment in time.
     struct PlayContext: Hashable {
         var source: SourceFilter
+        var kind: KindFilter = .all
         var genre: Genre?
     }
 
@@ -989,7 +992,8 @@ final class AppModel: ObservableObject {
     /// The filters on the home screen right now.
     var currentFilters: PlayContext {
         let source = SourceFilter(rawValue: UserDefaults.standard.string(forKey: "sourceFilter") ?? "") ?? .all
-        return PlayContext(source: source, genre: genreFilter)
+        let kind = KindFilter(rawValue: UserDefaults.standard.string(forKey: "kindFilter") ?? "") ?? .all
+        return PlayContext(source: source, kind: kind, genre: genreFilter)
     }
 
     /// Favorites in home screen order for the given filters.
@@ -1000,7 +1004,7 @@ final class AppModel: ObservableObject {
                                disabledGenres: LibraryStore.disabledGenres, genreOrder: LibraryStore.genreOrder)
         if favoritesMemo.key != key { favoritesMemo = (key, [:]) }
         if let known = favoritesMemo.lists[context] { return known }
-        let list = visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        let list = visibleLibrary.filtered(by: context.source).filtered(by: context.kind).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
         favoritesMemo.lists[context] = list
         return list
     }
