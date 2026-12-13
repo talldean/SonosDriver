@@ -166,12 +166,14 @@ struct Listen: Codable, Identifiable, Hashable {
     /// 2. a TuneIn guide ID in a station link;
     /// 3. the link's service ID (sid), when the app knows it; with no sid in the link, the one
     ///    in the account token of its details;
-    /// 4. the name Sonos gives the service (`hint`), matched to one the app knows, else as it is;
-    /// 5. with no name from Sonos, a service named in the link or its details.
+    /// 4. a service the app knows, named by Sonos (`hint`);
+    /// 5. a service the app knows, named in the link or its details;
+    /// 6. the name Sonos gave, as it is ("Deezer"), else "Other".
     /// The Channel's title never counts: "Pandora's Box" on Apple Music is Apple Music.
     static func service(uri: String, metadata: String, hint: String) -> String {
-        let details = metadata.replacingOccurrences(of: #"<dc:title>.*?</dc:title>"#, with: "",
-                                                    options: [.regularExpression, .caseInsensitive])
+        // Asked on every redraw with no details while nothing from the library plays: skip the search then.
+        let details = metadata.isEmpty ? "" : metadata.replacingOccurrences(
+            of: #"(?s)<dc:title>.*?</dc:title>"#, with: "", options: [.regularExpression, .caseInsensitive])
         let described = (hint + " " + details).lowercased()
         for (key, label) in discontinuedServices where described.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
@@ -185,9 +187,11 @@ struct Listen: Codable, Identifiable, Hashable {
            let name = knownServiceIDs[sid] { return name }
         if uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
         // What Sonos calls the service. "Other" is this app's own word for not knowing.
+        // It can be a bare kind ("Artist"), so a known service found anywhere wins over it (2.80).
         let named = hint == "Other" ? "" : hint
-        if !named.isEmpty { return serviceNamed(in: named.lowercased()) ?? named }
-        return serviceNamed(in: (uri + " " + details).lowercased()) ?? "Other"
+        if let known = serviceNamed(in: named.lowercased()) { return known }
+        if let known = serviceNamed(in: (uri + " " + details).lowercased()) { return known }
+        return named.isEmpty ? "Other" : named
     }
 
     /// The service ID inside an account token: "SA_RINCON65031_" is 254 (65031 / 256).
