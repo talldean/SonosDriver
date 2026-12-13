@@ -107,8 +107,10 @@ final class SiriSkipTests: PretendSonosTestCase {
         let pandora = Listen(title: "Thumbprint Radio", uri: "x-sonosapi-radio:ST%3a1234?sid=236&flags=8300&sn=1", metadata: "", artURL: nil)
         home.station = pandora.uri
         let model = try await model([jazzA, jazzB, pandora])
-        _ = await model.siriNextTrack()
+        let said = await model.siriNextTrack()
         XCTAssertTrue(channelChanges.isEmpty, "Pandora can skip a song, so the station stays on")
+        XCTAssertEqual(PretendSonos.requests("Next").map(\.host), [kitchen.host], "the song is skipped")
+        XCTAssertEqual(said, Messages.text(.siriNextTrack, room: "Kitchen"))
         model.nowPlaying = NowPlaying()
     }
 
@@ -193,6 +195,88 @@ final class SiriSkipTests: PretendSonosTestCase {
         model.library.upsert(jazzA)
         let said = await model.siriNextChannel()
         XCTAssertEqual(said, Messages.text(.siriNoSpeakers))
+        model.nowPlaying = NowPlaying()
+    }
+
+    // MARK: 3.02
+
+    @MainActor
+    func testNextSongOnASingleTrackChannelGoesToTheNextChannel() async throws {
+        let oneSong = Listen(title: "One Long Mix", uri: "x-sonos-http:ytm%3atrack%3aABC.mp4?sid=284&flags=8232&sn=32",
+                             metadata: "", artURL: nil)
+        var favorite = oneSong
+        favorite.isFavorite = true
+        home.singleTrack = true
+        let model = try await model([favorite, jazzA, jazzB])
+        let said = await model.siriNextTrack()
+        XCTAssertTrue(PretendSonos.requests("Next").isEmpty, "one song has no next song")
+        let started = [favorite, jazzA, jazzB].first { $0.uri == startedChannel }?.title
+        XCTAssertNotNil(started, "a favorite Channel started (got \(startedChannel ?? "nothing"))")
+        if let started { XCTAssertEqual(said, Messages.text(.siriPlaying, room: "Kitchen", channel: started)) }
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testASpeakerThatCantBeReachedStartsNothing() async throws {
+        let model = try await model()
+        home.unreachable = true
+        let track = await model.siriNextTrack()
+        XCTAssertEqual(track, Messages.text(.siriNoSpeakers))
+        let channel = await model.siriNextChannel()
+        XCTAssertEqual(channel, Messages.text(.siriNoSpeakers))
+        XCTAssertTrue(channelChanges.isEmpty, "no Channel was started")
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testWhenOnlyAnotherRoomIsPlayingSiriActsThereAndTheAppFollows() async throws {
+        home = PretendHome(players: [kitchen, den, office], groups: [[kitchen.id], [den.id], [office.id]])
+        home.playingHosts = [office.host]
+        let model = try await model()
+        let said = await model.siriNextTrack()
+        XCTAssertEqual(PretendSonos.requests("Next").map(\.host), [office.host], "the song skipped where the music is")
+        XCTAssertEqual(said, Messages.text(.siriNextTrack, room: "Office"))
+        XCTAssertEqual(model.selectedGroup?.coordinator.name, "Office", "the app switched to that room")
+        XCTAssertTrue(channelChanges.isEmpty)
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testWhenSeveralOtherRoomsArePlayingTheAppsRoomStays() async throws {
+        home = PretendHome(players: [kitchen, den, office], groups: [[kitchen.id], [den.id], [office.id]])
+        home.playingHosts = [den.host, office.host]
+        let model = try await model()
+        _ = await model.siriNextTrack()
+        XCTAssertEqual(model.selectedGroup?.coordinator.name, "Kitchen", "no single room to follow")
+        XCTAssertTrue(PretendSonos.requests.filter { ["Next", "Play", "AddURIToQueue"].contains($0.action) }
+                        .allSatisfy { $0.host == kitchen.host }, "the playing rooms were left alone")
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testWhenNoRoomIsPlayingTheAppsRoomStays() async throws {
+        home = PretendHome(players: [kitchen, den, office], groups: [[kitchen.id], [den.id], [office.id]])
+        home.playing = false
+        let model = try await model()
+        let said = await model.siriNextTrack()
+        XCTAssertEqual(model.selectedGroup?.coordinator.name, "Kitchen")
+        XCTAssertEqual(PretendSonos.requests("Play").last?.host, kitchen.host, "the next Channel starts in the app's room")
+        if let started = favoriteTitle(startedChannel) {
+            XCTAssertEqual(said, Messages.text(.siriPlaying, room: "Kitchen", channel: started))
+        } else {
+            XCTFail("a favorite Channel should have started in the Kitchen")
+        }
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testNextChannelAlsoFollowsTheOnlyRoomPlaying() async throws {
+        home = PretendHome(players: [kitchen, den, office], groups: [[kitchen.id], [den.id], [office.id]])
+        home.playingHosts = [office.host]
+        let model = try await model()
+        _ = await model.siriNextChannel()
+        XCTAssertEqual(model.selectedGroup?.coordinator.name, "Office")
+        XCTAssertEqual(PretendSonos.requests("Play").last?.host, office.host)
         model.nowPlaying = NowPlaying()
     }
 }
