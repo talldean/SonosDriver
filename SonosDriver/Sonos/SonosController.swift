@@ -44,6 +44,29 @@ struct SonosController {
                                                                  [("InstanceID", "0"), ("NewPlayMode", mode)])
     }
 
+    // MARK: Sleep timer
+
+    /// Seconds left on the group's own sleep timer; nil when none is set.
+    static func sleepTimerRemaining(_ group: SonosGroup) async throws -> Int? {
+        let reply = try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "GetRemainingSleepTimerDuration", [("InstanceID", "0")])
+        return SleepTimer.remaining(reply["RemainingSleepTimerDuration"] ?? "")
+    }
+
+    /// Sets the group's sleep timer: the speaker pauses itself when it runs out. nil turns it off.
+    static func setSleepTimer(_ group: SonosGroup, seconds: Int?) async throws {
+        try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "ConfigureSleepTimer",
+                  [("InstanceID", "0"), ("NewSleepTimerDuration", seconds.map(SleepTimer.clock) ?? "")])
+    }
+
+    /// Seconds until the current track ends; nil for radio.
+    static func secondsLeftInTrack(_ group: SonosGroup) async throws -> Int? {
+        let position = try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+        return SleepTimer.secondsLeft(position: position["RelTime"] ?? "", duration: position["TrackDuration"] ?? "")
+    }
+
     // MARK: Volume (whole group)
 
     static func groupVolume(_ group: SonosGroup) async throws -> (Int, Bool) {

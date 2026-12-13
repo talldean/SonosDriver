@@ -241,6 +241,8 @@ final class AppModel: ObservableObject {
         lastStartedListen = nil
         pendingBind = nil
         nowPlaying = NowPlaying()
+        sleepEndsAt = nil
+        sleepFade = SleepTimer.Fade.load()
         refreshOrdering()
         toastMessage = Messages.text(.noteSystemSwitched)
     }
@@ -277,6 +279,7 @@ final class AppModel: ObservableObject {
             var tick = 0
             while !Task.isCancelled {
                 await self?.refreshNowPlaying()
+                await self?.refreshSleepTimer()
                 if tick % 15 == 0 {
                     await self?.refreshGroups()
                     await self?.enforceMaxVolume()
@@ -694,6 +697,7 @@ final class AppModel: ObservableObject {
         noteOwnRegroup()
         selectedRoomName = group.coordinator.name
         nowPlaying = NowPlaying()
+        sleepEndsAt = nil
         lastStartedListen = nil
         playContext = nil
         Task { await refreshNowPlaying() }
@@ -872,6 +876,7 @@ final class AppModel: ObservableObject {
     /// slider goes back to their real volume. Volume never shows an alert.
     func setVolume(_ volume: Int) {
         guard let group = selectedGroup else { return }
+        stopSleepFade()   // a volume set by hand wins over the fade
         nowPlaying.volume = volume
         pendingVolumeUntil = Date().addingTimeInterval(3)
         desiredVolume = volume
@@ -906,6 +911,104 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(700))
                 pendingVolumeUntil = Date().addingTimeInterval(3)
             }
+        }
+    }
+
+    // MARK: Sleep timer
+
+    /// When the room's sleep timer runs out; nil when none is set. The timer is the speaker's
+    /// own, so one set in the Sonos app shows here too, and it works with the phone locked.
+    @Published private(set) var sleepEndsAt: Date?
+
+    /// What's remembered about a timer set here, for the fade and for putting the volume back.
+    private var sleepFade: SleepTimer.Fade? = AppInfo.isRunningTests ? nil : SleepTimer.Fade.load() {
+        didSet { if !AppInfo.isRunningTests { SleepTimer.Fade.save(sleepFade) } }
+    }
+
+    /// "End of this track" only makes sense for something with tracks of a known length.
+    var canSleepAtEndOfTrack: Bool { !nowPlaying.isStation && nowPlaying.trackPercent != nil }
+
+    func setSleepTimer(minutes: Int) {
+        guard let group = selectedGroup else { return }
+        startSleepTimer(on: group, fades: true) { minutes * 60 }
+    }
+
+    /// More time on a running timer.
+    func addToSleepTimer(minutes: Int = SleepTimer.extraMinutes) {
+        guard let group = selectedGroup else { return }
+        startSleepTimer(on: group, fades: true) {
+            (try await SonosController.sleepTimerRemaining(group) ?? 0) + minutes * 60
+        }
+    }
+
+    /// Stops when the track that's playing ends. No fade: it would talk over the end of the song.
+    func sleepAtEndOfTrack() {
+        guard let group = selectedGroup else { return }
+        startSleepTimer(on: group, fades: false) {
+            try await SonosController.secondsLeftInTrack(group).map { max(1, $0) }
+        }
+    }
+
+    func cancelSleepTimer() {
+        guard let group = selectedGroup else { return }
+        sleepEndsAt = nil
+        Task {
+            do {
+                try await SonosController.setSleepTimer(group, seconds: nil)
+                await refreshSleepTimer()   // puts the volume back if the fade had begun
+            } catch {
+                report(error)
+            }
+        }
+    }
+
+    private func startSleepTimer(on group: SonosGroup, fades: Bool, length: @escaping () async throws -> Int?) {
+        Task {
+            do {
+                guard let seconds = try await length(), seconds > 0 else { return }
+                try await SonosController.setSleepTimer(group, seconds: seconds)
+                let room = group.coordinator.name
+                // Keep what an earlier fade in this room remembered, so its volume still gets put back.
+                var fade = sleepFade?.room == room ? sleepFade : nil
+                fade = SleepTimer.Fade(room: room, fades: fades, startVolume: fade?.startVolume, lastSet: fade?.lastSet)
+                sleepFade = fade
+                if group.coordinator.name == selectedGroup?.coordinator.name {
+                    sleepEndsAt = Date().addingTimeInterval(TimeInterval(seconds))
+                }
+                await refreshSleepTimer()
+            } catch {
+                report(error)
+            }
+        }
+    }
+
+    /// The slider was moved by hand: no more fading, and nothing to put back.
+    private func stopSleepFade() {
+        guard var fade = sleepFade, fade.fades || fade.startVolume != nil else { return }
+        fade.fades = false
+        fade.startVolume = nil
+        fade.lastSet = nil
+        sleepFade = fade
+    }
+
+    /// Every 2 seconds while the app is on screen: reads the speaker's timer for the countdown,
+    /// and fades or restores the volume (see SleepTimer.step).
+    func refreshSleepTimer() async {
+        guard let group = selectedGroup, unreachableRoom == nil else { return }
+        let remaining: Int?
+        do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+        guard group.coordinator.name == selectedGroup?.coordinator.name else { return }
+        let ends = remaining.map { Date().addingTimeInterval(TimeInterval($0)) }
+        switch (ends, sleepEndsAt) {
+        case (nil, nil): break
+        case let (new?, old?) where abs(new.timeIntervalSince(old)) < 3: break   // same timer: don't redraw
+        default: sleepEndsAt = ends
+        }
+        guard let fade = sleepFade, fade.room == group.coordinator.name, Date() >= pendingVolumeUntil else { return }
+        let step = SleepTimer.step(fade, remaining: remaining, volume: nowPlaying.volume, isPlaying: nowPlaying.isPlaying)
+        if step.fade != sleepFade { sleepFade = step.fade }
+        if let volume = step.send, (try? await SonosController.setGroupVolume(group, volume)) != nil {
+            nowPlaying.volume = volume
         }
     }
 

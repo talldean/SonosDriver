@@ -43,6 +43,7 @@ struct NowPlayingBar: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    sleepButton
                     if model.canRepeat {
                         Button { model.toggleShuffle() } label: {
                             Image(systemName: "shuffle")
@@ -155,5 +156,46 @@ struct NowPlayingBar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .padding(.horizontal)
         .padding(.bottom, 4)
+    }
+
+    /// The moon, left of shuffle and repeat: a menu to set the room's sleep timer. While a timer
+    /// runs it becomes the countdown, and the menu can add time or turn it off (2.09).
+    private var sleepButton: some View {
+        Menu {
+            Section("How long until sleep?") {
+                ForEach(SleepTimer.choices, id: \.self) { minutes in
+                    Button("\(minutes) Minutes") { model.setSleepTimer(minutes: minutes) }
+                }
+                if model.canSleepAtEndOfTrack {
+                    Button("End of This Track") { model.sleepAtEndOfTrack() }
+                }
+            }
+            if model.sleepEndsAt != nil {
+                Section {
+                    Button("Add \(SleepTimer.extraMinutes) Minutes") { model.addToSleepTimer() }
+                    Button("Turn Off Sleep Timer", role: .destructive) { model.cancelSleepTimer() }
+                }
+            }
+        } label: {
+            if let ends = model.sleepEndsAt {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(SleepTimer.countdown(Int(ends.timeIntervalSince(context.date).rounded())))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 8)
+                        .frame(height: 32)
+                        .background(Color.accentColor, in: Capsule())
+                        .contentShape(Capsule())
+                }
+            } else {
+                Image(systemName: "moon")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(model.sleepEndsAt == nil ? "Sleep timer" : "Sleep timer is on")
     }
 }
