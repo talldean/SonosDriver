@@ -252,5 +252,8 @@ Stopped the music on {room}.
 [siri.nothingToStop]
 Nothing is playing on {room}.
 
+[siri.stoppedAll]
+Stopped the music everywhere.
+
 [siri.couldNotStop]
 I couldn't stop the music on {room}. Open Sonos Driver to see why.

@@ -33,7 +33,7 @@ enum Messages {
         case siriNotFound = "siri.notFound", siriSpeakerGone = "siri.speakerGone", siriCouldNotPlay = "siri.couldNotPlay"
         case siriPlayingGenre = "siri.playingGenre", siriNextTrack = "siri.nextTrack"
         case siriNoFavorites = "siri.noFavorites"
-        case siriStopped = "siri.stopped", siriNothingToStop = "siri.nothingToStop", siriCouldNotStop = "siri.couldNotStop"
+        case siriStopped = "siri.stopped", siriNothingToStop = "siri.nothingToStop", siriCouldNotStop = "siri.couldNotStop", siriStoppedAll = "siri.stoppedAll"
     }
 
     /// The text for a message, with {room}, {group}, {channel}, {genre}, {service}, {time}, {device}
