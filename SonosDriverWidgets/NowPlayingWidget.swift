@@ -215,8 +215,20 @@ private struct NowPlayingWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 4) {
             HStack(alignment: .top, spacing: 10) {
-                art.frame(width: family == .systemSmall ? 40 : 44, height: family == .systemSmall ? 40 : 44)
-                if family != .systemSmall { titles }
+                if family == .systemSmall {
+                    art.frame(width: 40, height: 40)
+                } else {
+                    // Medium: the cover, title and the line under it open the app (Dean, 2.12;
+                    // this replaced the open-the-app icon).
+                    Link(destination: NowPlayingLiveActivity.openAppURL) {
+                        HStack(alignment: .top, spacing: 10) {
+                            art.frame(width: 44, height: 44)
+                            titles
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     // Small: an orange moon while a sleep timer runs, no countdown (Dean, 2.11).
@@ -224,7 +236,7 @@ private struct NowPlayingWidgetView: View {
                     // Shuffle is medium only; the small widget has no room for it.
                     if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
                     if state.isQueue, !state.host.isEmpty { repeatButton }
-                    // Medium: the Lock Screen's refresh and open-the-app buttons too.
+                    // Medium: the Lock Screen's refresh button too.
                     if family != .systemSmall {
                         // While a sleep timer runs, the orange moon takes refresh's place (Dean, 2.11).
                         if SleepIndicator.isOn(state.sleepEndsAt) {
@@ -236,11 +248,6 @@ private struct NowPlayingWidgetView: View {
                                     .frame(width: 30, height: 30)
                             }
                             .buttonStyle(.plain)
-                        }
-                        Link(destination: NowPlayingLiveActivity.openAppURL) {
-                            Image(systemName: "arrow.up.forward.app")
-                                .font(.title3)
-                                .frame(width: 30, height: 30)
                         }
                     }
                 }
