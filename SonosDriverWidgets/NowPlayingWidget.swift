@@ -199,12 +199,13 @@ struct NowPlayingEntry: TimelineEntry {
 struct NowPlayingProvider: AppIntentTimelineProvider {
     static func isBig(_ family: WidgetFamily) -> Bool { family == .systemLarge || family == .systemExtraLarge }
 
+    /// Also the widget gallery's preview: the last real state, or a full sample (2.45).
     func placeholder(in context: Context) -> NowPlayingEntry {
-        NowPlayingEntry(date: .now, state: WidgetNowPlaying(room: "Living Room", title: "Sonos Driver", subtitle: "Now playing", isPlaying: true))
+        NowPlayingEntry(date: .now, state: WidgetSample.state())
     }
 
     func snapshot(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> NowPlayingEntry {
-        context.isPreview ? placeholder(in: context)
+        context.isPreview ? NowPlayingEntry(date: .now, state: WidgetSample.state(room: configuration.room))
                           : NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family)))
     }
 
