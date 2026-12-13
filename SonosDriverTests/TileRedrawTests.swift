@@ -56,7 +56,7 @@ final class TileRedrawTests: SandboxedTestCase {
         probe("after one unfavorite")
         // The three numbers, for Principal (2.83): find "TILE COUNTS" in the test log.
         print("TILE COUNTS first show: \(firstShow), after playing and rooms changed: \(afterRooms - before), after one unfavorite: \(redrawn)")
-        XCTAssertLessThan(redrawn, 10, "unfavoriting one Channel redrew \(redrawn) tiles")
+        XCTAssertLessThanOrEqual(redrawn, 2, "unfavoriting one Channel redrew \(redrawn) tiles")
     }
 }
 #endif
