@@ -953,6 +953,11 @@ final class AppModel: ObservableObject {
         Task { await refreshNowPlaying() }
     }
 
+    /// The listening log's note that a room was stopped, for Siri's stop (3.06; playLog's setter is private).
+    func logStopped(room: String) {
+        playLog.stopped(room: room, .stopped, from: .app)
+    }
+
     func togglePlay() {
         guard let group = selectedGroup else { return }
         let playing = nowPlaying.isPlaying

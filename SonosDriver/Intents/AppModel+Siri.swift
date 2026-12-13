@@ -114,21 +114,39 @@ extension AppModel {
     }
 
     /// "Stop Sonos Driver" (Dean, 3.05): pauses the room that's playing, found the same way as the
-    /// skips. A room that's already quiet is left alone and Siri says so.
+    /// skips. When that room is quiet but other rooms are playing, it pauses all of them (3.06,
+    /// Principal's design): stop is the one command where acting wide is safe.
     func siriStop() async -> String {
         guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
         let room = group.coordinator.name
-        guard nowPlaying.isPlaying else { return Messages.text(.siriNothingToStop, room: room) }
-        do {
-            try await SonosController.pause(group)
-        } catch {
-            if SonosProblems.isUnreachable(error) { return Messages.text(.siriNoSpeakers) }
-            return Messages.text(.siriCouldNotStop, room: room)
+        if nowPlaying.isPlaying {
+            do {
+                try await SonosController.pauseOrStop(group)
+            } catch {
+                if SonosProblems.isUnreachable(error) { return Messages.text(.siriNoSpeakers) }
+                return Messages.text(.siriCouldNotStop, room: room)
+            }
+            logStopped(room: room)
+            nowPlaying.state = .paused
+            await refreshNowPlaying()
+            return Messages.text(.siriStopped, room: room)
         }
-        playLog.stopped(room: room, .stopped, from: .app)
-        nowPlaying.state = .paused
-        await refreshNowPlaying()
-        return Messages.text(.siriStopped, room: room)
+        let playing = Set(await playingRooms(groups))
+        let targets = groups.filter { playing.contains($0.coordinator.name) }
+        guard !targets.isEmpty else { return Messages.text(.siriNothingToStop, room: room) }
+        let stopped = await withTaskGroup(of: String?.self) { tasks -> [String] in
+            for target in targets {
+                tasks.addTask {
+                    do { try await SonosController.pauseOrStop(target); return target.coordinator.name } catch { return nil }
+                }
+            }
+            var names: [String] = []
+            for await name in tasks { if let name { names.append(name) } }
+            return names
+        }
+        guard !stopped.isEmpty else { return Messages.text(.siriCouldNotStop, room: targets[0].coordinator.name) }
+        for name in stopped { logStopped(room: name) }
+        return Messages.text(.siriStoppedAll)
     }
 
     /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,

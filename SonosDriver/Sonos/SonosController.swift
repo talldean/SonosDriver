@@ -31,6 +31,20 @@ struct SonosController {
         try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Pause", [("InstanceID", "0")])
     }
 
+    /// For sources that can't pause (TV, line-in): stopping works where pausing doesn't.
+    static func stop(_ group: SonosGroup) async throws {
+        try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Stop", [("InstanceID", "0")])
+    }
+
+    /// Pause, or Stop when the speaker refuses to pause (Siri's stop, 3.06).
+    static func pauseOrStop(_ group: SonosGroup) async throws {
+        do {
+            try await pause(group)
+        } catch let error where !SonosProblems.isUnreachable(error) {
+            try await stop(group)
+        }
+    }
+
     static func next(_ group: SonosGroup) async throws {
         try await SOAPClient(host: group.coordinator.host).call(.avTransport, "Next", [("InstanceID", "0")])
     }
