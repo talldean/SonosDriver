@@ -164,7 +164,8 @@ struct Listen: Codable, Identifiable, Hashable {
     /// Which service a Channel is from. In order (2.78):
     /// 1. a service that has shut down, named by Sonos or in the link's details;
     /// 2. a TuneIn guide ID in a station link;
-    /// 3. the link's service ID (sid), when the app knows it;
+    /// 3. the link's service ID (sid), when the app knows it; with no sid in the link, the one
+    ///    in the account token of its details;
     /// 4. the name Sonos gives the service (`hint`), matched to one the app knows, else as it is;
     /// 5. with no name from Sonos, a service named in the link or its details.
     /// The Channel's title never counts: "Pandora's Box" on Apple Music is Apple Music.
@@ -178,11 +179,22 @@ struct Listen: Codable, Identifiable, Hashable {
         if uri.hasPrefix("x-sonosapi-stream:") || uri.hasPrefix("x-sonosapi-hls:"),
            TuneIn.guideID(in: uri) != nil { return "TuneIn" }
         if let sid = LibraryStore.queryValue("sid", in: uri), let name = knownServiceIDs[sid] { return name }
+        // No service ID in the link: the account token in its details carries one
+        // ("SA_RINCON72711_…" is service 72711 / 256 = 284, YouTube Music).
+        if LibraryStore.queryValue("sid", in: uri) == nil, let sid = serviceID(inToken: details),
+           let name = knownServiceIDs[sid] { return name }
         if uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
         // What Sonos calls the service. "Other" is this app's own word for not knowing.
         let named = hint == "Other" ? "" : hint
         if !named.isEmpty { return serviceNamed(in: named.lowercased()) ?? named }
         return serviceNamed(in: (uri + " " + details).lowercased()) ?? "Other"
+    }
+
+    /// The service ID inside an account token: "SA_RINCON65031_" is 254 (65031 / 256).
+    static func serviceID(inToken text: String) -> String? {
+        guard let r = text.range(of: #"(?<=SA_RINCON)\d+"#, options: .regularExpression),
+              let number = Int(text[r]) else { return nil }
+        return String(number / 256)
     }
 
     /// A service the app knows, if this text names one.

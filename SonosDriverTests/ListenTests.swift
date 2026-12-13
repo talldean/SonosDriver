@@ -214,4 +214,12 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertEqual(ChannelSearchView.matches(for: "", in: all, genre: genre).map(\.title), ["Jazz Mix", "KEXP"],
                        "favorites first")
     }
+
+    func testTheAccountTokenNamesTheServiceWhenTheLinkHasNoServiceID() {
+        XCTAssertEqual(Listen.serviceID(inToken: "<desc>SA_RINCON72711_X_#Svc72711-0-Token</desc>"), "284")
+        XCTAssertEqual(Listen.serviceID(inToken: "SA_RINCON65031_"), "254")
+        XCTAssertNil(Listen.serviceID(inToken: "<dc:title>No token here</dc:title>"))
+        let details = "<item><dc:title>Pandora's Box</dc:title><desc>SA_RINCON72711_X_#Svc72711-0-Token</desc></item>"
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006004cabc", metadata: details, hint: ""), "YouTube Music")
+    }
 }

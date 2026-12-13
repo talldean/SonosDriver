@@ -213,20 +213,26 @@ struct SonosController {
         // from where the last answer stopped until it has given them all (2.77).
         let client = SOAPClient(host: host)
         var items: [DIDLItem] = []
+        var seen = Set<String>()
+        var start = 0   // by the speaker's count, which can include favorites it leaves out of the answer
         var total = "?"
         for _ in 0..<50 {   // 50 pages is far more than any home has; a guard against a speaker that never finishes
             let result = try await client.call(.contentDirectory, "Browse", [
                 ("ObjectID", "FV:2"),
                 ("BrowseFlag", "BrowseDirectChildren"),
                 ("Filter", "*"),
-                ("StartingIndex", String(items.count)),
+                ("StartingIndex", String(start)),
                 ("RequestedCount", "500"),
                 ("SortCriteria", ""),
             ])
             let page = DIDLParser.parse(result["Result"] ?? "")
-            items += page
+            // Only favorites not already read (2.79): a speaker that repeats part of the list
+            // must not make them look saved twice. One without an ID always counts as new.
+            let fresh = page.filter { $0.id.isEmpty || seen.insert($0.id).inserted }
+            items += fresh
+            start += max(Int(result["NumberReturned"] ?? "") ?? 0, page.count)
             total = result["TotalMatches"] ?? total
-            guard !page.isEmpty, let all = Int(total), items.count < all else { break }
+            guard !fresh.isEmpty, let all = Int(total), start < all else { break }
         }
         let read = readFavorites(items: items, total: total, returned: String(items.count), host: host)
         lastSkippedFavorites = read.notes
@@ -344,7 +350,8 @@ struct SonosController {
                     tuneInProRefused = true
                 }
             } else if TuneIn.guideID(in: listen.uri) != nil {
-                if TuneIn.proAccountSerial == nil { lastTuneInRoute = "Anonymous TuneIn (no TuneIn account seen on this system)" }
+                lastTuneInRoute = TuneIn.proAccountSerial == nil
+                    ? "Anonymous TuneIn (no TuneIn account seen on this system)" : "Anonymous TuneIn"
                 tuneInProRefused = false
             }
             // Stations play directly.
