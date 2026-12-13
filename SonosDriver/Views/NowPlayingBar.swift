@@ -8,7 +8,6 @@ struct NowPlayingBar: View {
     /// The iPad's landscape card: larger text, buttons and cover to go with its extra width (2.28).
     var roomy = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ObservedObject private var sync = ICloudSync.shared
 
     init(roomy: Bool = false) { self.roomy = roomy }
     /// iPad (regular width): the title gets a larger font, since there's room (Dean, 1.39).
@@ -18,19 +17,6 @@ struct NowPlayingBar: View {
     var body: some View {
         let np = model.nowPlaying
         VStack(spacing: 10) {
-            // First launch with data already in iCloud: say it's on its way (Dean, 2.54).
-            if sync.isLoadingFromICloud {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(Messages.text(.syncLoading))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-            }
             // Speakers stopped answering: say so, with Retry, until they're back.
             if let room = model.unreachableRoom {
                 HStack(spacing: 8) {

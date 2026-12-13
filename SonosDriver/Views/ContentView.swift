@@ -51,6 +51,27 @@ struct ContentView: View {
                     HomeView(showRooms: $showRooms)
                 }
             }
+            // First launch with data already in iCloud: say it's on its way, at the very top of
+            // the app, under the buttons (Dean, 2.55; it was in the player card in 2.54).
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if sync.isLoadingFromICloud {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(Messages.text(.syncLoading))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal)
+                    .padding(.bottom, 6)
+                    .background(.bar)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: sync.isLoadingFromICloud)
             .navigationTitle(model.connection == .connected ? "" : "Sonos")
             .navigationBarTitleDisplayMode(model.connection == .connected ? .inline : .large)
             .toolbar {
