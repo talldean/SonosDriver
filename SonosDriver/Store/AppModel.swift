@@ -290,6 +290,8 @@ final class AppModel: ObservableObject {
             systemName = id
             if Household.adopt(id) { loadCurrentHousehold() }
             loadLogsIfSystemChanged()
+            // Which services this system has (2.84; shown in Diagnostics only, for now).
+            Task { await AddedServices.read(via: host) }
             // This system's own file (each system has one). At once: on a first launch the
             // library is waiting on it.
             ICloudSync.shared.requestSync(after: .milliseconds(100))

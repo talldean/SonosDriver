@@ -2,7 +2,7 @@ import Foundation
 
 /// Minimal UPnP/SOAP client for the local Sonos API on port 1400.
 enum SonosService {
-    case avTransport, renderingControl, groupRenderingControl, contentDirectory, zoneGroupTopology, deviceProperties, alarmClock
+    case avTransport, renderingControl, groupRenderingControl, contentDirectory, zoneGroupTopology, deviceProperties, alarmClock, musicServices
 
     var path: String {
         switch self {
@@ -13,6 +13,7 @@ enum SonosService {
         case .zoneGroupTopology: return "/ZoneGroupTopology/Control"
         case .deviceProperties: return "/DeviceProperties/Control"
         case .alarmClock: return "/AlarmClock/Control"
+        case .musicServices: return "/MusicServices/Control"
         }
     }
 
@@ -25,6 +26,7 @@ enum SonosService {
         case .zoneGroupTopology: return "urn:schemas-upnp-org:service:ZoneGroupTopology:1"
         case .deviceProperties: return "urn:schemas-upnp-org:service:DeviceProperties:1"
         case .alarmClock: return "urn:schemas-upnp-org:service:AlarmClock:1"
+        case .musicServices: return "urn:schemas-upnp-org:service:MusicServices:1"
         }
     }
 }

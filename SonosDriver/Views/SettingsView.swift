@@ -50,6 +50,7 @@ struct SettingsView: View {
         parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         parts.append("Start-up room: \(model.startRoomNote)")
+        parts.append("Sonos services: \(AddedServices.diagnostics)")
         parts.append(ICloudSync.shared.diagnostics)
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
@@ -327,6 +328,11 @@ struct SettingsView: View {
                             Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
                             Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
                                 .font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                        // What the speakers say this system has (2.84), to check before TuneIn is hidden on it.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sonos services").font(.caption).foregroundStyle(.secondary)
+                            Text(AddedServices.diagnostics).font(.caption.monospaced()).textSelection(.enabled)
                         }
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
