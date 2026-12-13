@@ -53,7 +53,7 @@ extension AppModel {
 
         play(listen, on: target)
         if let volume {
-            do { try await SonosController.setGroupVolume(target, volume) } catch { report(error) }
+            do { try await SonosController.setGroupVolume(target, min(max(volume, 0), 100)) } catch { report(error) }
         }
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
     }

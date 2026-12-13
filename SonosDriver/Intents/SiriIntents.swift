@@ -91,7 +91,7 @@ struct PlayOnSonosIntent: AppIntent {
     @Parameter(title: "Where", requestValueDialog: "Where should I play it?")
     var place: SpeakerChoice
 
-    @Parameter(title: "Volume", description: "Leave empty to keep the speakers' volume.", inclusiveRange: (0, 100))
+    @Parameter(title: "Volume", description: "0 to 100. Leave empty to keep the speakers' volume.")
     var volume: Int?
 
     static var parameterSummary: some ParameterSummary {
