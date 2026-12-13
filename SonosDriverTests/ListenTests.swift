@@ -214,4 +214,20 @@ final class TuneInTests: SandboxedTestCase {
         XCTAssertEqual(ChannelSearchView.matches(for: "", in: all, genre: genre).map(\.title), ["Jazz Mix", "KEXP"],
                        "favorites first")
     }
+
+    func testTheAccountTokenNamesTheServiceWhenTheLinkHasNoServiceID() {
+        XCTAssertEqual(Listen.serviceID(inToken: "<desc>SA_RINCON72711_X_#Svc72711-0-Token</desc>"), "284")
+        XCTAssertEqual(Listen.serviceID(inToken: "SA_RINCON65031_"), "254")
+        XCTAssertNil(Listen.serviceID(inToken: "<dc:title>No token here</dc:title>"))
+        let details = "<item><dc:title>Pandora's Box</dc:title><desc>SA_RINCON72711_X_#Svc72711-0-Token</desc></item>"
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006004cabc", metadata: details, hint: ""), "YouTube Music")
+    }
+
+    func testABareKindFromSonosDoesNotBecomeTheSource() {
+        let link = "x-rincon-cpcontainer:10052064spotify%3aartist%3a4tZwfgrHOc3mvqYlEYSvVi?sid=4242&flags=8300&sn=3"
+        XCTAssertEqual(Listen.service(uri: link, metadata: "", hint: "Artist"), "Spotify")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006206cplaylist%3apl.1?sid=204&flags=8300&sn=3",
+                                      metadata: "<dc:title>Spotify\nWrapped</dc:title>", hint: "Apple Music"), "Apple Music")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006206cplaylist%3apl.1?sid=204", metadata: "", hint: ""), "Other")
+    }
 }

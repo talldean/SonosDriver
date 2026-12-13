@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     @Published var nowPlaying = NowPlaying()
     @Published var library = LibraryStore() {
         didSet {
+            libraryVersion &+= 1              // the playing Channel is worked out afresh (2.74)
             ICloudSync.shared.requestSync()   // any Channel, genre or play change
             scheduleWidgetSync()              // and the widgets' suggestions follow the library (2.53)
         }
@@ -42,11 +43,73 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(for: .seconds(2))   // a burst of changes is sent once
             guard !Task.isCancelled else { return }
             self?.syncWidgetSuggestions()
+            self?.updateSiriNames()   // and Siri hears new genres and favorites (2.99)
         }
     }
 
+    /// At least one TuneIn Channel is in this system's library. Dean (2.87): "In the + menu,
+    /// hide 'find a tunein channel' until they have imported at least one tunein channel."
+    /// Remembered until the library changes (2.88): the + menu asks on every redraw.
+    var libraryHasTuneIn: Bool {
+        if let memo = tuneInMemo, memo.library == libraryVersion { return memo.has }
+        let has = library.listens.contains { TuneInPresence.isTuneIn($0.uri) }
+        tuneInMemo = (libraryVersion, has)
+        return has
+    }
+    private var tuneInMemo: (library: Int, has: Bool)?
+
     /// What the app shows and steps through: the library minus sources turned off in Settings.
-    var visibleLibrary: LibraryStore { library.enabledOnly() }
+    /// Remembered until the library or either turned-off set changes (2.81): the player bar
+    /// and the poll ask on every redraw.
+    var visibleLibrary: LibraryStore {
+        let key = VisibleKey(library: libraryVersion, disabledSources: LibraryStore.disabledSources,
+                             disabledGenres: LibraryStore.disabledGenres)
+        if let memo = visibleMemo, memo.key == key { return memo.library }
+        let visible = library.enabledOnly(disabled: key.disabledSources, disabledGenres: key.disabledGenres)
+        visibleMemo = (key, visible)
+        return visible
+    }
+    private struct VisibleKey: Equatable {
+        var library: Int
+        var disabledSources: Set<String>
+        var disabledGenres: Set<Genre>
+    }
+    private var visibleMemo: (key: VisibleKey, library: LibraryStore)?
+
+    // MARK: Home screen sections (2.81)
+
+    /// What the home screen's sections depend on. The values themselves, apart from the library
+    /// (a version number): there is then no version anyone can forget to bump.
+    private struct HomeKey: Equatable {
+        var library: Int
+        var source: SourceFilter
+        var genre: Genre?
+        var disabledSources: Set<String>
+        var disabledGenres: Set<Genre>
+        var genreOrder: [Genre]
+        var sourceOrder: [SourceFilter]
+        var shuffleSeed: UInt64?
+        /// Suggested depends on the time of day; five minutes is fine-grained enough for it.
+        var timeSlot: Int
+    }
+    private var homeMemo: (key: HomeKey, sections: HomeSections)?
+    /// How many times the home screen's sections were worked out. For tests.
+    private(set) var homeSectionBuilds = 0
+
+    /// The home screen's sections for the picked source (the screen passes its own value) and
+    /// the genre filter. Worked out once per change, not once per redraw. Not published.
+    func homeSections(source: SourceFilter, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
+        let key = HomeKey(library: libraryVersion, source: source, genre: genreFilter,
+                          disabledSources: LibraryStore.disabledSources, disabledGenres: LibraryStore.disabledGenres,
+                          genreOrder: LibraryStore.genreOrder, sourceOrder: LibraryStore.sourceOrder,
+                          shuffleSeed: shuffleSeed, timeSlot: Int(now.timeIntervalSince1970 / 300))
+        if let memo = homeMemo, memo.key == key { return memo.sections }
+        homeSectionBuilds += 1
+        let sections = HomeSections.build(library: library, source: source, genre: genreFilter, shuffleSeed: shuffleSeed,
+                                          now: now, disabledSources: key.disabledSources, disabledGenres: key.disabledGenres)
+        homeMemo = (key, sections)
+        return sections
+    }
 
     func isSourceEnabled(_ service: String) -> Bool { !LibraryStore.disabledSources.contains(service) }
 
@@ -245,6 +308,7 @@ final class AppModel: ObservableObject {
         }
         groups = found
         lastKnownHost = host
+        if !AppInfo.isRunningTests { updateSiriNames() }   // speaker names for Siri (2.99)
         if selectedRoomName.isEmpty || selectedGroup?.members.contains(where: { $0.name == selectedRoomName }) != true {
             selectedRoomName = found.first?.coordinator.name ?? ""
         }
@@ -379,8 +443,11 @@ final class AppModel: ObservableObject {
         pollTask = Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {
+                // The sleep timer is read alongside what's playing, not after it (2.97).
+                let timerGroup = self?.unreachableRoom == nil ? self?.selectedGroup : nil
+                async let timer = SonosController.sleepTimerRead(timerGroup)
                 await self?.refreshNowPlaying()
-                await self?.refreshSleepTimer()
+                await self?.refreshSleepTimer(prefetched: await timer)
                 if tick % 15 == 0 {
                     await self?.refreshGroups()
                     await self?.enforceMaxVolume()
@@ -441,12 +508,17 @@ final class AppModel: ObservableObject {
     private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL) {
         didSet {
             // A new line just started (not one restored from a backup): get its weather line.
-            if let line = playLog.entries.last, line.id != oldValue.entries.last?.id,
+            // Never read oldValue here: it makes a copy of the whole log on every change (2.91).
+            guard let id = playLog.newestStartedID, id != weatherAskedFor else { return }
+            weatherAskedFor = id
+            if let line = playLog.entries.last, line.id == id,
                line.isOpen, Date().timeIntervalSince(line.startedAt) < 60 {
                 logWeather(for: line)
             }
         }
     }
+    /// The listening-log line whose weather was last fetched.
+    private var weatherAskedFor: UUID?
 
     /// The weather outside for every listening-log line (Dean, 2.01): same timestamp, its own file.
     private(set) var weatherLog = WeatherLog(fileURL: AppInfo.isRunningTests ? nil : WeatherLog.defaultURL)
@@ -657,13 +729,20 @@ final class AppModel: ObservableObject {
         lookedUpLogos = true
         let todo = library.listens.filter { $0.kind == .station && $0.tuneInLookedUp == nil }.prefix(60)
         var changed = false
+        // Applied ten at a time: each time redraws the screens and saves the library (2.75).
+        var found: [LibraryStore.StationDetails] = []
         for station in todo {
             guard let id = TuneIn.guideID(in: station.uri),
                   let details = await TuneIn.describe(guideID: id) else { continue }
-            library.setTuneInDetails(genre: details.genreName.flatMap(Genre.fromTuneIn),
-                                     logo: details.logo, for: station.uri, genreName: details.genreName)
+            found.append(.init(uri: station.uri, genre: details.genreName.flatMap(Genre.fromTuneIn),
+                               genreName: details.genreName, logo: details.logo))
+            if found.count == 10 {
+                library.setTuneInDetails(found)
+                found = []
+            }
             changed = true
         }
+        if !found.isEmpty { library.setTuneInDetails(found) }
         if changed { refreshOrdering() }
     }
 
@@ -678,7 +757,8 @@ final class AppModel: ObservableObject {
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
         let np = nowPlaying
-        await syncLockScreenWake()
+        let subtitle = nowPlayingSubtitle   // worked out once for both uses below
+        await syncLockScreenWake(subtitle: subtitle)
         if Self.isHeld(liveActivityHeldUntil, now: Date()) { return }   // a just-pressed button is still showing
         // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
@@ -689,7 +769,7 @@ final class AppModel: ObservableObject {
         guard !np.title.isEmpty || np.isPlaying else { return }
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Nothing playing" : np.title,
-            source: nowPlayingSubtitle,
+            source: subtitle,
             room: selectedGroupName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
@@ -708,12 +788,12 @@ final class AppModel: ObservableObject {
 
     /// Lock Screen Turn-On Time (2.36): keeps the next turn-on scheduled. The controller comes up
     /// paused, showing the last thing known here; pressing a button brings it up to date.
-    func syncLockScreenWake() async {
+    func syncLockScreenWake(subtitle: String? = nil) async {
         guard !AppInfo.isRunningTests else { return }
         let np = nowPlaying
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Sonos Driver" : np.title,
-            source: nowPlayingSubtitle,
+            source: subtitle ?? nowPlayingSubtitle,
             room: selectedGroupName ?? "",
             isPlaying: false,
             canSkipTracks: canSkipTracks,
@@ -883,7 +963,7 @@ final class AppModel: ObservableObject {
     }
 
     /// The Source and genre filters at a moment in time.
-    struct PlayContext: Equatable {
+    struct PlayContext: Hashable {
         var source: SourceFilter
         var genre: Genre?
     }
@@ -900,9 +980,24 @@ final class AppModel: ObservableObject {
     }
 
     /// Favorites in home screen order for the given filters.
+    /// Remembered per set of filters until the library, a turned-off set or the genre order
+    /// changes (2.81): Next, Previous and "2 of 7" ask on every redraw.
     func favorites(in context: PlayContext) -> [Listen] {
-        visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        let key = FavoritesKey(library: libraryVersion, disabledSources: LibraryStore.disabledSources,
+                               disabledGenres: LibraryStore.disabledGenres, genreOrder: LibraryStore.genreOrder)
+        if favoritesMemo.key != key { favoritesMemo = (key, [:]) }
+        if let known = favoritesMemo.lists[context] { return known }
+        let list = visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        favoritesMemo.lists[context] = list
+        return list
     }
+    private struct FavoritesKey: Equatable {
+        var library = -1
+        var disabledSources: Set<String> = []
+        var disabledGenres: Set<Genre> = []
+        var genreOrder: [Genre] = []
+    }
+    private var favoritesMemo: (key: FavoritesKey, lists: [PlayContext: [Listen]]) = (FavoritesKey(), [:])
 
     /// Favorites in the order shown on the home screen, honoring the current Source and genre filters.
     var favoritesInView: [Listen] { favorites(in: currentFilters) }
@@ -915,9 +1010,9 @@ final class AppModel: ObservableObject {
     /// match to any channel (a rewritten URI, a queue), falls back to the channel the app
     /// last started, so stepping carries on from there instead of jumping to the start.
     private func currentIndex(in favorites: [Listen]) -> Int? {
-        if let index = favorites.firstIndex(where: isCurrent) { return index }
-        let recognized = library.listens.contains(where: isCurrent)
-        guard !recognized, let last = lastStartedListen else { return nil }
+        // Favorites come from the library, so when no Channel in it is playing, none of them is.
+        if currentLibraryChannel != nil { return favorites.firstIndex(where: isCurrent) }
+        guard let last = lastStartedListen else { return nil }
         return favorites.firstIndex { $0.uri == last.uri }
     }
 
@@ -943,7 +1038,7 @@ final class AppModel: ObservableObject {
     /// this room (remembered across restarts and room switches).
     var nowPlayingChannel: String? {
         guard !nowPlaying.isStation, !nowPlaying.sourceURI.isEmpty else { return nil }
-        if let listen = library.listens.first(where: isCurrent), listen.kind != .station { return listen.title }
+        if let listen = currentLibraryChannel, listen.kind != .station { return listen.title }
         guard nowPlaying.isQueue, let room = selectedGroup?.coordinator.name else { return nil }
         return ChannelMemory.channel(inRoom: room, trackURI: nowPlaying.trackURI)
     }
@@ -951,7 +1046,7 @@ final class AppModel: ObservableObject {
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
     var nowPlayingSource: String {
         guard !nowPlaying.sourceURI.isEmpty else { return "" }
-        var service = library.listens.first(where: isCurrent)?.service
+        var service = currentLibraryChannel?.service
             ?? Listen.service(uri: nowPlaying.sourceURI, metadata: "", hint: "")
         // A playlist plays from the queue, which names no service (for example after the app
         // restarts, when it no longer knows what it started). The current track still does.
@@ -1009,6 +1104,33 @@ final class AppModel: ObservableObject {
 
     func nextFavorite() { stepFavorite(by: 1) }
     func previousFavorite() { stepFavorite(by: -1) }
+
+    /// What decides which Channel is playing. While none of it changes, the answer can't either.
+    private struct CurrentKey: Equatable {
+        var source: String
+        var started: String?
+        var library: Int
+        var aliases: Int
+    }
+    private var libraryVersion = 0
+    private var aliasesVersion = 0
+    private var currentMemo: (key: CurrentKey, channel: Listen?)?
+    /// How many times the library was searched for the playing Channel. For tests.
+    private(set) var currentChannelSearches = 0
+
+    /// The first Channel in the library that is what the room is playing, or nil. Worked out once
+    /// per change (2.74): the screens, the Lock Screen and Next/Previous all ask this on every
+    /// redraw and every poll, and each ask used to walk the whole library. Not published, so
+    /// remembering the answer while a screen draws is safe.
+    private var currentLibraryChannel: Listen? {
+        let key = CurrentKey(source: nowPlaying.sourceURI, started: lastStartedListen?.uri,
+                             library: libraryVersion, aliases: aliasesVersion)
+        if let memo = currentMemo, memo.key == key { return memo.channel }
+        currentChannelSearches += 1
+        let channel = library.listens.first(where: isCurrent)
+        currentMemo = (key, channel)
+        return channel
+    }
 
     /// Whether this is what the room is playing. Stations compare by TuneIn ID because the
     /// speaker rewrites station URIs after they start.
@@ -1220,12 +1342,22 @@ final class AppModel: ObservableObject {
 
     /// Every 2 seconds while the app is on screen: reads the speaker's timer for the countdown,
     /// and fades or restores the volume (see SleepTimer.step).
-    func refreshSleepTimer() async {
+    /// `prefetched`: the poll's read, made while it read what's playing. Used only if it's for
+    /// the room still selected; otherwise the timer is read here.
+    func refreshSleepTimer(prefetched: SonosController.SleepTimerRead? = nil) async {
         guard let group = selectedGroup, unreachableRoom == nil else { return }
         let remaining: Int?
-        do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+        var readAt = Date()
+        if let prefetched, prefetched.room == group.coordinator.name {
+            guard case .success(let value) = prefetched.result else { return }
+            remaining = value
+            readAt = prefetched.at
+        } else {
+            do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+            readAt = Date()
+        }
         guard group.coordinator.name == selectedGroup?.coordinator.name else { return }
-        let ends = remaining.map { Date().addingTimeInterval(TimeInterval($0)) }
+        let ends = remaining.map { readAt.addingTimeInterval(TimeInterval($0)) }
         switch (ends, sleepEndsAt) {
         case (nil, nil): break
         case let (new?, old?) where abs(new.timeIntervalSince(old)) < 3: break   // same timer: don't redraw
@@ -1278,6 +1410,7 @@ final class AppModel: ObservableObject {
     /// whatever was playing ended (.fastForward for next/previous Channel).
     func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false,
               from surface: PlayLogEntry.Surface = .app, replacing reason: PlayLogEntry.StopReason = .somethingElse) {
+        playAttempt = nil   // a play that stops here has no attempt for Siri to wait on
         guard let group = target ?? selectedGroup else { return }
         let room = group.coordinator.name
         if listen.isDiscontinued { unplayable = listen; return }   // e.g. Google Play Music: no point asking Sonos
@@ -1298,11 +1431,23 @@ final class AppModel: ObservableObject {
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
         playTask?.cancel()   // a second tap replaces the first, so their retries don't mix
+        playAttempt?.cancel()
         playGeneration += 1
         let generation = playGeneration
+        // The speaker's part on its own, so Siri can wait for just that (2.99), not for the
+        // refresh and genre lookup after it.
+        let attempt = Task { () -> Result<Void, Error> in
+            do { try await playWithRecovery(listen, on: group, generation: generation); return .success(()) }
+            catch { return .failure(error) }
+        }
+        playAttempt = attempt
         playTask = Task {
             do {
-                try await playWithRecovery(listen, on: group, generation: generation)
+                try await withTaskCancellationHandler {
+                    try await attempt.value.get()
+                } onCancel: {
+                    attempt.cancel()
+                }
                 guard generation == playGeneration else { return }
                 checkTuneInPro()
                 try? await Task.sleep(for: .milliseconds(400))
@@ -1327,6 +1472,15 @@ final class AppModel: ObservableObject {
 
     private var historyTask: Task<Void, Never>?
     private var playTask: Task<Void, Never>?
+    private var playAttempt: Task<Result<Void, Error>, Never>?
+
+    /// Waits for the play started last to reach the speaker, or fail (Siri runs with the app
+    /// unseen and answers only after this, 2.99). False if it failed or never started.
+    func waitForPlay() async -> Bool {
+        guard let attempt = playAttempt else { return false }
+        if case .success = await attempt.value { return true }
+        return false
+    }
     private var playGeneration = 0
 
     // MARK: Playlists that won't play
@@ -1394,7 +1548,10 @@ final class AppModel: ObservableObject {
     private var pendingBind: (listen: Listen, previousURI: String)?
     private var lastStartedListen: Listen?
     private var sourceAliases: [String: String] = UserDefaults.standard.dictionary(forKey: Household.key("sourceAliases")) as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(sourceAliases, forKey: Household.key("sourceAliases")) }
+        didSet {
+            aliasesVersion &+= 1
+            UserDefaults.standard.set(sourceAliases, forKey: Household.key("sourceAliases"))
+        }
     }
 
     private func bindPendingSource(_ np: NowPlaying) {
@@ -1672,7 +1829,10 @@ final class AppModel: ObservableObject {
     var selectedGroupName: String? { selectedGroup.map(name(of:)) }
 
     @Published var presets: [GroupPreset] = GroupPresets.all {
-        didSet { ICloudSync.shared.requestSync() }
+        didSet {
+            ICloudSync.shared.requestSync()
+            if !AppInfo.isRunningTests { updateSiriNames() }   // Siri hears preset names too (2.99)
+        }
     }
 
     /// Saves the selected group's rooms as a preset, with each room's volume right now.
@@ -1710,42 +1870,45 @@ final class AppModel: ObservableObject {
     /// Each room goes back to the volume saved with the preset (never above Max volume); a
     /// preset saved without volumes leaves them alone, apart from the usual joining cap.
     func applyPreset(_ preset: GroupPreset) {
+        Task { await applyPresetNow(preset) }
+    }
+
+    /// The same, finishing once the speakers are regrouped (Siri waits on it before playing, 2.99).
+    func applyPresetNow(_ preset: GroupPreset) async {
         noteOwnRegroup()
-        Task {
-            await refreshGroups()
-            let players = allPlayers
-            func player(_ name: String) -> SonosPlayer? { players.first { $0.name == name } }
-            let current = groups.map { group in [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name } }
-            let playing = nowPlaying.isPlaying ? groups.firstIndex { $0.id == selectedGroup?.id } : nil
-            guard let plan = GroupPresets.plan(rooms: preset.rooms, groups: current, playing: playing) else { return }
-            // Volumes first, so a loud speaker is already turned down when it joins.
-            for p in players {
-                if let volume = preset.volume(for: p.name) { try? await SonosController.setPlayerVolume(p, volume) }
-            }
-            do {
-                for step in plan.steps {
-                    switch step {
-                    case .join(let room, let leader):
-                        guard let p = player(room), let l = player(leader) else { continue }
-                        try await SonosController.join(p, to: l)
-                        if preset.volume(for: room) == nil { await capJoinVolume(p) }
-                    case .handOff(let from, let to):
-                        guard let f = player(from), let t = player(to) else { continue }
-                        try? await Task.sleep(for: .milliseconds(600))   // let a just-joined leader settle
-                        try await SonosController.handOff(from: f, to: t)
-                        try? await Task.sleep(for: .milliseconds(800))
-                    case .ungroup(let room):
-                        guard let p = player(room) else { continue }
-                        try await SonosController.ungroup(p)
-                        try? await Task.sleep(for: .milliseconds(300))
-                    }
-                }
-                selectedRoomName = plan.leader
-                try? await Task.sleep(for: .milliseconds(800))
-                await refreshGroups()
-                await refreshNowPlaying()
-            } catch { report(error) }
+        await refreshGroups()
+        let players = allPlayers
+        func player(_ name: String) -> SonosPlayer? { players.first { $0.name == name } }
+        let current = groups.map { group in [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name } }
+        let playing = nowPlaying.isPlaying ? groups.firstIndex { $0.id == selectedGroup?.id } : nil
+        guard let plan = GroupPresets.plan(rooms: preset.rooms, groups: current, playing: playing) else { return }
+        // Volumes first, so a loud speaker is already turned down when it joins.
+        for p in players {
+            if let volume = preset.volume(for: p.name) { try? await SonosController.setPlayerVolume(p, volume) }
         }
+        do {
+            for step in plan.steps {
+                switch step {
+                case .join(let room, let leader):
+                    guard let p = player(room), let l = player(leader) else { continue }
+                    try await SonosController.join(p, to: l)
+                    if preset.volume(for: room) == nil { await capJoinVolume(p) }
+                case .handOff(let from, let to):
+                    guard let f = player(from), let t = player(to) else { continue }
+                    try? await Task.sleep(for: .milliseconds(600))   // let a just-joined leader settle
+                    try await SonosController.handOff(from: f, to: t)
+                    try? await Task.sleep(for: .milliseconds(800))
+                case .ungroup(let room):
+                    guard let p = player(room) else { continue }
+                    try await SonosController.ungroup(p)
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
+            selectedRoomName = plan.leader
+            try? await Task.sleep(for: .milliseconds(800))
+            await refreshGroups()
+            await refreshNowPlaying()
+        } catch { report(error) }
     }
 
     /// Takes `old`, a group's primary speaker, out of its group and makes `heir` the primary, so
@@ -1845,7 +2008,7 @@ final class AppModel: ObservableObject {
 
     /// A control that failed after a tap: the banner if the speakers didn't answer, otherwise a
     /// plain‑English alert. The technical details go to Diagnostics.
-    private func report(_ error: Error) {
+    func report(_ error: Error) {
         if Self.isCancellation(error) { return }   // replaced by a newer tap; nothing went wrong
         lastErrorDetail = SonosProblems.detail(error)
         if SonosProblems.isUnreachable(error), let group = selectedGroup {

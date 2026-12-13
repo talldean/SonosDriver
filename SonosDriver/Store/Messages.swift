@@ -29,6 +29,8 @@ enum Messages {
         case syncClearNote = "sync.clearNote"
         case reportProblem = "button.reportProblem", reportSubject = "report.subject", reportBody = "report.body"
         case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
+        case siriPlaying = "siri.playing", siriNoSpeakers = "siri.noSpeakers"
+        case siriNotFound = "siri.notFound", siriSpeakerGone = "siri.speakerGone", siriCouldNotPlay = "siri.couldNotPlay"
     }
 
     /// The text for a message, with {room}, {group}, {channel}, {service}, {time}, {device}

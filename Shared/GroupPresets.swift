@@ -27,7 +27,14 @@ enum GroupPresets {
                   let presets = try? JSONDecoder().decode([GroupPreset].self, from: data) else { return [] }
             return presets
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
+        set {
+            // Keys in order (2.82): the same presets always give the same bytes, on every
+            // device, so iCloud sync never sees a difference that isn't one. Values stored
+            // before 2.82 pick this up on their next edit; they are not rewritten at launch.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            defaults.set(try? encoder.encode(newValue), forKey: key)
+        }
     }
 
     /// Saves the rooms under a name. A preset with the same name (any case) is replaced.

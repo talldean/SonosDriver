@@ -28,11 +28,24 @@ struct LibraryStore {
     /// Each Sonos system has its own library file (see Household).
     private static var fileURL: URL { URL.documentsDirectory.appendingPathComponent(Household.fileName("library")) }
     private(set) var listens: [Listen] = []
+    /// The list as last written to the file (2.75). Saving compares against it, so the file is
+    /// never read back, and a change that changes nothing writes nothing.
+    private var saved: [Listen] = []
+    /// A filtered copy for the screen (filtered(by:), enabledOnly). It must never write: it
+    /// holds only part of the library.
+    private var isView = false
+    /// How many times the library file has been written. For tests.
+    private(set) static var writeCount = 0
 
     init() {
+        // Only the first system's library says whether this install is from before 2.76.
+        if !AppInfo.isRunningTests, Household.isPrimary {
+            TuneIn.keepEarlierProAccount(hadLibrary: FileManager.default.fileExists(atPath: Self.fileURL.path))
+        }
         if let data = try? Data(contentsOf: Self.fileURL),
            let decoded = try? JSONDecoder().decode([Listen].self, from: data) {
             listens = decoded
+            saved = decoded   // before the fix-ups below, so they are recorded as changes
             // "Google Play Music Station" → "Google Play Music (discontinued)".
             for i in listens.indices { listens[i].service = Listen.cleanService(listens[i].service) }
             var changed = relabelSources()
@@ -59,7 +72,7 @@ struct LibraryStore {
         }
     }
 
-    private init(listens: [Listen]) { self.listens = listens }
+    private init(listens: [Listen]) { self.listens = listens; isView = true }
 
     /// Re-works out each channel's source and kind with the app's current knowledge. A channel
     /// saved before a source was known (an Audible book saved as "Other" before 0.81) moves to
@@ -231,11 +244,15 @@ struct LibraryStore {
     }
 
     /// A URI without the account-specific parts of its query: "x-rincon-cpcontainer:1004004cABC|284".
+    /// Remembered by link (LinkCache).
     static func identity(of uri: String) -> String {
+        if let known = LinkCache.identity(for: uri) { return known }
         var base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
         // "track%3a123" and "track%3A123" and "track:123" are the same thing.
         base = base.removingPercentEncoding ?? base
-        return base + "|" + (queryValue("sid", in: uri) ?? "")
+        let identity = base + "|" + (queryValue("sid", in: uri) ?? "")
+        LinkCache.setIdentity(identity, for: uri)
+        return identity
     }
 
     /// Adds or updates a listen. Keeps history and favorite flag if it already exists.
@@ -243,6 +260,13 @@ struct LibraryStore {
     /// non-favorite into a favorite, the favorite counts as added in this app.
     /// `markNew: false` keeps a channel out of New Channels (Clear and Reload uses it).
     mutating func upsert(_ incoming: Listen, favorite: Bool? = nil, fromSonos: Bool? = nil, markNew: Bool = true) {
+        put(incoming, favorite: favorite, fromSonos: fromSonos, markNew: markNew)
+        save()
+    }
+
+    /// upsert without the save, for actions that change more than one thing and save once at
+    /// the end (a play, an import, a reload).
+    private mutating func put(_ incoming: Listen, favorite: Bool? = nil, fromSonos: Bool? = nil, markNew: Bool = true) {
         let listen = TuneIn.normalized(incoming)
         func applyOrigin(_ l: inout Listen, wasFavorite: Bool) {
             if let fromSonos { l.fromSonos = fromSonos }
@@ -264,7 +288,6 @@ struct LibraryStore {
             applyOrigin(&new, wasFavorite: false)
             listens.append(new)
         }
-        save()
     }
 
     /// Brings in channels from a backup. A channel already here is combined with the backup's
@@ -290,7 +313,7 @@ struct LibraryStore {
 
     mutating func recordPlay(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
-        upsert(listen)
+        put(listen)
         guard let i = index(of: listen.uri) else { return }
         listens[i].plays.append(Date())
         listens[i].addedAt = nil   // played, so no longer new
@@ -311,11 +334,26 @@ struct LibraryStore {
 
     /// Records what TuneIn said about a station (genre, and a logo if it has none).
     mutating func setTuneInDetails(genre: Genre?, logo: URL?, for uri: String, genreName: String? = nil) {
-        guard let i = index(of: uri) else { return }
-        listens[i].tuneInGenre = genre
-        listens[i].tuneInGenreName = genreName ?? ""
-        listens[i].tuneInLookedUp = Date()
-        if listens[i].artURL == nil, let logo { listens[i].artURL = logo }
+        setTuneInDetails([StationDetails(uri: uri, genre: genre, genreName: genreName, logo: logo)])
+    }
+
+    /// What TuneIn said about one station.
+    struct StationDetails {
+        var uri: String
+        var genre: Genre?
+        var genreName: String?
+        var logo: URL?
+    }
+
+    /// The same for several stations at once, saved once (the launch lookup, 2.75).
+    mutating func setTuneInDetails(_ batch: [StationDetails]) {
+        for details in batch {
+            guard let i = index(of: details.uri) else { continue }
+            listens[i].tuneInGenre = details.genre
+            listens[i].tuneInGenreName = details.genreName ?? ""
+            listens[i].tuneInLookedUp = Date()
+            if listens[i].artURL == nil, let logo = details.logo { listens[i].artURL = logo }
+        }
         save()
     }
 
@@ -364,7 +402,7 @@ struct LibraryStore {
 
     mutating func setGenre(_ genre: Genre?, for incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
-        upsert(listen)
+        put(listen)
         guard let i = index(of: listen.uri) else { return }
         listens[i].genre = genre
         save()
@@ -430,7 +468,7 @@ struct LibraryStore {
             let existing = listen(incoming.uri)
             if let existing, existing.isFavorite { continue }   // a kept favorite stays as it is
             if existing == nil && hasFavorite(titled: incoming) { continue }   // same title, other link
-            upsert(existing ?? incoming, favorite: true, fromSonos: true, markNew: false)
+            put(existing ?? incoming, favorite: true, fromSonos: true, markNew: false)
         }
         save()
         return listens.filter(\.isFavorite).count
@@ -533,13 +571,22 @@ struct LibraryStore {
         return keep
     }
 
-    private func save() {
-        // Note what changed since the last save, for iCloud sync (SyncLedger).
-        let previous = (try? Data(contentsOf: Self.fileURL)).flatMap { try? JSONDecoder().decode([Listen].self, from: $0) } ?? []
-        if let data = try? JSONEncoder().encode(listens) {
-            try? data.write(to: Self.fileURL, options: .atomic)
+    /// Writes the library and notes what changed since the last save, for iCloud sync
+    /// (SyncLedger). Each action saves once, at its end. Nothing changed (the order counts
+    /// too): nothing is written.
+    private mutating func save() {
+        guard !isView else {
+            // A bug if it ever happens: stop in a developer build, but let a test check that nothing is written.
+            if !AppInfo.isRunningTests { assertionFailure("a filtered copy of the library must never be saved") }
+            return
         }
-        SyncLedger.record(from: previous, to: listens)
+        guard listens != saved else { return }
+        SyncLedger.record(from: saved, to: listens)
+        // A write that failed leaves `saved` as it was, so the next save tries again.
+        guard let data = try? JSONEncoder().encode(listens),
+              (try? data.write(to: Self.fileURL, options: .atomic)) != nil else { return }
+        Self.writeCount += 1
+        saved = listens
     }
 
     // MARK: iCloud sync
@@ -555,9 +602,13 @@ struct LibraryStore {
     /// not from now, so this device doesn't claim other devices' changes as its own.
     mutating func applySync(_ merged: SyncSnapshot) {
         listens = merged.listens
-        if let data = try? JSONEncoder().encode(listens) {
-            try? data.write(to: Self.fileURL, options: .atomic)
+        if let data = try? JSONEncoder().encode(listens),
+           (try? data.write(to: Self.fileURL, options: .atomic)) != nil {
+            Self.writeCount += 1
         }
+        // Set even if the write failed: the dates come from the merge, and a later save must
+        // not date these Channels as changed here.
+        saved = listens
         SyncLedger.save(SyncLedger.State(modified: merged.modified, removed: merged.removed,
                                          historyCleared: merged.historyCleared, logsCleared: merged.logsCleared))
     }
@@ -586,7 +637,7 @@ struct LibraryStore {
 
     mutating func markStarted(_ incoming: Listen) {
         let listen = TuneIn.normalized(incoming)
-        upsert(listen)
+        put(listen)
         guard let i = index(of: listen.uri) else { return }
         listens[i].lastStarted = Date()
         listens[i].addedAt = nil   // played, so no longer new
@@ -734,18 +785,19 @@ extension LibraryStore {
                 }
                 // Already here from playing it (Recent), but not a favorite yet: make it one,
                 // keeping its history. Before 0.84 these were skipped as "not new".
-                self.upsert(existing, favorite: true, fromSonos: true)
+                self.put(existing, favorite: true, fromSonos: true)
                 note(listen, "promoted: was here from playing it, now a favorite")
             } else if self.hasFavorite(titled: listen) {
                 note(listen, "already a favorite with the same title and source")
                 continue
             } else {
-                self.upsert(listen, favorite: true, fromSonos: true)
+                self.put(listen, favorite: true, fromSonos: true)
                 note(listen, "added")
             }
             added += 1
             if listen.learnsGenreFromArtists && listen.kind == .playlist { awaitingGenre += 1 }
         }
+        save()   // once for the whole import (2.75)
         return (added, awaitingGenre, notes)
     }
 }

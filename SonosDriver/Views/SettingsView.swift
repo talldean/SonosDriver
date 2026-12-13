@@ -46,20 +46,20 @@ struct SettingsView: View {
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
+        // Short lines first, long lists last (Dean, 2.85). The listening and weather logs have
+        // their own exports in Developer Builds, so they aren't repeated here.
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
         parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         parts.append("Start-up room: \(model.startRoomNote)")
         parts.append(ICloudSync.shared.diagnostics)
-        if !SonosController.lastSkippedFavorites.isEmpty {
-            parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
-        }
         if !model.lastPlayFailure.isEmpty { parts.append("Last failed play:\n" + model.lastPlayFailure) }
         if !model.lastErrorDetail.isEmpty { parts.append("Last error:\n" + model.lastErrorDetail) }
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
-        let log = model.playLog.recentLines(10)
-        if !log.isEmpty { parts.append("Listening log (last \(log.count), newest first):\n" + log.joined(separator: "\n")) }
+        if !SonosController.lastSkippedFavorites.isEmpty {
+            parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
+        }
         return parts.joined(separator: "\n\n")
     }
 
@@ -312,6 +312,13 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        // Short lines first, long lists last (Dean, 2.85). No listening log: it has its own export.
+                        // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
+                            Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
+                                .font(.caption.monospaced()).textSelection(.enabled)
+                        }
                         // Which room the app picked when it opened, and why (2.50).
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Start-up room").font(.caption).foregroundStyle(.secondary)
@@ -322,36 +329,10 @@ struct SettingsView: View {
                             Text("iCloud").font(.caption).foregroundStyle(.secondary)
                             Text(sync.diagnostics).font(.caption.monospaced()).textSelection(.enabled)
                         }
-                        // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
-                            Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
-                                .font(.caption.monospaced()).textSelection(.enabled)
-                        }
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last report link").font(.caption).foregroundStyle(.secondary)
                                 Text(String(lastReportLink.prefix(160))).font(.caption.monospaced()).textSelection(.enabled)
-                            }
-                        }
-                        if !model.playLog.entries.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Listening log, last 10").font(.caption).foregroundStyle(.secondary)
-                                Text(model.playLog.recentLines(10).joined(separator: "\n"))
-                                    .font(.caption.monospaced()).textSelection(.enabled)
-                            }
-                        }
-                        if !model.lastErrorDetail.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Last error").font(.caption).foregroundStyle(.secondary)
-                                Text(model.lastErrorDetail).font(.caption.monospaced()).textSelection(.enabled)
-                            }
-                        }
-                        if !SonosController.lastSkippedFavorites.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
-                                Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
-                                    .font(.caption.monospaced()).textSelection(.enabled)
                             }
                         }
                         if !model.lastPlayFailure.isEmpty {
@@ -360,10 +341,23 @@ struct SettingsView: View {
                                 Text(model.lastPlayFailure).font(.caption.monospaced()).textSelection(.enabled)
                             }
                         }
+                        if !model.lastErrorDetail.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last error").font(.caption).foregroundStyle(.secondary)
+                                Text(model.lastErrorDetail).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         ForEach(Array(model.nowPlaying.raw.enumerated()), id: \.offset) { _, field in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(field.0).font(.caption).foregroundStyle(.secondary)
                                 Text(field.1.isEmpty ? "—" : field.1).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
+                        if !SonosController.lastSkippedFavorites.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Sonos Favorites import notes").font(.caption).foregroundStyle(.secondary)
+                                Text(SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
+                                    .font(.caption.monospaced()).textSelection(.enabled)
                             }
                         }
                     }

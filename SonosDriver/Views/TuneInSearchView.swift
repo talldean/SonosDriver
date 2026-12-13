@@ -11,7 +11,10 @@ struct TuneInSearchView: View {
     /// `initialQuery` starts a search right away (from Search Channels).
     init(initialQuery: String = "") {
         _query = State(initialValue: initialQuery)
+        startedEmpty = initialQuery.isEmpty
     }
+    /// Opened from the + menu (keyboard up), not with a search from Search Channels.
+    private let startedEmpty: Bool
 
     var body: some View {
         NavigationStack {
@@ -38,8 +41,10 @@ struct TuneInSearchView: View {
                 }
             }
             .overlay { if searching { ProgressView() } }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Channel name, genre, or city")
-            .onSubmit(of: .search) { Task { await search() } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SearchField(prompt: "Channel name, genre, or city", text: $query,
+                            focusOnAppear: startedEmpty) { Task { await search() } }
+            }
             .task { if !query.isEmpty { await search() } }
             .navigationTitle("Find a TuneIn Channel")
             .navigationBarTitleDisplayMode(.inline)

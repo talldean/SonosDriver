@@ -41,9 +41,9 @@ enum SyncLedger {
 
     /// Notes what changed between two versions of the library.
     static func record(from old: [Listen], to new: [Listen], now: Date = Date()) {
-        var state = load()
-        state = recording(state, from: old, to: new, now: now)
-        save(state)
+        let before = load()
+        let after = recording(before, from: old, to: new, now: now)
+        if after != before { save(after) }   // nothing changed: nothing written (2.75)
     }
 
     static func recording(_ state: State, from old: [Listen], to new: [Listen], now: Date) -> State {

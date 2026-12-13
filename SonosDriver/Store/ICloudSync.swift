@@ -262,15 +262,9 @@ final class ICloudSync: ObservableObject {
             }
             try? NSFileVersion.removeOtherVersionsOfItem(at: file)
 
-            let merged = SyncFile.merge(mine: mine, remote: remote, firstSync: firstSync)
-            if let remote, merged.sameContent(as: remote), !SyncFile.needsDeviceStamp(mine: mine, remote: remote) {
-                return .synced(remote, wrote: false, iCloudFull: isOverQuota(file))
-            }
-            var out = merged
-            out.savedAt = Date()
-            out.savedBy = mine.savedBy
-            try write(out, to: file)
-            return .synced(out, wrote: true, iCloudFull: isOverQuota(file))
+            let decided = SyncFile.reconcile(mine: mine, remote: remote, firstSync: firstSync)
+            if decided.write { try write(decided.file, to: file) }
+            return .synced(decided.file, wrote: decided.write, iCloudFull: isOverQuota(file))
         } catch {
             return .failed(error.localizedDescription)
         }

@@ -105,9 +105,10 @@ struct HomeView: View {
 
     /// All, plus each source you have channels from. A source whose last channel you removed
     /// drops out (and if it was selected, the picker goes back to All).
-    private var visibleSources: [SourceFilter] {
-        [.all] + model.visibleLibrary.sourcesWithChannels(in: LibraryStore.sourceOrder)
-    }
+    private var visibleSources: [SourceFilter] { sections.sources }
+
+    /// Everything listed below, worked out once per change (2.81), not once per redraw.
+    private var sections: HomeSections { model.homeSections(source: source, shuffleSeed: shuffleSeed) }
 
     /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.
     private var roomHeader: some View {
@@ -157,8 +158,10 @@ struct HomeView: View {
             } label: {
                 Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
             }
-            Button { showTuneInSearch = true } label: {
-                Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
+            if model.libraryHasTuneIn {   // once a TuneIn Channel has been imported (Dean, 2.87)
+                Button { showTuneInSearch = true } label: {
+                    Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
+                }
             }
             Button {
                 Task { show(await model.saveCurrent()) }
@@ -185,8 +188,10 @@ struct HomeView: View {
         } description: {
             Text("Add channels from TuneIn and YouTube Music. The app learns what you play and when, and suggests it next time.")
         } actions: {
-            Button("Find a TuneIn Channel") { showTuneInSearch = true }
-                .buttonStyle(.borderedProminent)
+            if model.libraryHasTuneIn {
+                Button("Find a TuneIn Channel") { showTuneInSearch = true }
+                    .buttonStyle(.borderedProminent)
+            }
             Button("Add From Sonos Favorites") {
                 Task {
                     let result = await model.importSonosFavorites()
@@ -201,9 +206,9 @@ struct HomeView: View {
     /// All / Jazz / Rock / … — only genres you have something in (for the current source).
     /// The scrolling Channels: filters, Suggested, New, Recent and Favorites.
     private var channels: some View {
-        let bySource = model.visibleLibrary.filtered(by: shownSource)
+        let sections = self.sections
+        let visibleSources = sections.sources
         let genre = model.genreFilter   // nil = All genres
-        let library = bySource.filtered(by: genre)
         return ScrollView {
             VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
                 if !isLandscape {
@@ -212,7 +217,7 @@ struct HomeView: View {
                         .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
                 }
 
-                if model.library.listens.isEmpty {
+                if sections.libraryIsEmpty {
                     emptyState
                 } else {
                     // Applies to every section below, in portrait and landscape (Dean, 1.84).
@@ -222,13 +227,15 @@ struct HomeView: View {
                         // many sources there are, on one shared gray track like the old segmented
                         // picker had (2.06, a trial): it reads as a single control, apart from the
                         // genre chips below.
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 2) {
-                                ForEach(visibleSources) { item in
-                                    sourceChip(item.rawValue, selected: source == item) { source = item }
-                                }
+                        // When they all fit, the sources spread across the whole track, like a
+                        // segmented control, so it has no empty tail (Dean, 2.94); otherwise they scroll.
+                        ViewThatFits(in: .horizontal) {
+                            SpreadRow(spacing: 2) { sourceChips(visibleSources) }
+                                .padding(3)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 2) { sourceChips(visibleSources) }
+                                    .padding(3)
                             }
-                            .padding(3)
                         }
                         // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
                         .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
@@ -236,32 +243,32 @@ struct HomeView: View {
                         // Landscape: both filter rows end just before the player panel (Dean, 2.17).
                         .padding(.horizontal)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
-                        .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.bottom, showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
                         .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
                     }
 
                     // Genre chips, also applying to every section below.
                     // With one genre (or none) there's nothing to choose between, so no chips.
                     // They stay if a genre that's no longer listed is still picked, to get back to All.
-                    let genres = bySource.genres
+                    let genres = sections.genres
                     if showsGenreChips(genres, picked: genre) {
                         genreChips(genres)
                     }
 
-                    if library.listens.isEmpty {
+                    if sections.isEmpty {
                         Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
-                        row("Suggested Listens", library.suggested(genre: genre))
-                        row("New Channels", library.newChannels())
-                        row("Recent Plays", library.recent)
-                        favoritesByGenre(library)
+                        row("Suggested Listens", sections.suggested)
+                        row("New Channels", sections.newChannels)
+                        row("Recent Plays", sections.recent)
+                        favoritesByGenre(sections.favorites)
                     }
                 }
 
                 // Sources or genres turned off in Settings: say so, and a tap goes there.
-                let hidden = model.library.hiddenCounts
+                let hidden = (sources: sections.hiddenSources, genres: sections.hiddenGenres)
                 if let note = LibraryStore.hiddenNote(sources: hidden.sources, genres: hidden.genres) {
                     Button(note) {
                         hiddenSettings = SettingsFocus(sources: hidden.sources > 0, genres: hidden.genres > 0)
@@ -302,7 +309,7 @@ struct HomeView: View {
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
-    private func favoritesByGenre(_ library: LibraryStore) -> some View {
+    private func favoritesByGenre(_ rows: [HomeSections.Row]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 header("Favorites")
@@ -318,12 +325,12 @@ struct HomeView: View {
                 .accessibilityLabel(shuffleSeed == nil ? "Shuffle Favorites" : "Stop shuffling Favorites")
                 .padding(.trailing)
             }
-            let rows = shuffleSeed.map { library.favoritesByGenre(shuffledWith: $0) } ?? library.favoritesByGenre
             if rows.isEmpty {
                 Text("Long-press a channel and choose Add to Favorites, or use + to find TuneIn channels and add from Sonos Favorites.")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
             } else {
-                ForEach(rows, id: \.0) { genre, items in
+                ForEach(rows, id: \.genre) { favoriteRow in
+                    let genre = favoriteRow.genre, items = favoriteRow.items
                     VStack(alignment: .leading, spacing: 8) {
                         // With a single genre its name adds nothing, so it's left off.
                         if rows.count > 1 {
@@ -375,7 +382,8 @@ struct HomeView: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(items) { item in
                     let lifted = shuffleEffect && shuffling
-                    ListenTile(listen: item, size: Self.tileWidth)
+                    ListenTile(listen: item, size: Self.tileWidth, onPlay: { model.play($0) })
+                        .equatable()   // redrawn only when its own Channel changes (2.83)
                         .scaleEffect(lifted ? 0.9 : 1)
                         .rotationEffect(.degrees(lifted ? shuffleTilt(item.id) : 0))
                         .offset(y: lifted ? -6 : 0)
@@ -402,6 +410,12 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
+    private func sourceChips(_ sources: [SourceFilter]) -> some View {
+        ForEach(sources) { item in
+            sourceChip(item.rawValue, selected: source == item) { source = item }
+        }
+    }
+
     /// A Source on the shared gray track: plain text, with a lighter pill behind the one that's
     /// picked (the old segmented picker's look), so the row isn't mistaken for genres.
     private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -410,6 +424,7 @@ struct HomeView: View {
                 .font(.subheadline.weight(selected ? .semibold : .medium))
                 .lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
+                .frame(maxWidth: .infinity)   // fills its share when the row is spread (2.94)
                 .background(Color.secondary.opacity(selected ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .foregroundStyle(Color.primary)
                 .contentShape(Rectangle())
@@ -441,14 +456,56 @@ struct HomeView: View {
     }
 }
 
-struct ListenTile: View {
-    @EnvironmentObject var model: AppModel
+/// One Channel's tile. It doesn't watch the app model (2.83): the home screen redraws whenever
+/// anything changes (what's playing, every poll), and before this every tile redrew with it.
+/// Used with .equatable(), so a tile redraws only when its own Channel or size changes. The
+/// whole Channel is compared, since the menu and the play action hold it too.
+// Don't remove .onAppear or simplify == without running TileRedrawTests on the simulator:
+// with neither (45fba40) every tile redrew on each change; with both (535739f) none did.
+// Not understood yet.
+struct ListenTile: View, Equatable {
     let listen: Listen
     /// Every tile's picture is exactly this square, however long the title is.
     let size: CGFloat
+    let onPlay: (Listen) -> Void
+
+    static func == (a: ListenTile, b: ListenTile) -> Bool {
+        eqCalls += 1
+        let same = a.size == b.size && a.listen == b.listen
+        if !same {
+            eqFalse += 1
+            if firstDifference.isEmpty { firstDifference = difference(a, b) }
+        }
+        return same
+    }
+
+    /// How many times a tile was drawn, compared, found different, and put on screen. For tests
+    /// (TileRedrawTests): they tell why tiles redraw.
+    private(set) static var drawCount = 0
+    private(set) static var eqCalls = 0
+    private(set) static var eqFalse = 0
+    private(set) static var appearCount = 0
+    /// Which part differed the first time two tiles weren't equal.
+    private(set) static var firstDifference = ""
+
+    private static func difference(_ a: ListenTile, _ b: ListenTile) -> String {
+        if a.size != b.size { return "size" }
+        let x = a.listen, y = b.listen
+        let checks: [(String, Bool)] = [
+            ("uri", x.uri == y.uri), ("title", x.title == y.title), ("subtitle", x.subtitle == y.subtitle),
+            ("metadata", x.metadata == y.metadata), ("artURL", x.artURL == y.artURL), ("kind", x.kind == y.kind),
+            ("service", x.service == y.service), ("isFavorite", x.isFavorite == y.isFavorite),
+            ("plays \(x.plays.count)/\(y.plays.count)", x.plays == y.plays), ("lastStarted", x.lastStarted == y.lastStarted),
+            ("addedAt", x.addedAt == y.addedAt), ("genre", x.genre == y.genre), ("fromSonos", x.fromSonos == y.fromSonos),
+            ("tuneInGenre", x.tuneInGenre == y.tuneInGenre && x.tuneInGenreName == y.tuneInGenreName && x.tuneInLookedUp == y.tuneInLookedUp),
+            ("artistGenre", x.artistGenre == y.artistGenre && x.artistGenreChecked == y.artistGenreChecked && x.airplayVotes == y.airplayVotes),
+        ]
+        return checks.first { !$0.1 }?.0 ?? "listen differs in a field not listed"
+    }
 
     var body: some View {
-        Button { model.play(listen) } label: {
+        let _ = Self.drawCount += 1
+        Button { onPlay(listen) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(url: listen.artURL, title: listen.title)
                     .frame(width: size, height: size)
@@ -472,6 +529,7 @@ struct ListenTile: View {
         }
         .buttonStyle(.plain)
         .contextMenu { ChannelMenu(listen: listen) }
+        .onAppear { Self.appearCount += 1 }
     }
 }
 

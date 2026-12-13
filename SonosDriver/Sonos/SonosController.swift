@@ -53,6 +53,26 @@ struct SonosController {
         return SleepTimer.remaining(reply["RemainingSleepTimerDuration"] ?? "")
     }
 
+    /// One poll's sleep-timer read, for the room it was read in.
+    struct SleepTimerRead {
+        var room: String
+        var result: Result<Int?, Error>
+        /// When the speaker answered: the countdown is worked out from this, not from when the
+        /// rest of the poll finished.
+        var at = Date()
+    }
+
+    /// Reads the timer without throwing, so the poll can start it alongside the rest. nil group: nothing read.
+    static func sleepTimerRead(_ group: SonosGroup?) async -> SleepTimerRead? {
+        guard let group else { return nil }
+        do {
+            let remaining = try await sleepTimerRemaining(group)
+            return SleepTimerRead(room: group.coordinator.name, result: .success(remaining), at: Date())
+        } catch {
+            return SleepTimerRead(room: group.coordinator.name, result: .failure(error), at: Date())
+        }
+    }
+
     /// Sets the group's sleep timer: the speaker pauses itself when it runs out. nil turns it off.
     static func setSleepTimer(_ group: SonosGroup, seconds: Int?) async throws {
         try await SOAPClient(host: group.coordinator.host)
@@ -117,27 +137,42 @@ struct SonosController {
 
     // MARK: Now playing
 
+    /// One poll's reads, all sent at once (2.97, code-health finding 5): the poll takes as long as
+    /// the slowest call, not all of them added up. GetTransportInfo and GetPositionInfo are
+    /// required (they decide whether the room is reachable); the rest are best effort.
     static func nowPlaying(_ group: SonosGroup) async throws -> NowPlaying {
         let client = SOAPClient(host: group.coordinator.host)
-        let transport = try await client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")])
-        let position = try await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
-        let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
-        let playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
+        async let transportReply = client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")])
+        async let positionReply = client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+        async let mediaReply = client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
+        async let settingsReply = client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")])
+        async let volumeReply = groupVolume(group)
+        // Like the Sonos app, the main bar shows muted only when every speaker in the group is muted.
+        async let everyMemberMuted = membersMuted(group)
+        let transport = try await transportReply
+        let position = try await positionReply
+        let media = try? await mediaReply
+        let playMode = (try? await settingsReply)?["PlayMode"] ?? ""
         var np = describe(transport: transport, position: position, media: media ?? [:], playMode: playMode,
                           host: group.coordinator.host)
-        if let volume = try? await groupVolume(group) {
+        if let volume = try? await volumeReply {
             np.volume = volume.0
             np.isMuted = volume.1
         }
-        // Like the Sonos app, the main bar shows muted only when every speaker in the group is muted.
-        if group.members.count > 1 {
-            var allMuted = true
-            for player in group.members {
-                if let m = try? await playerMuted(player), !m { allMuted = false; break }
-            }
-            np.isMuted = allMuted
-        }
+        if let muted = await everyMemberMuted { np.isMuted = muted }
         return np
+    }
+
+    /// For a group of two or more: true unless a speaker says it isn't muted. One that doesn't
+    /// answer doesn't count against it. All asked at once. nil for a single speaker.
+    static func membersMuted(_ group: SonosGroup) async -> Bool? {
+        guard group.members.count > 1 else { return nil }
+        return await withTaskGroup(of: Bool?.self) { asks in
+            for player in group.members { asks.addTask { try? await playerMuted(player) } }
+            var all = true
+            for await muted in asks where muted == false { all = false }
+            return all
+        }
     }
 
     /// What's playing, worked out from the speaker's replies (GetTransportInfo, GetPositionInfo,
@@ -209,15 +244,32 @@ struct SonosController {
     // MARK: Sonos Favorites (one-time import source)
 
     static func sonosFavorites(via host: String) async throws -> [Listen] {
-        let result = try await SOAPClient(host: host).call(.contentDirectory, "Browse", [
-            ("ObjectID", "FV:2"),
-            ("BrowseFlag", "BrowseDirectChildren"),
-            ("Filter", "*"),
-            ("StartingIndex", "0"),
-            ("RequestedCount", "500"),
-            ("SortCriteria", ""),
-        ])
-        let read = readFavorites(from: result, host: host)
+        // A speaker hands out a long list in pages, however many are asked for, so keep asking
+        // from where the last answer stopped until it has given them all (2.77).
+        let client = SOAPClient(host: host)
+        var items: [DIDLItem] = []
+        var seen = Set<String>()
+        var start = 0   // by the speaker's count, which can include favorites it leaves out of the answer
+        var total = "?"
+        for _ in 0..<50 {   // 50 pages is far more than any home has; a guard against a speaker that never finishes
+            let result = try await client.call(.contentDirectory, "Browse", [
+                ("ObjectID", "FV:2"),
+                ("BrowseFlag", "BrowseDirectChildren"),
+                ("Filter", "*"),
+                ("StartingIndex", String(start)),
+                ("RequestedCount", "500"),
+                ("SortCriteria", ""),
+            ])
+            let page = DIDLParser.parse(result["Result"] ?? "")
+            // Only favorites not already read (2.79): a speaker that repeats part of the list
+            // must not make them look saved twice. One without an ID always counts as new.
+            let fresh = page.filter { $0.id.isEmpty || seen.insert($0.id).inserted }
+            items += fresh
+            start += max(Int(result["NumberReturned"] ?? "") ?? 0, page.count)
+            total = result["TotalMatches"] ?? total
+            guard !fresh.isEmpty, let all = Int(total), start < all else { break }
+        }
+        let read = readFavorites(items: items, total: total, returned: String(items.count), host: host)
         lastSkippedFavorites = read.notes
         return read.listens
     }
@@ -226,8 +278,13 @@ struct SonosController {
     /// in Settings › Diagnostics: a count line first, then one note per favorite that was
     /// skipped or needed special handling. Split from the network call so tests can cover it.
     static func readFavorites(from result: [String: String], host: String) -> (listens: [Listen], notes: [String]) {
+        readFavorites(items: DIDLParser.parse(result["Result"] ?? ""), total: result["TotalMatches"] ?? "?",
+                      returned: result["NumberReturned"] ?? "?", host: host)
+    }
+
+    /// The same, from favorites already read (every page of them).
+    static func readFavorites(items: [DIDLItem], total: String, returned: String, host: String) -> (listens: [Listen], notes: [String]) {
         var skipped: [String] = []
-        let items = DIDLParser.parse(result["Result"] ?? "")
         // Which account (sn) each service's favorites use, most common first, for artists below.
         var snCounts: [String: [String: Int]] = [:]
         for item in items {
@@ -264,7 +321,6 @@ struct SonosController {
             else if listen.isDiscontinued { skipped.append(describe("service discontinued")) }
             return listen
         }
-        let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
         return (listens, ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped)
     }
 
@@ -310,7 +366,7 @@ struct SonosController {
                 ("CurrentURI", "x-rincon-queue:\(group.coordinator.id)#0"),
                 ("CurrentURIMetaData", ""),
             ])
-            try? await client.call(.avTransport, "Seek", [("InstanceID", "0"), ("Unit", "TRACK_NR"), ("Target", "1")])
+            _ = try? await client.call(.avTransport, "Seek", [("InstanceID", "0"), ("Unit", "TRACK_NR"), ("Target", "1")])
         } else {
             // TuneIn stations: try your TuneIn Pro account first (no ads). If the speaker refuses it,
             // for example while that account needs reauthorizing in the Sonos app, fall back to
@@ -328,6 +384,10 @@ struct SonosController {
                     lastTuneInRoute = "Anonymous TuneIn (Pro refused: \(error.localizedDescription))"
                     tuneInProRefused = true
                 }
+            } else if TuneIn.guideID(in: listen.uri) != nil {
+                lastTuneInRoute = TuneIn.proAccountSerial == nil
+                    ? "Anonymous TuneIn (no TuneIn account seen on this system)" : "Anonymous TuneIn"
+                tuneInProRefused = false
             }
             // Stations play directly.
             try await client.call(.avTransport, "SetAVTransportURI", [

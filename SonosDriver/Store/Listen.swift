@@ -161,20 +161,49 @@ struct Listen: Codable, Identifiable, Hashable {
         return name
     }
 
+    /// Which service a Channel is from. In order (2.78):
+    /// 1. a service that has shut down, named by Sonos or in the link's details;
+    /// 2. a TuneIn guide ID in a station link;
+    /// 3. the link's service ID (sid), when the app knows it; with no sid in the link, the one
+    ///    in the account token of its details;
+    /// 4. a service the app knows, named by Sonos (`hint`);
+    /// 5. a service the app knows, named in the link or its details;
+    /// 6. the name Sonos gave, as it is ("Deezer"), else "Other".
+    /// The Channel's title never counts: "Pandora's Box" on Apple Music is Apple Music.
     static func service(uri: String, metadata: String, hint: String) -> String {
-        let described = (hint + " " + metadata).lowercased()
+        // Asked on every redraw with no details while nothing from the library plays: skip the search then.
+        let details = metadata.isEmpty ? "" : metadata.replacingOccurrences(
+            of: #"(?s)<dc:title>.*?</dc:title>"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let described = (hint + " " + details).lowercased()
         for (key, label) in discontinuedServices where described.contains(key) { return label }
         // TuneIn stations come back from the speaker as sid 303, so a TuneIn guide ID wins.
         // Both the stream and HLS forms carry it ("x-sonosapi-hls:station%3as24861?sid=303").
         if uri.hasPrefix("x-sonosapi-stream:") || uri.hasPrefix("x-sonosapi-hls:"),
            TuneIn.guideID(in: uri) != nil { return "TuneIn" }
-        if let sid = URLComponents(string: uri.replacingOccurrences(of: ":", with: "/"))?
-            .queryItems?.first(where: { $0.name == "sid" })?.value,
-           let name = knownServiceIDs[sid] {
-            return name
-        }
-        let text = (hint + " " + uri + " " + metadata).lowercased()
-        if text.contains("tunein") || uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
+        if let sid = LibraryStore.queryValue("sid", in: uri), let name = knownServiceIDs[sid] { return name }
+        // No service ID in the link: the account token in its details carries one
+        // ("SA_RINCON72711_…" is service 72711 / 256 = 284, YouTube Music).
+        if LibraryStore.queryValue("sid", in: uri) == nil, let sid = serviceID(inToken: details),
+           let name = knownServiceIDs[sid] { return name }
+        if uri.hasPrefix("x-sonosapi-stream:s") { return "TuneIn" }
+        // What Sonos calls the service. "Other" is this app's own word for not knowing.
+        // It can be a bare kind ("Artist"), so a known service found anywhere wins over it (2.80).
+        let named = hint == "Other" ? "" : hint
+        if let known = serviceNamed(in: named.lowercased()) { return known }
+        if let known = serviceNamed(in: (uri + " " + details).lowercased()) { return known }
+        return named.isEmpty ? "Other" : named
+    }
+
+    /// The service ID inside an account token: "SA_RINCON65031_" is 254 (65031 / 256).
+    static func serviceID(inToken text: String) -> String? {
+        guard let r = text.range(of: #"(?<=SA_RINCON)\d+"#, options: .regularExpression),
+              let number = Int(text[r]) else { return nil }
+        return String(number / 256)
+    }
+
+    /// A service the app knows, if this text names one.
+    private static func serviceNamed(in text: String) -> String? {
+        if text.contains("tunein") { return "TuneIn" }
         if text.contains("youtube") { return "YouTube Music" }
         if text.contains("sirius") { return "SiriusXM" }
         if text.contains("soma") { return "SomaFM" }
@@ -185,7 +214,57 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("amazon music") { return "Amazon Music" }
         if text.contains("pandora") { return "Pandora" }
         if text.contains("spotify") { return "Spotify" }
-        return hint.isEmpty ? "Other" : hint
+        return nil
+    }
+}
+
+/// Remembers what was worked out from a link: its TuneIn guide ID and its identity. Both come
+/// from the link's text alone, so an answer never goes stale. Finding the playing Channel asks
+/// for them for every Channel in the library, on every poll and every redraw (2.74).
+enum LinkCache {
+    private static let lock = NSLock()
+    private static var guideIDs: [String: String?] = [:]
+    private static var identities: [String: String] = [:]
+    private static var computed = 0
+    /// Far more links than a library holds; past this it starts over rather than grow without end.
+    private static let limit = 5000
+
+    /// nil: not worked out yet. Otherwise the ID found, which may itself be nil (not a TuneIn link).
+    static func guideID(for uri: String) -> String?? {
+        lock.lock(); defer { lock.unlock() }
+        return guideIDs[uri]
+    }
+
+    static func setGuideID(_ id: String?, for uri: String) {
+        lock.lock(); defer { lock.unlock() }
+        if guideIDs.count >= limit { guideIDs.removeAll() }
+        guideIDs.updateValue(id, forKey: uri)
+        computed += 1
+    }
+
+    static func identity(for uri: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return identities[uri]
+    }
+
+    static func setIdentity(_ identity: String, for uri: String) {
+        lock.lock(); defer { lock.unlock() }
+        if identities.count >= limit { identities.removeAll() }
+        identities[uri] = identity
+    }
+
+    /// How many guide IDs have been worked out rather than remembered. For tests.
+    static var guideIDComputations: Int {
+        lock.lock(); defer { lock.unlock() }
+        return computed
+    }
+
+    /// For tests.
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        guideIDs.removeAll()
+        identities.removeAll()
+        computed = 0
     }
 }
 
@@ -209,25 +288,42 @@ enum TuneIn {
 
     /// The TuneIn guide ID in a station URI, e.g. "s24861". The speaker rewrites station URIs
     /// (to a Sonos Radio form), so we compare stations by this ID rather than by the whole URI.
+    /// Remembered by link (LinkCache): the app asks this for every Channel on every poll.
     static func guideID(in uri: String) -> String? {
-        guard let r = uri.range(of: #"(?<=stream:|%3a|:)s\d{3,}"#, options: .regularExpression) else { return nil }
-        return String(uri[r])
+        if let known = LinkCache.guideID(for: uri) { return known }
+        var id: String?
+        if let r = uri.range(of: #"(?<=stream:|%3a|:)s\d{3,}"#, options: .regularExpression) { id = String(uri[r]) }
+        LinkCache.setGuideID(id, for: uri)
+        return id
     }
 
-    /// Your TuneIn Pro account on Sonos ("TuneIn (New)", service 333). Playing through it avoids
-    /// TuneIn's ads. Values come from your speakers (Dec 7 test) and are re-learned from any
-    /// TuneIn (New) favorite you import.
-    static var proAccountSerial: String {
-        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) ?? "26" }
+    /// This Sonos system's TuneIn account ("TuneIn (New)", service 333), learned from any
+    /// TuneIn (New) favorite it imports. Playing through it avoids TuneIn's ads. Nil when the
+    /// system has shown no such account (2.76): then stations play through free TuneIn and
+    /// nothing is said about reauthorizing.
+    static var proAccountSerial: String? {
+        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) }
         set { UserDefaults.standard.set(newValue, forKey: Household.key("tuneInProSN")) }
+    }
+
+    /// Before 2.76 every system was assumed to have the account seen on the first system this
+    /// app ran on (serial 26, Dec 7 test). An install from before then keeps that for its first
+    /// system, once, so it doesn't lose ad-free TuneIn; a new install assumes nothing.
+    static func keepEarlierProAccount(hadLibrary: Bool) {
+        let decided = "tuneInProDecided"
+        guard !UserDefaults.standard.bool(forKey: decided) else { return }
+        UserDefaults.standard.set(true, forKey: decided)
+        if hadLibrary, UserDefaults.standard.string(forKey: "tuneInProSN") == nil {
+            UserDefaults.standard.set("26", forKey: "tuneInProSN")
+        }
     }
 
     /// The same station, addressed through your TuneIn Pro account instead of anonymous TuneIn.
     static func proVersion(of listen: Listen) -> Listen? {
-        guard listen.kind == .station, let id = guideID(in: listen.uri),
+        guard listen.kind == .station, let id = guideID(in: listen.uri), let serial = proAccountSerial,
               listen.uri.hasPrefix("x-sonosapi-stream:") else { return nil }
         var pro = listen
-        pro.uri = "x-sonosapi-stream:\(id)?sid=333&flags=8224&sn=\(proAccountSerial)"
+        pro.uri = "x-sonosapi-stream:\(id)?sid=333&flags=8224&sn=\(serial)"
         pro.metadata = listen.metadata.replacingOccurrences(
             of: #"SA_RINCON\d+_[^<]*"#, with: "SA_RINCON85255_X_#Svc85255-0-Token", options: .regularExpression)
         return pro

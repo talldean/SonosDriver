@@ -22,7 +22,7 @@ struct ChannelSearchView: View {
                     let favorites = matches.filter(\.isFavorite), others = matches.filter { !$0.isFavorite }
                     section("Favorites", favorites)
                     section("Other Channels", others)
-                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if model.libraryHasTuneIn, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         Button {
                             tuneInQuery = query
                         } label: {
@@ -34,7 +34,7 @@ struct ChannelSearchView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, source, or genre")
+            .safeAreaInset(edge: .top, spacing: 0) { SearchField(prompt: "Name, source, or genre", text: $query) }
             .navigationTitle("Search Channels")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
