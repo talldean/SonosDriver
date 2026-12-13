@@ -338,23 +338,6 @@ struct SettingsView: View {
                             Label("Export Weather Log", systemImage: "cloud.sun")
                         }
                         .accentRowButton()
-                        #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
-                        Menu {
-                            ForEach(AppModel.ErrorPreview.allCases) { kind in
-                                Button(kind.rawValue) {
-                                    dismiss()
-                                    // After Settings closes, so the screen or alert shows on top.
-                                    Task {
-                                        try? await Task.sleep(for: .milliseconds(600))
-                                        model.preview(kind)
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
-                        }
-                        .accentRowButton()
-                        #endif
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last report link").font(.caption).foregroundStyle(.secondary)
@@ -403,6 +386,23 @@ struct SettingsView: View {
                 // "Developer builds only." footer said.
                 Section {
                     if developerOpen {
+                        // Moved here from Diagnostics in 2.68 (Dean). deploy.sh builds Debug;
+                        // TestFlight and the App Store never see this section.
+                        Menu {
+                            ForEach(AppModel.ErrorPreview.allCases) { kind in
+                                Button(kind.rawValue) {
+                                    dismiss()
+                                    // After Settings closes, so the screen or alert shows on top.
+                                    Task {
+                                        try? await Task.sleep(for: .milliseconds(600))
+                                        model.preview(kind)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
+                        }
+                        .accentRowButton()
                         Button("Reset App", role: .destructive) { confirmResetApp = true }
                     }
                 } header: {
