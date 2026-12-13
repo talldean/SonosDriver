@@ -99,7 +99,8 @@ final class SyncedSettingsTests: SandboxedTestCase {
         let theirs = [GroupPreset(name: "Downstairs", rooms: ["Kitchen"])]
         let a = [SyncedSettings.presetsName: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(mine)), modified: .distantPast)]
         let b = [SyncedSettings.presetsName: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(theirs)), modified: Date())]
-        SyncedSettings.apply(SyncedSettings.merge(a, b))
+        // A first sync: iCloud's settings first, then the newcomer's.
+        SyncedSettings.apply(SyncedSettings.merge(b, a, combiningPresets: true))
         XCTAssertEqual(Set(GroupPresets.all.map(\.name)), ["Upstairs", "Downstairs"])
     }
 
@@ -345,7 +346,7 @@ final class SyncHouseholdTests: SandboxedTestCase {
         let theirs = [GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Den"], volumes: ["Kitchen": 40, "Den": 35])]
         let a = ["groupPresets": SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(mine)), modified: .distantPast)]
         let b = ["groupPresets": SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(theirs)), modified: Date())]
-        SyncedSettings.apply(SyncedSettings.merge(a, b))
+        SyncedSettings.apply(SyncedSettings.merge(b, a, combiningPresets: true))
         let saved = Dictionary(uniqueKeysWithValues: GroupPresets.all.map { ($0.name, $0.volumes) })
         XCTAssertEqual(saved["Upstairs"], ["Bedroom": 25])
         XCTAssertEqual(saved["Downstairs"], ["Kitchen": 40, "Den": 35])
@@ -522,5 +523,92 @@ final class SyncSettlesTests: XCTestCase {
         changed.listens[0].isFavorite = false
         XCTAssertFalse(SyncFile.sameChannels(a, changed))
         XCTAssertFalse(SyncFile.sameChannels(a, SyncSnapshot(listens: [jazz], modified: dates)))
+    }
+}
+
+/// Presets in the sync file (2.73): combined only on a device's first sync, and never a reason
+/// for two devices to keep saving.
+final class SyncPresetsTests: XCTestCase {
+    private let day = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate - 3 * 24 * 3600).rounded())
+    private func t(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+
+    private let upstairs = GroupPreset(name: "Upstairs", rooms: ["Bedroom", "Office"], volumes: ["Bedroom": 25, "Office": 30])
+    private let downstairs = GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Den"], volumes: ["Kitchen": 40, "Den": 35])
+
+    private func setting(_ presets: [GroupPreset], _ modified: Date, sortedKeys: Bool = false) -> SyncedSetting {
+        let encoder = JSONEncoder()
+        if sortedKeys { encoder.outputFormatting = [.sortedKeys] }
+        return SyncedSetting(value: SyncedSettings.encode(try? encoder.encode(presets)), modified: modified)
+    }
+
+    private func file(_ presets: SyncedSetting, by device: String, at now: Date) -> SyncFile {
+        SyncFile(savedAt: now, savedBy: device, library: SyncSnapshot(), settings: [SyncedSettings.presetsName: presets],
+                 household: "Sonos_home", playLog: [], weatherLog: [])
+    }
+
+    private func names(_ file: SyncFile) -> [String] {
+        file.settings[SyncedSettings.presetsName].flatMap(SyncedSettings.presets(in:))?.map(\.name) ?? []
+    }
+
+    /// The first device's file carries never-dated presets until they're edited.
+    private var firstFile: SyncFile { file(setting([upstairs, downstairs], .distantPast), by: "iPhone", at: t(1)) }
+
+    func testADeletedPresetStaysDeleted() {
+        let mine = file(setting([upstairs], t(5)), by: "iPhone", at: t(5))
+        let decided = SyncFile.reconcile(mine: mine, remote: firstFile, firstSync: false, now: t(5))
+        XCTAssertTrue(decided.write)
+        XCTAssertEqual(names(decided.file), ["Upstairs"])
+    }
+
+    func testARenamedPresetLeavesOnePreset() {
+        var renamed = downstairs
+        renamed.name = "Ground Floor"
+        let mine = file(setting([upstairs, renamed], t(5)), by: "iPhone", at: t(5))
+        let decided = SyncFile.reconcile(mine: mine, remote: firstFile, firstSync: false, now: t(5))
+        XCTAssertEqual(names(decided.file), ["Upstairs", "Ground Floor"])
+    }
+
+    func testAFirstSyncAddsOnlyThePresetsICloudLacksAndTheSharedOneWinsAName() {
+        var myUpstairs = upstairs
+        myUpstairs.id = UUID()
+        myUpstairs.rooms = ["Bedroom"]
+        let porch = GroupPreset(name: "Porch", rooms: ["Porch"])
+        let mine = file(setting([myUpstairs, porch], .distantPast), by: "iPad", at: t(5))
+        let decided = SyncFile.reconcile(mine: mine, remote: firstFile, firstSync: true, now: t(5))
+        let presets = decided.file.settings[SyncedSettings.presetsName].flatMap(SyncedSettings.presets(in:)) ?? []
+        XCTAssertEqual(presets.map(\.name), ["Upstairs", "Downstairs", "Porch"])
+        XCTAssertEqual(presets.first?.rooms, ["Bedroom", "Office"], "the shared Upstairs wins")
+        XCTAssertEqual(decided.file.settings[SyncedSettings.presetsName]?.modified, t(5))
+        XCTAssertTrue(decided.write)
+    }
+
+    func testAFirstSyncWithNothingToAddLeavesICloudsPresetsUntouched() {
+        // The same presets, saved by another device with its keys in another order.
+        let mine = file(setting([upstairs, downstairs], .distantPast, sortedKeys: true), by: "iPad", at: t(5))
+        let decided = SyncFile.reconcile(mine: mine, remote: firstFile, firstSync: true, now: t(5))
+        XCTAssertFalse(decided.write)
+        XCTAssertEqual(decided.file.settings, firstFile.settings)
+    }
+
+    func testTwoDevicesWithTheSamePresetsStopSavingAfterOneRoundEach() {
+        var cloud: SyncFile?
+        var writes = ["iPhone": 0, "iPad": 0]
+        var settings = ["iPhone": setting([upstairs, downstairs], .distantPast),
+                        "iPad": setting([upstairs, downstairs], .distantPast, sortedKeys: true)]
+        var synced: Set<String> = []
+        for round in 0..<4 {
+            for device in ["iPhone", "iPad"] {
+                let now = t(10 + Double(round))
+                let decided = SyncFile.reconcile(mine: file(settings[device]!, by: device, at: now), remote: cloud,
+                                                 firstSync: !synced.contains(device), now: now)
+                if decided.write { cloud = decided.file; writes[device, default: 0] += 1 }
+                // What apply does: the device takes the merged setting as its own.
+                settings[device] = decided.file.settings[SyncedSettings.presetsName]
+                synced.insert(device)
+            }
+        }
+        XCTAssertEqual(writes["iPhone"], 1, "the first save")
+        XCTAssertEqual(writes["iPad"], 0)
+        XCTAssertEqual(settings["iPhone"], settings["iPad"])
     }
 }

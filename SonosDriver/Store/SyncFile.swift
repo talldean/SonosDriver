@@ -63,15 +63,18 @@ struct SyncFile: Codable, Equatable {
 
     /// Both devices' data together: newest change wins per Channel and per setting, plays
     /// and log lines are joined, and removals and clears stick (SyncMerge).
-    static func merge(_ a: SyncFile, _ b: SyncFile) -> SyncFile {
+    /// `newcomer` is true only for a device's first sync, with `a` iCloud's copy and `b` the
+    /// device's: then the device's presets are added to the shared ones (SyncedSettings.merge).
+    /// `now` is the clock for everything that ages (remembered removals, the logs' one year).
+    static func merge(_ a: SyncFile, _ b: SyncFile, newcomer: Bool = false, now: Date = Date()) -> SyncFile {
         let newer = a.savedAt >= b.savedAt ? a : b
-        let library = SyncMerge.merge(a.library, b.library)
+        let library = SyncMerge.merge(a.library, b.library, now: now)
         return SyncFile(savedAt: newer.savedAt, savedBy: newer.savedBy,
                         library: library,
-                        settings: SyncedSettings.merge(a.settings, b.settings),
+                        settings: SyncedSettings.merge(a.settings, b.settings, combiningPresets: newcomer, now: now),
                         household: a.household ?? b.household,
-                        playLog: mergeLogs(a.playLog ?? [], b.playLog ?? [], cleared: library.logsCleared),
-                        weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared),
+                        playLog: mergeLogs(a.playLog ?? [], b.playLog ?? [], cleared: library.logsCleared, now: now),
+                        weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared, now: now),
                         devices: mergeDevices(a.devices, b.devices))
     }
 
@@ -112,11 +115,11 @@ struct SyncFile: Codable, Equatable {
     /// iCloud's copy always goes first (2.72), so its order leads on every device and Channels
     /// only this device has go at the end; it also wins a tie. If each device led with its own
     /// order, two devices with the same Channels in a different order would never agree.
-    static func merge(mine: SyncFile, remote: SyncFile?, firstSync: Bool) -> SyncFile {
+    static func merge(mine: SyncFile, remote: SyncFile?, firstSync: Bool, now: Date = Date()) -> SyncFile {
         guard let remote else { return mine }
         var local = mine
         if firstSync { local.library.modified = [:] }   // a newcomer's Channels count as oldest
-        return merge(remote, local)
+        return merge(remote, local, newcomer: firstSync, now: now)
     }
 
     /// One sync, decided: what the data is after merging, and whether this device should save
@@ -125,7 +128,7 @@ struct SyncFile: Codable, Equatable {
     /// needs saving the answer is iCloud's own copy, so the device takes its order too.
     /// No files here: ICloudSync.exchange does the reading and writing around it.
     static func reconcile(mine: SyncFile, remote: SyncFile?, firstSync: Bool, now: Date = Date()) -> (file: SyncFile, write: Bool) {
-        let merged = merge(mine: mine, remote: remote, firstSync: firstSync)
+        let merged = merge(mine: mine, remote: remote, firstSync: firstSync, now: now)
         if let remote, merged.sameContent(as: remote), !needsDeviceStamp(mine: mine, remote: remote, now: now) {
             return (remote, false)
         }
@@ -248,25 +251,38 @@ enum SyncedSettings {
         return result
     }
 
-    /// Newer wins, key by key. A first-time device's presets are added to the shared ones
-    /// rather than lost (same name: the shared one wins).
-    static func merge(_ a: [String: SyncedSetting], _ b: [String: SyncedSetting]) -> [String: SyncedSetting] {
+    /// Newer wins, key by key; `a` wins a tie.
+    ///
+    /// `combiningPresets` is for a device's first sync only, with `a` iCloud's settings and `b`
+    /// the newcomer's: the newcomer's presets are added to the shared ones rather than lost
+    /// (same name: the shared one wins). When it has none to add, iCloud's setting is left
+    /// exactly as it was. When it adds some, the new list is dated `now` and written with its
+    /// keys in order, so every device produces the same bytes.
+    ///
+    /// Before 2.73 the combining ran whenever either side's presets had never been dated, which
+    /// is true of the first device's file until its presets are edited. So a deleted preset
+    /// came back, a renamed one came back beside its new name, and the list was re-encoded on
+    /// every sync, which could keep two devices saving for ever.
+    static func merge(_ a: [String: SyncedSetting], _ b: [String: SyncedSetting],
+                      combiningPresets: Bool = false, now: Date = Date()) -> [String: SyncedSetting] {
         var merged = a.merging(b) { x, y in y.modified > x.modified ? y : x }
-        if let x = a[presetsName], let y = b[presetsName],
-           x.modified == .distantPast || y.modified == .distantPast,
-           let mine = presets(in: x), let theirs = presets(in: y) {
-            let (old, new) = x.modified == .distantPast ? (mine, theirs) : (theirs, mine)
-            var combined = new
-            for preset in old where !combined.contains(where: { $0.name.localizedCaseInsensitiveCompare(preset.name) == .orderedSame }) {
-                combined.append(preset)
-            }
-            merged[presetsName] = SyncedSetting(value: encode(try? JSONEncoder().encode(combined)),
-                                                     modified: max(x.modified, y.modified))
+        guard combiningPresets, let shared = a[presetsName], let newcomer = b[presetsName],
+              let theirs = presets(in: shared), let mine = presets(in: newcomer) else { return merged }
+        let extra = mine.filter { preset in
+            !theirs.contains { $0.name.localizedCaseInsensitiveCompare(preset.name) == .orderedSame }
         }
+        guard !extra.isEmpty else {
+            merged[presetsName] = shared
+            return merged
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        merged[presetsName] = SyncedSetting(value: encode(try? encoder.encode(theirs + extra)), modified: now)
         return merged
     }
 
-    private static func presets(in setting: SyncedSetting) -> [GroupPreset]? {
+    /// The presets in a setting ([] when it's at its default; nil when it can't be read).
+    static func presets(in setting: SyncedSetting) -> [GroupPreset]? {
         guard let data = decode(setting.value) as? Data else { return setting.value == nil ? [] : nil }
         return try? JSONDecoder().decode([GroupPreset].self, from: data)
     }
