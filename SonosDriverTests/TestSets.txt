@@ -1,0 +1,52 @@
+# Which tests ./test.sh runs (Dean, Dec 13: a few every time, the rest now and then).
+# Test owns this file. Names are test FILES in SonosDriverTests/, without ".swift".
+#
+# smoke: runs on every deploy. Keep it quick (well under a minute).
+smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTests SpeakerCommandTests AppModelTests HomeSectionsTests
+#
+# A changed source file runs the test files on its line, as well as smoke. A line matches
+# when the changed path starts with the text before the colon. A changed test file always
+# runs itself. A changed file with no line is listed as "not mapped", so it can be added.
+# "-" means smoke is enough; "ALL" means run the whole suite.
+SonosDriver/AppInfo.swift : -
+README.md : -
+SESSION.md : -
+TODO.md : -
+CLAUDE.md : -
+SonosDriver/Intents/ : SiriTests SiriPlayTests SiriSkipTests SiriStopTests
+SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests
+SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests
+SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests
+SonosDriver/Store/Genre.swift : GenreTests GenreGuessCacheTests
+SonosDriver/Store/ArtistGenres.swift : GenreTests GenreGuessCacheTests
+SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests
+SonosDriver/Store/ICloudSync.swift : ICloudSyncTests SyncSettlesBehaviorTests
+SonosDriver/Store/SyncFile.swift : ICloudSyncTests SyncSettlesBehaviorTests
+SonosDriver/Store/SyncLedger.swift : ICloudSyncTests SyncSettlesBehaviorTests
+SonosDriver/Store/PlayLog.swift : PlayLogTests PlayLogFileTests SyncSettlesBehaviorTests
+SonosDriver/Store/WeatherLog.swift : WeatherLogTests
+SonosDriver/Store/Backup.swift : BackupTests
+SonosDriver/Store/AppReset.swift : AppResetTests
+SonosDriver/Store/LockScreenWake.swift : LockScreenWakeTests
+SonosDriver/Store/LiveActivityController.swift : LockScreenWakeTests HoldAndAudibleTests
+SonosDriver/Store/SleepTimer.swift : SleepTimerTests
+SonosDriver/Store/TuneInPresence.swift : TuneInPresenceTests
+SonosDriver/Store/Messages.swift : MessagesTests
+SonosDriver/Messages.txt : MessagesTests SiriSkipTests SiriStopTests SiriPlayTests
+SonosDriver/Sonos/SonosController.swift : SpeakerCommandTests SpeakerErrorCodeTests PollSpeedTests SiriStopTests
+SonosDriver/Sonos/SonosProblems.swift : ErrorStateTests SpeakerErrorCodeTests
+SonosDriver/Sonos/SonosModels.swift : DisplayNameTests
+SonosDriver/Sonos/PlayRecovery.swift : PlayRecoveryTests
+SonosDriver/Sonos/SonosAlarms.swift : SonosAlarmTests
+SonosDriver/Views/ : ScreenSmokeTests TileRedrawTests RedrawAndSpeedTests
+Shared/AppGroup.swift : AppGroupTests
+Shared/Household.swift : HouseholdTests OtherSystemsTests
+Shared/GroupPresets.swift : HoldAndAudibleTests ICloudSyncTests
+Shared/PlayingText.swift : WhatsPlayingTextTests
+Shared/Sonos/ : XMLParsingTests SpeakerCommandTests DisplayNameTests
+Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests
+SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests
+SonosDriverTests/PretendSonos.swift : SiriPlayTests SiriSkipTests SiriStopTests SpeakerCommandTests OtherSystemsTests
+SonosDriverTests/SiriPlayTests.swift : SiriPlayTests SiriSkipTests SiriStopTests
+SonosDriverTests/TestSupport.swift : ALL
+SonosDriver.xcodeproj/ : ALL

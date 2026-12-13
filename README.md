@@ -1,6 +1,6 @@
 # Sonos Driver
 
-**Stable: 1.16** (code commit `645c08d`, Dec 11, 2026). First good-enough version to daily drive.
+**Stable: 3.1** (Dec 13, 2026; tag `v3.1`). 3.1 is the same app as `stable-3.07`. Earlier stables were tagged `stable-1.16`, `stable-2.25`, `stable-2.94` and `stable-3.07`. Version numbers: see CLAUDE.md.
 
 This is a personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built for more control of your favorites; loading them from the Sonos, automatically categorizing into genres, while making suggestions-of-favorites based on whatever data it can find.  
 

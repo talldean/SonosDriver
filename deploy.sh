@@ -77,8 +77,14 @@ if [[ -z "${NO_PULL:-}" ]]; then
   fi
 fi
 
-BUILD_STRING="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
-echo "Build: ${BUILD_STRING:-unknown}"
+# Version numbers (Dean, Dec 13): the version (3.1) changes only on a stable release and lives in
+# AppInfo.version; the build number is the count of commits, so every change goes up by one.
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
+CHANGE="$(sed -n 's/.*static let change = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
+BUILD_NUMBER="$(git rev-list --count HEAD)"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Couldn't read a version like 3.1 from AppInfo.version."
+BUILD_STRING="Version $VERSION (build $BUILD_NUMBER) · $CHANGE"
+echo "Build: $BUILD_STRING"
 
 # ---- Simulator ---------------------------------------------------------------
 # The everyday target (Dean, Dec 13): it never locks, so nothing waits. It can't find real
@@ -94,6 +100,7 @@ if [[ "${1:-}" == "--sim" ]]; then
         -configuration "$CONFIG" \
         -destination "platform=iOS Simulator,name=$SIM_NAME" \
         -derivedDataPath "$DERIVED" \
+        MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
         build >"$LOG" 2>&1; then
     if grep -qiE "Unable to find a destination" "$LOG"; then
       red "No simulator named \"$SIM_NAME\". The ones this Mac has:"
@@ -158,6 +165,7 @@ if ! xcodebuild \
       -destination "id=$UDID" \
       -derivedDataPath "$DERIVED" \
       -allowProvisioningUpdates \
+      MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
       build >"$LOG" 2>&1; then
   if grep -qiE "No Account|requires a development team|No profiles for|Signing for .* requires|provisioning profile|code ?sign" "$LOG"; then
     red "Signing isn't set up for this Mac yet."

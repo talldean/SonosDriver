@@ -57,12 +57,13 @@ if ! git diff --quiet; then
   git diff --stat >&2
 fi
 
-BUILD_STRING="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
-VERSION="$(printf '%s' "$BUILD_STRING" | awk '{print $1}')"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Couldn't read a version like 2.94 from AppInfo.build (\"$BUILD_STRING\")."
-# Version parts are integers, so no leading zero on the time part ("261214.905", not ".0905").
-STAMP="$(date '+%y%m%d %H%M')"
-BUILD_NUMBER="${BUILD_NUMBER:-${STAMP% *}.$((10#${STAMP#* }))}"
+# Version numbers (Dean, Dec 13): the version (3.1) is AppInfo.version and changes only on a
+# stable release; the build number is the count of commits, the same number deploy.sh uses.
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
+CHANGE="$(sed -n 's/.*static let change = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Couldn't read a version like 3.1 from AppInfo.version."
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
+BUILD_STRING="Version $VERSION (build $BUILD_NUMBER) · $CHANGE"
 echo "Build: $BUILD_STRING"
 echo "Version $VERSION, build number $BUILD_NUMBER"
 
@@ -138,7 +139,7 @@ if ! PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild \
     red "App Store Connect has no app for com.talldean.SonosDriver yet. Create it first:"
     red "appstoreconnect.apple.com > Apps > + > New App."
   elif grep -qiE "bundle version must be higher|has already been used|redundant binary" "$LOG"; then
-    red "That build number was used already. Run again (it takes the current time) or set BUILD_NUMBER."
+    red "That build number was used already for this version. Push a change first (the number is the commit count) or set BUILD_NUMBER."
   fi
   red "Export/upload failed. Last lines of the log:"
   grep -iE "error|failed" "$LOG" | tail -15 >&2 || tail -20 "$LOG" >&2
