@@ -658,13 +658,20 @@ final class AppModel: ObservableObject {
         lookedUpLogos = true
         let todo = library.listens.filter { $0.kind == .station && $0.tuneInLookedUp == nil }.prefix(60)
         var changed = false
+        // Applied ten at a time: each time redraws the screens and saves the library (2.75).
+        var found: [LibraryStore.StationDetails] = []
         for station in todo {
             guard let id = TuneIn.guideID(in: station.uri),
                   let details = await TuneIn.describe(guideID: id) else { continue }
-            library.setTuneInDetails(genre: details.genreName.flatMap(Genre.fromTuneIn),
-                                     logo: details.logo, for: station.uri, genreName: details.genreName)
+            found.append(.init(uri: station.uri, genre: details.genreName.flatMap(Genre.fromTuneIn),
+                               genreName: details.genreName, logo: details.logo))
+            if found.count == 10 {
+                library.setTuneInDetails(found)
+                found = []
+            }
             changed = true
         }
+        if !found.isEmpty { library.setTuneInDetails(found) }
         if changed { refreshOrdering() }
     }
 
