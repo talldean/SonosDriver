@@ -89,9 +89,9 @@ enum WidgetSonos {
         for (index, channel) in alike.enumerated() {
             np.similar.append(WidgetSuggestionTile(uri: channel.uri, title: channel.title, image: covers[picks.count + index]))
         }
-        // The other rooms stand in where there aren't suggestions to show (none at all, or too
-        // few for the wide widget's right side).
-        if big, picks.count <= WidgetSuggestions.count {
+        // The other rooms go where suggestions leave space (2.48): none at all, or too few to
+        // fill the wide widget's right side.
+        if big, picks.count < WidgetSuggestions.wideCount {
             // Up to four other rooms, playing ones first: name, what's on, and whether it's playing.
             let rest = groups.indices.filter { $0 != index }.sorted { playing[$0] && !playing[$1] }.prefix(4)
             for i in rest {
@@ -214,13 +214,21 @@ struct NowPlayingEntry: TimelineEntry {
 struct NowPlayingProvider: AppIntentTimelineProvider {
     static func isBig(_ family: WidgetFamily) -> Bool { family == .systemLarge || family == .systemExtraLarge }
 
-    /// Also the widget gallery's preview: the last real state, or a full sample (2.45).
+    /// The second Extra Large widget, which shows sixteen suggestions.
+    var wide = false
+
+    /// How many suggestions this widget has room for, so a preview knows what "full" means.
+    private func room(in family: WidgetFamily) -> Int {
+        wide ? WidgetSuggestions.wideCount : (Self.isBig(family) ? WidgetSuggestions.count : 0)
+    }
+
+    /// Also the widget gallery's preview: real data when it fills the widget, else a full sample (2.48).
     func placeholder(in context: Context) -> NowPlayingEntry {
-        NowPlayingEntry(date: .now, state: WidgetSample.state())
+        NowPlayingEntry(date: .now, state: WidgetSample.state(needs: room(in: context.family)))
     }
 
     func snapshot(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> NowPlayingEntry {
-        context.isPreview ? NowPlayingEntry(date: .now, state: WidgetSample.state(room: configuration.room))
+        context.isPreview ? NowPlayingEntry(date: .now, state: WidgetSample.state(room: configuration.room, needs: room(in: context.family)))
                           : NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family)))
     }
 
@@ -262,7 +270,7 @@ struct NowPlayingWidget: Widget {
 struct NowPlayingWideWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: WidgetKinds.nowPlayingWide, intent: NowPlayingWidgetConfiguration.self,
-                               provider: NowPlayingProvider()) { entry in
+                               provider: NowPlayingProvider(wide: true)) { entry in
             NowPlayingWidgetView(state: entry.state, wide: true)
                 .containerBackground(for: .widget) { Color.black.opacity(0.85) }
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
@@ -301,19 +309,21 @@ private struct NowPlayingWidgetView: View {
         .foregroundStyle(.white)
     }
 
-    /// The right half: the suggestions after the first row's four, in rows of four. The other
-    /// rooms stand in until the app has handed over enough.
+    /// The right half: the suggestions after the first row's four, in rows of four.
+    /// Never filler (Dean, 2.48): only the rows that have something, the other rooms below
+    /// when that leaves space, and one line of help when there'd be nothing at all.
     @ViewBuilder
     private var moreSuggestions: some View {
         let more = Array(state.suggestions.dropFirst(WidgetSuggestions.count).prefix(WidgetSuggestions.moreCount))
+        let rows = (more.count + 3) / 4
         if more.isEmpty {
-            if !state.others.isEmpty { otherRooms(upTo: 4) }
+            if !state.others.isEmpty { otherRooms(upTo: 4) } else { addChannelsHint }
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("More Suggested Listens")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.55))
-                ForEach(0..<3, id: \.self) { row in
+                ForEach(0..<rows, id: \.self) { row in
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(0..<4, id: \.self) { column in
                             let index = row * 4 + column
@@ -324,9 +334,26 @@ private struct NowPlayingWidgetView: View {
                             }
                         }
                     }
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    // Three rows share the height (covers shrink a little to fit); one or two
+                    // keep their natural size and leave the space below for the other rooms.
+                    .frame(maxHeight: rows == 3 ? .infinity : nil, alignment: .top)
                 }
+                if rows < 3, !state.others.isEmpty {
+                    otherRooms(upTo: rows == 1 ? 4 : 2).padding(.top, 6)
+                }
+                if rows < 3 { Spacer(minLength: 0) }
             }
+        }
+    }
+
+    /// Shown where suggestions and other rooms would both be missing (wording approved by Dean, 2.48).
+    @ViewBuilder
+    private var addChannelsHint: some View {
+        if state.problem == nil {
+            Text("Add Channels in Sonos Driver to see suggestions here.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.55))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -384,6 +411,8 @@ private struct NowPlayingWidgetView: View {
                 suggestionsRow
             } else if !state.others.isEmpty {
                 otherRooms(upTo: 3)
+            } else {
+                addChannelsHint
             }
             Spacer(minLength: 0)
         }
@@ -408,7 +437,13 @@ private struct NowPlayingWidgetView: View {
                     volumeRow
                     controls
                 }
-                if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 4) }
+                if !state.suggestions.isEmpty {
+                    suggestionsRow
+                } else if !state.others.isEmpty {
+                    otherRooms(upTo: 4)
+                } else {
+                    addChannelsHint
+                }
                 Spacer(minLength: 0)
             }
         }
