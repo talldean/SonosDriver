@@ -257,6 +257,11 @@ struct SettingsView: View {
                     }
                 } header: {
                     foldHeader("Privacy and Data", isOpen: $privacyOpen)
+                } footer: {
+                    // Dean's line (2.60): only with iCloud sync on and another device in the sync file.
+                    if privacyOpen && sync.reachesOtherDevices {
+                        Text(Messages.text(.syncClearNote))
+                    }
                 }
 
                 // Report a Problem, just above Diagnostics (Dean, 1.53). Apple Mail if it's set up,

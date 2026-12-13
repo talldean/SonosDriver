@@ -186,6 +186,11 @@ iCloud Storage Is Full
 [sync.full.body]
 Your iCloud storage seems to be full. Sync will be paused until storage is available again.
 
+# Under the three Clear buttons in Settings › Privacy and Data, when iCloud sync is on and
+# another device has saved to iCloud.
+[sync.clearNote]
+Clearing data with iCloud Sync turned on will clear data on each device the next time it's active.
+
 # ---- Buttons -----------------------------------------------------------------
 
 [button.tryAgain]

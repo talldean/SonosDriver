@@ -26,6 +26,7 @@ enum Messages {
         case syncToggle = "sync.toggle", syncFooter = "sync.footer", syncLastSynced = "sync.lastSynced"
         case syncDownloading = "sync.downloading", syncUnavailable = "sync.unavailable", syncFailed = "sync.failed", syncFull = "sync.full"
         case syncLoading = "sync.loading", syncFullTitle = "sync.full.title", syncFullBody = "sync.full.body"
+        case syncClearNote = "sync.clearNote"
         case reportProblem = "button.reportProblem", reportSubject = "report.subject", reportBody = "report.body"
         case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
     }
