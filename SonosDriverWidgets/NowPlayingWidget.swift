@@ -82,6 +82,9 @@ enum WidgetSonos {
             np.volume = Int(v["CurrentVolume"] ?? "") ?? 0
         }
         np.isMuted = (try? await client.call(.groupRenderingControl, "GetGroupMute", args))?["CurrentMute"] == "1"
+        if let sleep = try? await client.call(.avTransport, "GetRemainingSleepTimerDuration", args) {
+            np.sleepEndsAt = SleepLink.endsAt(reply: sleep["RemainingSleepTimerDuration"] ?? "")
+        }
         let art = np.setText(position: position ?? [:], media: media ?? [:], room: room)
         np.artwork = await artwork(art, host: host)
         return np
@@ -182,7 +185,10 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
             WidgetCache.setHost(state.host, forRoom: configuration.room)
             WidgetCache.save(state)
         }
-        return Timeline(entries: [NowPlayingEntry(date: .now, state: state)], policy: .after(.now.addingTimeInterval(15 * 60)))
+        // Look again in 15 minutes, or just after a sleep timer runs out, whichever comes first.
+        var next = Date.now.addingTimeInterval(15 * 60)
+        if let ends = state.sleepEndsAt, ends > .now { next = min(next, ends.addingTimeInterval(5)) }
+        return Timeline(entries: [NowPlayingEntry(date: .now, state: state)], policy: .after(next))
     }
 }
 
@@ -213,6 +219,8 @@ private struct NowPlayingWidgetView: View {
                 if family != .systemSmall { titles }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
+                    // Small: the sleep timer's moon goes here (medium has it on the volume row).
+                    if family == .systemSmall { SleepIndicator(endsAt: state.sleepEndsAt) }
                     // Shuffle is medium only; the small widget has no room for it.
                     if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
                     if state.isQueue, !state.host.isEmpty { repeatButton }
@@ -341,6 +349,7 @@ private struct NowPlayingWidgetView: View {
             Text("\(state.volume)")
                 .font(.caption.monospacedDigit())
                 .frame(width: 24, alignment: .trailing)
+            SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))

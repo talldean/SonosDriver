@@ -153,6 +153,11 @@ struct NowPlayingBar: View {
         }
         .padding(14)
         .sheet(isPresented: $showSpeakerVolumes) { SpeakerVolumesView() }
+        // Arriving from the moon on the widget or the Lock Screen: the same choices as the menu.
+        .confirmationDialog("How long until sleep?", isPresented: $model.showSleepOptions, titleVisibility: .visible) {
+            sleepChoices
+            if model.sleepEndsAt != nil { sleepChanges }
+        }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .padding(.horizontal)
         .padding(.bottom, 4)
@@ -160,21 +165,26 @@ struct NowPlayingBar: View {
 
     /// The moon, left of shuffle and repeat: a menu to set the room's sleep timer. While a timer
     /// runs it becomes the countdown, and the menu can add time or turn it off (2.09).
+    @ViewBuilder private var sleepChoices: some View {
+        ForEach(SleepTimer.choices, id: \.self) { minutes in
+            Button("\(minutes) Minutes") { model.setSleepTimer(minutes: minutes) }
+        }
+        if model.canSleepAtEndOfTrack {
+            Button("End of This Track") { model.sleepAtEndOfTrack() }
+        }
+    }
+
+    /// For a timer that's already running.
+    @ViewBuilder private var sleepChanges: some View {
+        Button("Add \(SleepTimer.extraMinutes) Minutes") { model.addToSleepTimer() }
+        Button("Turn Off Sleep Timer", role: .destructive) { model.cancelSleepTimer() }
+    }
+
     private var sleepButton: some View {
         Menu {
-            Section("How long until sleep?") {
-                ForEach(SleepTimer.choices, id: \.self) { minutes in
-                    Button("\(minutes) Minutes") { model.setSleepTimer(minutes: minutes) }
-                }
-                if model.canSleepAtEndOfTrack {
-                    Button("End of This Track") { model.sleepAtEndOfTrack() }
-                }
-            }
+            Section("How long until sleep?") { sleepChoices }
             if model.sleepEndsAt != nil {
-                Section {
-                    Button("Add \(SleepTimer.extraMinutes) Minutes") { model.addToSleepTimer() }
-                    Button("Turn Off Sleep Timer", role: .destructive) { model.cancelSleepTimer() }
-                }
+                Section { sleepChanges }
             }
         } label: {
             if let ends = model.sleepEndsAt {

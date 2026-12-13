@@ -17,6 +17,8 @@ struct SonosDriverApp: App {
             ContentView()
                 .environmentObject(model)
                 .preferredColorScheme(appearance.colorScheme)
+                // The moon on the widget and the Lock Screen opens the sleep timer choices.
+                .onOpenURL { url in if SleepLink.opensSleepChoices(url) { model.showSleepOptions = true } }
                 .task {
                     guard !AppInfo.isRunningTests else { return }
                     model.refreshOrdering()

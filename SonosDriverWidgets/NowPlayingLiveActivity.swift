@@ -166,6 +166,7 @@ private struct VolumeRow: View {
             Text("\(state.volume)")
                 .font(.caption.monospacedDigit())
                 .frame(width: 26, alignment: .trailing)
+            SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))

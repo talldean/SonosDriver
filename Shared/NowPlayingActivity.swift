@@ -21,6 +21,8 @@ struct NowPlayingAttributes: ActivityAttributes {
         var volume: Int
         var isMuted: Bool
         var artwork: Data?          // a tiny JPEG thumbnail (Live Activities can't load URLs)
+        /// When the room's sleep timer runs out; nil when none is set (2.10).
+        var sleepEndsAt: Date?
     }
 }
 

@@ -561,7 +561,8 @@ final class AppModel: ObservableObject {
             isShuffling: np.isShuffling,
             volume: np.volume,
             isMuted: np.isMuted,
-            artwork: nil
+            artwork: nil,
+            sleepEndsAt: sleepEndsAt
         )
         let foreground = UIApplication.shared.applicationState == .active
         await liveActivity.update(state, artURL: np.albumArtURL, canStart: (foreground || startLiveActivityInBackground) && np.isPlaying)
@@ -918,7 +919,18 @@ final class AppModel: ObservableObject {
 
     /// When the room's sleep timer runs out; nil when none is set. The timer is the speaker's
     /// own, so one set in the Sonos app shows here too, and it works with the phone locked.
-    @Published private(set) var sleepEndsAt: Date?
+    @Published private(set) var sleepEndsAt: Date? {
+        didSet {
+            // The widget and the Lock Screen show the timer too (2.10).
+            guard sleepEndsAt != oldValue, !AppInfo.isRunningTests else { return }
+            WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget")
+            Task { await syncLiveActivity() }
+        }
+    }
+
+    /// True to bring up the sleep choices: set when the moon on the widget or the Lock Screen
+    /// is tapped (a menu can't be opened from code, so those get the same choices as a dialog).
+    @Published var showSleepOptions = false
 
     /// What's remembered about a timer set here, for the fade and for putting the volume back.
     private var sleepFade: SleepTimer.Fade? = AppInfo.isRunningTests ? nil : SleepTimer.Fade.load() {

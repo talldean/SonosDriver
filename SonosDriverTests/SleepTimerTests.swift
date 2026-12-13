@@ -109,4 +109,33 @@ final class SleepTimerTests: XCTestCase {
         XCTAssertNil(step.fade)
         XCTAssertNil(step.send)
     }
+
+    // MARK: Widget and Lock Screen (2.10)
+
+    func testWidgetReadsWhenTheTimerEnds() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(SleepLink.endsAt(reply: "0:29:58", now: now), now.addingTimeInterval(1798))
+        XCTAssertNil(SleepLink.endsAt(reply: "", now: now))
+        XCTAssertNil(SleepLink.endsAt(reply: "0:00:00", now: now))
+        XCTAssertNil(SleepLink.endsAt(reply: "NOT_IMPLEMENTED", now: now))
+    }
+
+    func testOnlyTheMoonsLinkOpensTheSleepChoices() {
+        XCTAssertTrue(SleepLink.opensSleepChoices(SleepLink.url))
+        XCTAssertFalse(SleepLink.opensSleepChoices(URL(string: "sonosdriver://open")!))
+    }
+
+    func testWidgetRemembersTheTimerBetweenLooks() {
+        let saved = WidgetCache.defaults
+        let suite = "SleepTimerTests.widget"
+        WidgetCache.defaults = UserDefaults(suiteName: suite)!
+        defer { WidgetCache.defaults.removePersistentDomain(forName: suite); WidgetCache.defaults = saved }
+        let ends = Date(timeIntervalSince1970: 1_800_001_800)
+        var np = WidgetNowPlaying(host: "192.168.1.20", room: "Bedroom", title: "KEXP", isPlaying: true)
+        np.sleepEndsAt = ends
+        WidgetCache.save(np)
+        XCTAssertEqual(WidgetCache.load(host: "192.168.1.20")?.0.sleepEndsAt, ends)
+        // A button press keeps it.
+        XCTAssertEqual(np.predicted(after: .playPause)?.sleepEndsAt, ends)
+    }
 }

@@ -19,6 +19,7 @@ struct WidgetNowPlaying {
     var artwork: UIImage?
     var problem: String?     // shown instead of a title when the speakers can't be reached
     var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
+    var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
     var isShuffling: Bool { PlayMode.shuffles(playMode) }
@@ -84,6 +85,7 @@ enum WidgetCache {
         var artwork: Data?
         var heldUntil: Date?
         var canSkipForward: Bool?   // 1.98; missing in what older builds saved
+        var sleepEndsAt: Date?      // 2.10
     }
 
     /// The widget extension's own UserDefaults; tests swap in a scratch suite.
@@ -94,7 +96,7 @@ enum WidgetCache {
         let stored = Stored(host: np.host, room: np.room, title: np.title, subtitle: np.subtitle, playMode: np.playMode,
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
                             artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
-                            canSkipForward: np.canSkipForward)
+                            canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt)
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
 
@@ -106,6 +108,7 @@ enum WidgetCache {
                                   isQueue: s.isQueue, playMode: s.playMode, volume: s.volume, isMuted: s.isMuted,
                                   artwork: s.artwork.flatMap(UIImage.init(data:)))
         np.canSkipForward = s.canSkipForward ?? s.isQueue
+        np.sleepEndsAt = s.sleepEndsAt
         return (np, s.heldUntil)
     }
 
