@@ -6,6 +6,15 @@ import UIKit
 
 // MARK: What the widget shows
 
+/// Another room on the system, for the Large and Extra Large widgets' "Other Rooms" list (2.27).
+struct WidgetRoom: Codable, Identifiable, Equatable {
+    var host: String       // the group's main speaker, which its play/pause button talks to
+    var name: String
+    var title: String      // what it's playing; empty when nothing is loaded
+    var isPlaying: Bool
+    var id: String { host }
+}
+
 struct WidgetNowPlaying {
     var host = ""            // the group coordinator the buttons talk to
     var room = ""
@@ -20,6 +29,7 @@ struct WidgetNowPlaying {
     var problem: String?     // shown instead of a title when the speakers can't be reached
     var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
     var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
+    var others: [WidgetRoom] = []   // the other rooms; filled only for the Large and Extra Large widgets
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
     var isShuffling: Bool { PlayMode.shuffles(playMode) }
@@ -86,6 +96,7 @@ enum WidgetCache {
         var heldUntil: Date?
         var canSkipForward: Bool?   // 1.98; missing in what older builds saved
         var sleepEndsAt: Date?      // 2.10
+        var others: [WidgetRoom]?   // 2.27
     }
 
     /// The widget extension's own UserDefaults; tests swap in a scratch suite.
@@ -96,7 +107,8 @@ enum WidgetCache {
         let stored = Stored(host: np.host, room: np.room, title: np.title, subtitle: np.subtitle, playMode: np.playMode,
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
                             artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
-                            canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt)
+                            canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt,
+                            others: np.others.isEmpty ? nil : np.others)
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
 
@@ -109,6 +121,7 @@ enum WidgetCache {
                                   artwork: s.artwork.flatMap(UIImage.init(data:)))
         np.canSkipForward = s.canSkipForward ?? s.isQueue
         np.sleepEndsAt = s.sleepEndsAt
+        np.others = s.others ?? []
         return (np, s.heldUntil)
     }
 
