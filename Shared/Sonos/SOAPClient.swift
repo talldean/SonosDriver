@@ -59,7 +59,9 @@ enum SonosError: LocalizedError {
 struct SOAPClient {
     let host: String  // e.g. "192.168.1.20"
 
-    private static let session: URLSession = {
+    /// Every request to a speaker goes through this. The app never changes it. Tests swap in a
+    /// session with their own URLProtocol to capture requests in memory, and put it back after.
+    static var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 6
         config.waitsForConnectivity = false
