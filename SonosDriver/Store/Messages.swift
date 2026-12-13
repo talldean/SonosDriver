@@ -31,16 +31,19 @@ enum Messages {
         case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
         case siriPlaying = "siri.playing", siriNoSpeakers = "siri.noSpeakers"
         case siriNotFound = "siri.notFound", siriSpeakerGone = "siri.speakerGone", siriCouldNotPlay = "siri.couldNotPlay"
+        case siriPlayingGenre = "siri.playingGenre", siriNextTrack = "siri.nextTrack", siriNothingPlaying = "siri.nothingPlaying"
+        case siriNoFavorites = "siri.noFavorites"
     }
 
-    /// The text for a message, with {room}, {group}, {channel}, {service}, {time}, {device}
+    /// The text for a message, with {room}, {group}, {channel}, {genre}, {service}, {time}, {device}
     /// and {error} filled in.
-    static func text(_ key: Key, room: String = "", group: String = "", channel: String = "", service: String = "",
-                     time: String = "", device: String = "", error: String = "") -> String {
+    static func text(_ key: Key, room: String = "", group: String = "", channel: String = "", genre: String = "",
+                     service: String = "", time: String = "", device: String = "", error: String = "") -> String {
         let raw = all[key.rawValue] ?? key.rawValue   // a missing entry shows its name, so it's easy to spot
         return raw.replacingOccurrences(of: "{room}", with: room)
             .replacingOccurrences(of: "{group}", with: group)
             .replacingOccurrences(of: "{channel}", with: channel)
+            .replacingOccurrences(of: "{genre}", with: genre)
             .replacingOccurrences(of: "{service}", with: service)
             .replacingOccurrences(of: "{time}", with: time)
             .replacingOccurrences(of: "{device}", with: device)

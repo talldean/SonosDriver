@@ -3,7 +3,7 @@
 # Every error message the app shows, in one place. To change one:
 #   1. Edit the text under its [name] below. Keep the [name] line itself as it is.
 #   2. Text can run over several lines; a blank line inside it stays a blank line.
-#   3. Words in braces are filled in by the app: {room}, {group}, {channel}, {service},
+#   3. Words in braces are filled in by the app: {room}, {group}, {channel}, {genre}, {service},
 #      and for iCloud sync {time}, {device}, {error}.
 #   4. Push, then deploy. The phone shows the new text after the next install.
 # Lines starting with # are notes and are ignored.
@@ -236,3 +236,15 @@ I couldn't find {room}.
 
 [siri.couldNotPlay]
 I couldn't play {channel} on {room}. Open Sonos Driver to see why.
+
+[siri.playingGenre]
+Playing {genre} on {room}.
+
+[siri.nextTrack]
+Skipping to the next track on {room}.
+
+[siri.nothingPlaying]
+Nothing is playing on {room}.
+
+[siri.noFavorites]
+You don't have any favorite Channels to skip to yet.
