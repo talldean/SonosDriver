@@ -236,19 +236,10 @@ private struct NowPlayingWidgetView: View {
                     // Shuffle is medium only; the small widget has no room for it.
                     if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
                     if state.isQueue, !state.host.isEmpty { repeatButton }
-                    // Medium: the Lock Screen's refresh button too.
-                    if family != .systemSmall {
-                        // While a sleep timer runs, the orange moon takes refresh's place (Dean, 2.11).
-                        if SleepIndicator.isOn(state.sleepEndsAt) {
-                            SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
-                        } else {
-                            Button(intent: WidgetControlIntent(.refresh, host: state.host)) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.body.weight(.semibold))
-                                    .frame(width: 30, height: 30)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                                        if family != .systemSmall {
+                        // An orange moon while a sleep timer runs. No refresh button (Dean, 2.13): keeping the
+                        // widget fresh waits for App Groups.
+                        SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
                     }
                 }
             }
