@@ -11,6 +11,8 @@ struct HomeView: View {
     @State private var hiddenSettings: SettingsFocus?
     /// Compact height means landscape on iPhone: the room name moves into the top bar to save a row.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Settings › Accessibility › Motion › Reduce Motion: no lift-and-tilt on shuffle (Dean, 2.17).
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var isLandscape: Bool { verticalSizeClass == .compact }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
@@ -314,6 +316,13 @@ struct HomeView: View {
     /// Shuffle on/off: the cards lift and tilt, slide to their new places, then settle.
     private func toggleShuffle() {
         guard !shuffling else { return }
+        if reduceMotion {
+            // Reduce Motion: the rows just fade to their new order. Nothing lifts, tilts or slides.
+            withAnimation(.easeInOut(duration: 0.25)) {
+                shuffleSeed = shuffleSeed == nil ? UInt64.random(in: 1...UInt64.max) : nil
+            }
+            return
+        }
         Task { @MainActor in
             withAnimation(.easeOut(duration: 0.15)) { shuffling = true }
             try? await Task.sleep(for: .milliseconds(150))
@@ -347,6 +356,10 @@ struct HomeView: View {
             .padding(.horizontal)
             .padding(.vertical, shuffleEffect ? 6 : 0)   // room for the lift and shadow
         }
+        // Reduce Motion: a new seed makes this a new row, so the old one fades out and the new
+        // one fades in, instead of each card sliding to its new place.
+        .id(shuffleEffect && reduceMotion ? shuffleSeed : nil)
+        .transition(.opacity)
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
