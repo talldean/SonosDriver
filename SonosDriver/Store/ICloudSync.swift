@@ -23,12 +23,32 @@ final class ICloudSync: ObservableObject {
     @Published var isOn: Bool = UserDefaults.standard.object(forKey: ICloudSync.enabledKey) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(isOn, forKey: Self.enabledKey)
-            if isOn { startWatching(); requestSync() } else { stopWatching(); status = "" }
+            if isOn { startWatching(); requestSync() } else { stopWatching(); status = ""; isLoadingFromICloud = false }
         }
     }
 
     /// The line under the switch: "Last synced 9:14 AM from Dean's iPad", or what went wrong.
     @Published private(set) var status = ""
+
+    /// True while a device's first sync is bringing its data down from iCloud: a new install
+    /// or the launch after Reset App, when iCloud already has a file for this Sonos system
+    /// (Dean, 2.54). The main screen shows "Loading data from iCloud…" while it's true.
+    @Published private(set) var isLoadingFromICloud = false
+    /// The banner stays up at least this long, so it can be read when iCloud answers at once.
+    private static let shortestBanner: Duration = .milliseconds(1500)
+
+    /// What the last sync did, in plain words, for Settings › Diagnostics.
+    private(set) var lastRunNote = "hasn't run since the app opened"
+
+    /// The lines for Settings › Diagnostics.
+    var diagnostics: String {
+        let system = Household.current
+        return [
+            "iCloud sync: \(isOn ? "on" : "off")" + (status.isEmpty ? "" : " · \(status)"),
+            "iCloud file: " + (system.isEmpty ? "none yet (no Sonos system seen)" : SyncFile.fileName(for: system)),
+            "Last sync: \(lastRunNote)",
+        ].joined(separator: "\n")
+    }
 
     /// True while the "iCloud Storage Is Full" popup should be up (ContentView shows it).
     @Published var showFullWarning = false
@@ -106,13 +126,41 @@ final class ICloudSync: ObservableObject {
                             playLog: SyncFile.mergeLogs(here.playLog, [], cleared: cleared),
                             weatherLog: SyncFile.mergeLogs(here.weatherLog, [], cleared: cleared))
         let firstSync = SyncedSettings.isFirstSync
+        // A first sync with a file already in iCloud: say so while it loads.
+        let bannerStart = ContinuousClock.now
+        if firstSync, !isLoadingFromICloud {
+            isLoadingFromICloud = await Task.detached(priority: .utility) { Self.hasCloudFile(household: household) }.value
+        }
         let outcome = await Task.detached(priority: .utility) {
             Self.exchange(mine, household: household, firstSync: firstSync)
         }.value
 
         // The app moved to another Sonos system while iCloud was busy: this answer belongs to
         // the old one. Drop it and sync the new system instead.
-        guard Household.current == household else { again = true; return }
+        guard Household.current == household else { isLoadingFromICloud = false; again = true; return }
+
+        // The banner comes down once the data is in (or iCloud can't give it). While the file
+        // is still downloading it stays up; the next sync, when iCloud has it, takes it down.
+        defer {
+            if isLoadingFromICloud, !outcome.isDownloading {
+                let shown = ContinuousClock.now - bannerStart
+                Task { [weak self] in
+                    if shown < Self.shortestBanner { try? await Task.sleep(for: Self.shortestBanner - shown) }
+                    self?.isLoadingFromICloud = false
+                }
+            }
+        }
+
+        let stamp = Self.time(Date()) + (firstSync ? " · first sync on this device" : "")
+        switch outcome {
+        case .unavailable: lastRunNote = "\(stamp) · no iCloud container (iCloud Drive off, or not signed in)"
+        case .downloading: lastRunNote = "\(stamp) · the file is in iCloud but not downloaded yet"
+        case .failed(let message): lastRunNote = "\(stamp) · failed: \(message)"
+        case .synced(let merged, let wrote, let iCloudFull):
+            lastRunNote = "\(stamp) · \(mine.library.listens.count) Channels here, \(merged.library.listens.count) after merging"
+                + " · \(wrote ? "saved to iCloud" : "iCloud already matched")"
+                + " · file last saved by \(merged.savedBy)" + (iCloudFull ? " · iCloud storage full" : "")
+        }
 
         switch outcome {
         case .unavailable:
@@ -140,6 +188,8 @@ final class ICloudSync: ObservableObject {
         /// is true when iCloud has refused to upload the file for lack of space: it's saved on
         /// this device, but other devices won't see it until there's room.
         case synced(SyncFile, wrote: Bool, iCloudFull: Bool)
+
+        var isDownloading: Bool { if case .downloading = self { return true } else { return false } }
     }
 
     /// Reads iCloud's copy, merges ours in, and writes the result back if it differs.
@@ -188,6 +238,14 @@ final class ICloudSync: ObservableObject {
 
     // iCloud Drive › Sonos Driver is the app's iCloud folder; Info.plist NSUbiquitousContainers
     // names it "Sonos Driver" in the Files app. No container when iCloud Drive is off or not entitled.
+
+    /// True when iCloud already holds a sync file for this Sonos system, downloaded or not.
+    nonisolated static func hasCloudFile(household: String) -> Bool {
+        guard let folder = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+            .appendingPathComponent("Documents") else { return false }
+        let file = folder.appendingPathComponent(SyncFile.fileName(for: household))
+        return FileManager.default.fileExists(atPath: file.path) || isCloudOnly(file)
+    }
 
     /// True when iCloud says it couldn't upload the file because the account is out of space.
     /// iCloud reports this a little after a save, so it shows from the next sync on.

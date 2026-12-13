@@ -161,6 +161,11 @@ Keeps all of your settings and suggestions in iCloud, so that favorites, genres,
 [sync.lastSynced]
 Last synced {time} from {device}
 
+# The banner on the main screen the first time the app opens (or after Reset App) when
+# iCloud already has your data. It goes away when everything is in.
+[sync.loading]
+Loading data from iCloud…
+
 [sync.downloading]
 Downloading from iCloud…
 

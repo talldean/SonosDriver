@@ -47,6 +47,7 @@ struct SettingsView: View {
         parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         parts.append("Start-up room: \(model.startRoomNote)")
+        parts.append(ICloudSync.shared.diagnostics)
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
@@ -285,6 +286,11 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Start-up room").font(.caption).foregroundStyle(.secondary)
                             Text(model.startRoomNote).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                        // What iCloud sync last did (2.54), to tell "nothing in iCloud" from "couldn't reach it".
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("iCloud").font(.caption).foregroundStyle(.secondary)
+                            Text(sync.diagnostics).font(.caption.monospaced()).textSelection(.enabled)
                         }
                         // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
                         VStack(alignment: .leading, spacing: 2) {
