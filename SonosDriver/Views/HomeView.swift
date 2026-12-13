@@ -158,7 +158,7 @@ struct HomeView: View {
             } label: {
                 Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
             }
-            if model.hasTuneIn {   // only where this system has TuneIn (Dean, 2.86)
+            if model.libraryHasTuneIn {   // once a TuneIn Channel has been imported (Dean, 2.87)
                 Button { showTuneInSearch = true } label: {
                     Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
                 }
@@ -188,7 +188,7 @@ struct HomeView: View {
         } description: {
             Text("Add channels from TuneIn and YouTube Music. The app learns what you play and when, and suggests it next time.")
         } actions: {
-            if model.hasTuneIn {
+            if model.libraryHasTuneIn {
                 Button("Find a TuneIn Channel") { showTuneInSearch = true }
                     .buttonStyle(.borderedProminent)
             }

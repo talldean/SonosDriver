@@ -50,8 +50,11 @@ final class AppModel: ObservableObject {
     /// screen is filtered by it, so the remembered sections don't need it in their keys; it only
     /// hides the ways to find TuneIn Channels and stops a TuneIn Channel from playing.
     var tuneInPresence: (hasTuneIn: Bool, reason: String) {
-        TuneInPresence.current(library: { library.listens.contains { TuneInPresence.isTuneIn($0.uri) } })
+        TuneInPresence.current(library: { libraryHasTuneIn })
     }
+    /// At least one TuneIn Channel is in this system's library. Dean (2.87): "In the + menu,
+    /// hide 'find a tunein channel' until they have imported at least one tunein channel."
+    var libraryHasTuneIn: Bool { library.listens.contains { TuneInPresence.isTuneIn($0.uri) } }
     var hasTuneIn: Bool { tuneInPresence.hasTuneIn }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
