@@ -262,8 +262,11 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.horizontal)
         }
+        // The row ends at the screen margin on both sides, in line with the Source track above
+        // (Dean, 2.15), rather than running off the right edge. Rounded ends match the chips.
+        .clipShape(Capsule())
+        .padding(.horizontal)
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
