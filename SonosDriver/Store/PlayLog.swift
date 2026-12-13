@@ -101,16 +101,46 @@ struct PlayLog {
     private var quietUntil: [String: Date] = [:]
     private var hint: (surface: PlayLogEntry.Surface, until: Date)?
     private var lastSaved = Date.distantPast
+    /// Lines changed since the last save. A save adds just these to the end of the file, so
+    /// it costs the same on a long log as on a short one (2.91, code-health finding 6).
+    private var dirty: Set<UUID> = []
+    /// The newest line this log started itself (not one loaded or merged in), so the app can
+    /// fetch its weather without comparing against a copy of the whole log.
+    private(set) var newestStartedID: UUID?
 
     /// fileURL nil keeps the log in memory only (tests).
     init(fileURL: URL?, now: Date = Date()) {
         self.fileURL = fileURL
-        if let fileURL, let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([PlayLogEntry].self, from: data) {
-            entries = decoded
-        }
+        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return }
+        let read = Self.read(data)
+        entries = read.entries
         prune(now: now)
+        // Tidy once at launch: an old one-array file, lines changed many times, or lines
+        // pruned away. Afterwards the file has one line per entry again.
+        if read.oldFormat || read.lines > entries.count { rewrite(now) } else { save(now) }
     }
+
+    /// The file is one JSON entry per line; a line changed later is written again further down,
+    /// and the last line for an ID wins. A torn line (the app killed mid-write) is skipped.
+    /// Files from before 2.91 are one JSON array; they're read as that and rewritten once.
+    static func read(_ data: Data) -> (entries: [PlayLogEntry], lines: Int, oldFormat: Bool) {
+        let decoder = JSONDecoder()
+        if data.first(where: { !Self.isSpace($0) }) == UInt8(ascii: "[") {
+            let old = (try? decoder.decode([PlayLogEntry].self, from: data)) ?? []
+            return (old, old.count, true)
+        }
+        var list: [PlayLogEntry] = []
+        var at: [UUID: Int] = [:]
+        var lines = 0
+        for line in data.split(separator: UInt8(ascii: "\n")) where line.contains(where: { !Self.isSpace($0) }) {
+            lines += 1
+            guard let entry = try? decoder.decode(PlayLogEntry.self, from: Data(line)) else { continue }
+            if let i = at[entry.id] { list[i] = entry } else { at[entry.id] = list.count; list.append(entry) }
+        }
+        return (list, lines, false)
+    }
+
+    private static func isSpace(_ byte: UInt8) -> Bool { byte == 32 || byte == 9 || byte == 10 || byte == 13 }
 
     init(entries: [PlayLogEntry]) {
         fileURL = nil
@@ -161,6 +191,7 @@ struct PlayLog {
                 entries[i].confirmed = true
                 entries[i].trackPercent = trackPercent
                 entries[i].onLastTrack = onLastTrack
+                dirty.insert(entries[i].id)
                 if now.timeIntervalSince(lastSaved) > 60 { save(now) }
                 return
             }
@@ -209,10 +240,16 @@ struct PlayLog {
             new[i].stoppedFrom = .outside
             new[i].endIsEstimate = true
         }
+        guard !new.isEmpty else {
+            prune(now: now)
+            save(now)
+            return 0
+        }
         entries = (entries + new).sorted { $0.startedAt < $1.startedAt }
         prune(now: now)
-        save(now)
-        return entries.filter { e in new.contains { $0.id == e.id } }.count
+        rewrite(now)
+        let added = Set(new.map(\.id))
+        return entries.filter { added.contains($0.id) }.count
     }
 
     /// The last few lines as plain text, newest first, for Settings › Diagnostics.
@@ -235,7 +272,7 @@ struct PlayLog {
 
     mutating func clear() {
         entries = []
-        save(Date())
+        rewrite(Date())
     }
 
     /// iCloud sync: another device used "Clear All History and Logs" at `date`, so finished
@@ -243,7 +280,7 @@ struct PlayLog {
     mutating func removeFinished(through date: Date, now: Date = Date()) {
         let before = entries.count
         entries.removeAll { !$0.isOpen && $0.startedAt <= date }
-        if entries.count != before { save(now) }
+        if entries.count != before { rewrite(now) }
     }
 
     private func openIndex(_ room: String) -> Int? {
@@ -258,6 +295,8 @@ struct PlayLog {
             speakers: place.speakers, room: place.room,
             deviceName: place.deviceName, deviceID: place.deviceID, deviceModel: place.deviceModel,
             localIP: place.localIP, lastSeenPlaying: now, confirmed: confirmed))
+        dirty.insert(entries[entries.count - 1].id)
+        newestStartedID = entries[entries.count - 1].id
     }
 
     private mutating func close(_ i: Int, _ reason: PlayLogEntry.StopReason, from surface: PlayLogEntry.Surface, at now: Date) {
@@ -271,12 +310,63 @@ struct PlayLog {
         if asleep { entries[i].endIsEstimate = true }
         if entries[i].stopReason == .finished || entries[i].kind == "station" { entries[i].trackPercent = nil }
         entries[i].onLastTrack = nil
+        dirty.insert(entries[i].id)
     }
 
+    /// Adds the changed lines to the end of the file, on the spot (no rewrite of the rest).
+    /// Lines pruned away stay in the file until the next launch tidies it.
     private mutating func save(_ now: Date) {
         lastSaved = now
-        guard let fileURL, let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        guard let fileURL else { dirty = []; return }
+        guard !dirty.isEmpty else { return }
+        let changed = entries.filter { dirty.contains($0.id) }
+        guard let data = Self.lines(changed) else { return }
+        if Self.append(data, to: fileURL) { dirty = [] }
+    }
+
+    /// Writes the whole file again, one line per entry: at the launch tidy, a merge that added
+    /// lines, a clear, and a clear from another device.
+    private mutating func rewrite(_ now: Date) {
+        lastSaved = now
+        guard let fileURL else { dirty = []; return }
+        guard let data = Self.lines(entries) else { return }
+        if (try? data.write(to: fileURL, options: .atomic)) != nil { dirty = [] }
+    }
+
+    /// One JSON object per line. JSONEncoder (not pretty-printed) never puts a raw newline
+    /// inside one: newlines in text are escaped.
+    private static func lines(_ list: [PlayLogEntry]) -> Data? {
+        let encoder = JSONEncoder()
+        var data = Data()
+        for entry in list {
+            guard let line = try? encoder.encode(entry) else { return nil }
+            data.append(line)
+            data.append(UInt8(ascii: "\n"))
+        }
+        return data
+    }
+
+    private static func append(_ data: Data, to url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let handle = try? FileHandle(forUpdating: url) else {
+            return (try? data.write(to: url, options: .atomic)) != nil
+        }
+        defer { try? handle.close() }
+        do {
+            var out = data
+            // A line torn by a kill mid-write has no newline after it: start on a fresh line,
+            // so only the torn line is lost and not this one too.
+            let end = try handle.seekToEnd()
+            if end > 0 {
+                try handle.seek(toOffset: end - 1)
+                if try handle.read(upToCount: 1) != Data([UInt8(ascii: "\n")]) { out.insert(UInt8(ascii: "\n"), at: 0) }
+                try handle.seekToEnd()
+            }
+            try handle.write(contentsOf: out)
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: Export

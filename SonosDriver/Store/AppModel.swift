@@ -503,12 +503,17 @@ final class AppModel: ObservableObject {
     private(set) var playLog = PlayLog(fileURL: AppInfo.isRunningTests ? nil : PlayLog.defaultURL) {
         didSet {
             // A new line just started (not one restored from a backup): get its weather line.
-            if let line = playLog.entries.last, line.id != oldValue.entries.last?.id,
+            // Never read oldValue here: it makes a copy of the whole log on every change (2.91).
+            guard let id = playLog.newestStartedID, id != weatherAskedFor else { return }
+            weatherAskedFor = id
+            if let line = playLog.entries.last, line.id == id,
                line.isOpen, Date().timeIntervalSince(line.startedAt) < 60 {
                 logWeather(for: line)
             }
         }
     }
+    /// The listening-log line whose weather was last fetched.
+    private var weatherAskedFor: UUID?
 
     /// The weather outside for every listening-log line (Dean, 2.01): same timestamp, its own file.
     private(set) var weatherLog = WeatherLog(fileURL: AppInfo.isRunningTests ? nil : WeatherLog.defaultURL)
