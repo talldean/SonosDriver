@@ -1,9 +1,25 @@
+import MessageUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Sections Settings can open straight to (from the home screen's "hidden" line).
+struct SettingsFocus: Equatable {
+    var sources = false
+    var genres = false
+}
+
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    /// Opens with these sections unfolded and scrolled into view.
+    var focus: SettingsFocus?
+
+    init(focus: SettingsFocus? = nil) { self.focus = focus }
     // Sections that fold shut (Dean, 1.40). Start folded; remembered between visits.
+    @State private var reportingProblem = false
+    @State private var noMail = false
+    @State private var shareFile: URL?
+    /// The last report link handed to iOS, shown in Diagnostics (to see why a wrong app opened).
+    @State private var lastReportLink = ""
     @AppStorage("settingsOpen.speakers") private var speakersOpen = false
     @AppStorage("settingsOpen.sources") private var sourcesOpen = false
     @AppStorage("settingsOpen.genres") private var genresOpen = false
@@ -30,6 +46,8 @@ struct SettingsView: View {
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
+        parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
+                     + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
@@ -37,6 +55,8 @@ struct SettingsView: View {
         if !model.lastErrorDetail.isEmpty { parts.append("Last error:\n" + model.lastErrorDetail) }
         let playing = model.nowPlaying.raw.map { "\($0.0): \($0.1.isEmpty ? "—" : $0.1)" }
         if !playing.isEmpty { parts.append("Now playing:\n" + playing.joined(separator: "\n")) }
+        let log = model.playLog.recentLines(10)
+        if !log.isEmpty { parts.append("Listening log (last \(log.count), newest first):\n" + log.joined(separator: "\n")) }
         return parts.joined(separator: "\n\n")
     }
 
@@ -55,6 +75,22 @@ struct SettingsView: View {
                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func reportProblem() {
+        let details = ProblemReport.details(model: model, diagnostics: diagnosticsText)
+        if MFMailComposeViewController.canSendMail() { reportingProblem = true; return }
+        guard let link = ProblemReport.mailtoURL(details: details) else { shareOrGiveUp(details); return }
+        lastReportLink = link.absoluteString
+        UIApplication.shared.open(link) { opened in
+            if !opened { shareOrGiveUp(details) }
+        }
+    }
+
+    /// No mail app took it: offer the diagnostics file in the Share sheet. The alert shows only
+    /// if even that can't be made.
+    private func shareOrGiveUp(_ details: String) {
+        if let file = ProblemReport.file(details: details) { shareFile = file } else { noMail = true }
     }
 
     /// A section header that folds its section open and shut, with a turning chevron.
@@ -77,6 +113,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section("Appearance") {
                     Picker("Appearance", selection: $appearance) {
@@ -87,14 +124,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // With no speakers found, the search button shows even while folded shut.
-                    if speakersOpen || model.groups.isEmpty {
+                    if speakersOpen {
                         ForEach(model.allPlayers) { player in
                             LabeledContent(player.name, value: player.host)
-                        }
-                        Button("Search for More Speakers") {
-                            dismiss()
-                            Task { await model.connect() }
                         }
                     }
                 } header: {
@@ -119,7 +151,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    foldHeader("Sources", isOpen: $sourcesOpen)
+                    foldHeader("Sources", isOpen: $sourcesOpen).id("sources")
                 } footer: {
                     if sourcesOpen { Text("Turning off a Source hides it everywhere until you turn it back on here.") }
                 }
@@ -142,7 +174,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    foldHeader("Genres", isOpen: $genresOpen)
+                    foldHeader("Genres", isOpen: $genresOpen).id("genres")
                 } footer: {
                     if genresOpen { Text("Turning off a Genre hides it everywhere until you turn it back on here.") }
                 }
@@ -175,16 +207,16 @@ struct SettingsView: View {
                             exportingBackup = true
                         }
                     }
-                    .font(.footnote)
+                    .accentRowButton()
                     Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
                         importingBackup = true
                     }
-                    .font(.footnote)
+                    .accentRowButton()
                     if let backupResult {
                         Text(backupResult).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("iCloud")
+                    Text("iCloud and Backup")
                 } footer: {
                     Text(Messages.text(.syncFooter))
                 }
@@ -210,10 +242,29 @@ struct SettingsView: View {
                         confirmReload = true
                     }
                     .disabled(reloading || model.connection != .connected)
-                    Button("Clear Recent History") {
+                    Button("Clear All History and Logs") {
                         confirmClearHistory = true
                     }
                     .disabled(reloading)
+                }
+
+                // Report a Problem, just above Diagnostics (Dean, 1.53). Apple Mail if it's set up,
+                // else the default mail app through a mailto link, else the Share sheet (1.54).
+                Section {
+                    Button(Messages.text(.reportProblem), systemImage: "envelope") { reportProblem() }
+                        .accentRowButton()
+                }
+                .sheet(isPresented: $reportingProblem) {
+                    ReportProblemMail(details: ProblemReport.details(model: model, diagnostics: diagnosticsText))
+                        .ignoresSafeArea()
+                }
+                .sheet(isPresented: Binding(get: { shareFile != nil }, set: { if !$0 { shareFile = nil } })) {
+                    if let shareFile { ShareSheet(items: [shareFile]) }
+                }
+                .alert(Messages.text(.reportNoMailTitle), isPresented: $noMail) {
+                    Button(Messages.text(.ok), role: .cancel) {}
+                } message: {
+                    Text(Messages.text(.reportNoMailBody))
                 }
 
                 Section {
@@ -231,6 +282,22 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
+                            Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
+                                .font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                        // The listening log (1.95): on this phone only, a year at most.
+                        LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
+                        ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
+                            Label("Export Listening Log", systemImage: "square.and.arrow.up")
+                        }
+                        .accentRowButton()
+                        ShareLink(item: WeatherLogFile(log: model.weatherLog), preview: SharePreview("Sonos Driver Weather Log")) {
+                            Label("Export Weather Log", systemImage: "cloud.sun")
+                        }
+                        .accentRowButton()
                         #if DEBUG   // developer builds only (deploy.sh builds Debug); never TestFlight or the App Store
                         Menu {
                             ForEach(AppModel.ErrorPreview.allCases) { kind in
@@ -246,7 +313,21 @@ struct SettingsView: View {
                         } label: {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
                         }
+                        .accentRowButton()
                         #endif
+                        if !lastReportLink.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last report link").font(.caption).foregroundStyle(.secondary)
+                                Text(String(lastReportLink.prefix(160))).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
+                        if !model.playLog.entries.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Listening log, last 10").font(.caption).foregroundStyle(.secondary)
+                                Text(model.playLog.recentLines(10).joined(separator: "\n"))
+                                    .font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
                         if !model.lastErrorDetail.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last error").font(.caption).foregroundStyle(.secondary)
@@ -277,6 +358,15 @@ struct SettingsView: View {
                     foldHeader("Diagnostics", isOpen: $diagnosticsOpen)
                 }
             }
+            .task {
+                // Came from the home screen's "hidden" line: open those sections and show them.
+                guard let focus else { return }
+                if focus.sources { sourcesOpen = true }
+                if focus.genres { genresOpen = true }
+                try? await Task.sleep(for: .milliseconds(350))   // after the sheet has slid up
+                withAnimation { proxy.scrollTo(focus.sources ? "sources" : "genres", anchor: .top) }
+            }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -295,14 +385,14 @@ struct SettingsView: View {
         } message: {
             Text("This removes all favorite channels that came from Sonos Favorites, then reloads fresh from Sonos Favorites.\n\nGenres that you set or were improved after loading will be lost.\n\nFavorites that you added directly in SonosDriver will be kept.\n\nYour play history will be kept.")
         }
-        .alert("Clear Recent History?", isPresented: $confirmClearHistory) {
+        .alert("Clear All History and Logs?", isPresented: $confirmClearHistory) {
             Button("Clear", role: .destructive) {
-                model.clearPlayHistory()
-                reloadResult = "Recent history cleared."
+                model.clearHistoryAndLogs()
+                reloadResult = "History and logs cleared."
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nYour favorite channels and their genres will be kept.")
+            Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nIt also erases the listening log and the weather log.\n\nThis applies to every Sonos system this phone has used.\n\nYour favorite channels and their genres will be kept.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },
@@ -325,5 +415,20 @@ struct SettingsView: View {
             reloadResult = count.map { "Reloaded from Sonos Favorites. You now have \($0) favorite channels." + note }
                 ?? "Couldn't read Sonos Favorites, so nothing was changed."
         }
+    }
+}
+
+extension View {
+    /// The app's look for a button that is a row in a list: all accent color (orange), icon and
+    /// words alike, gray when it can't be used. A list row with an icon otherwise colors only
+    /// the icon. Put it before `.disabled`. Destructive rows stay red and don't use this.
+    func accentRowButton() -> some View { modifier(AccentRowButton()) }
+}
+
+private struct AccentRowButton: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
     }
 }

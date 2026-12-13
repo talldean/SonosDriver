@@ -8,7 +8,8 @@ enum Messages {
         case wifiTitle = "wifi.title", wifiBody = "wifi.body"
         case localNetworkTitle = "localNetwork.title", localNetworkBody = "localNetwork.body"
         case bannerCantReach = "banner.cantReach"
-        case noteRegrouped = "note.regrouped", noteRoomGone = "note.roomGone"
+        case noteRegrouped = "note.regrouped", noteRoomGone = "note.roomGone", noteSkipLimit = "note.skipLimit"
+        case noteSystemSwitched = "note.systemSwitched", noteBackupOtherSystem = "note.backupOtherSystem"
         case signInTitle = "signIn.title", signInBody = "signIn.body"
         case alertTitle = "alert.title"
         case errorUnreachable = "error.unreachable", errorSignIn = "error.signIn"
@@ -17,11 +18,15 @@ enum Messages {
         case tuneInTitle = "tuneIn.title", tuneInBody = "tuneIn.body"
         case wontPlayTitle = "wontPlay.title", wontPlayArtist = "wontPlay.artist"
         case wontPlayShutDown = "wontPlay.shutDown", wontPlayOther = "wontPlay.other"
+        case wontPlaySpotifyFree = "wontPlay.spotifyFree"
+        case hideSpotify = "button.hideSpotify", clearSpotifyFavorites = "button.clearSpotifyFavorites"
         case tryAgain = "button.tryAgain", openSettings = "button.openSettings", retry = "button.retry"
         case openSonosApp = "button.openSonosApp", cancel = "button.cancel", ok = "button.ok"
         case notNow = "button.notNow", remove = "button.remove", keep = "button.keep"
         case syncToggle = "sync.toggle", syncFooter = "sync.footer", syncLastSynced = "sync.lastSynced"
         case syncDownloading = "sync.downloading", syncUnavailable = "sync.unavailable", syncFailed = "sync.failed"
+        case reportProblem = "button.reportProblem", reportSubject = "report.subject", reportBody = "report.body"
+        case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
     }
 
     /// The text for a message, with {room}, {group}, {channel}, {service}, {time}, {device}

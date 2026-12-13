@@ -44,6 +44,29 @@ struct SonosController {
                                                                  [("InstanceID", "0"), ("NewPlayMode", mode)])
     }
 
+    // MARK: Sleep timer
+
+    /// Seconds left on the group's own sleep timer; nil when none is set.
+    static func sleepTimerRemaining(_ group: SonosGroup) async throws -> Int? {
+        let reply = try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "GetRemainingSleepTimerDuration", [("InstanceID", "0")])
+        return SleepTimer.remaining(reply["RemainingSleepTimerDuration"] ?? "")
+    }
+
+    /// Sets the group's sleep timer: the speaker pauses itself when it runs out. nil turns it off.
+    static func setSleepTimer(_ group: SonosGroup, seconds: Int?) async throws {
+        try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "ConfigureSleepTimer",
+                  [("InstanceID", "0"), ("NewSleepTimerDuration", seconds.map(SleepTimer.clock) ?? "")])
+    }
+
+    /// Seconds until the current track ends; nil for radio.
+    static func secondsLeftInTrack(_ group: SonosGroup) async throws -> Int? {
+        let position = try await SOAPClient(host: group.coordinator.host)
+            .call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+        return SleepTimer.secondsLeft(position: position["RelTime"] ?? "", duration: position["TrackDuration"] ?? "")
+    }
+
     // MARK: Volume (whole group)
 
     static func groupVolume(_ group: SonosGroup) async throws -> (Int, Bool) {
@@ -98,52 +121,10 @@ struct SonosController {
         let client = SOAPClient(host: group.coordinator.host)
         let transport = try await client.call(.avTransport, "GetTransportInfo", [("InstanceID", "0")])
         let position = try await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
-
-        var np = NowPlaying()
-        np.state = PlaybackState(rawValue: transport["CurrentTransportState"] ?? "") ?? .unknown
-
         let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
-        np.sourceURI = media?["CurrentURI"] ?? ""
-        np.trackURI = position["TrackURI"] ?? ""
-        np.trackCount = Int(media?["NrTracks"] ?? "") ?? 0
-        np.playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
-        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first   // the station / container
-        let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
-        let host = group.coordinator.host
-        let streamContent = track?.streamContent ?? ""
-        np.raw = [
-            ("Source URI", np.sourceURI),
-            ("Source title", source?.title ?? ""),
-            ("Track URI", position["TrackURI"] ?? ""),
-            ("Track title", track?.title ?? ""),
-            ("Track artist", track?.creator ?? ""),
-            ("Track album", track?.album ?? ""),
-            ("Stream content", streamContent),
-            ("Duration", position["TrackDuration"] ?? ""),
-            ("Play mode", np.playMode),
-            ("TuneIn route", lastTuneInRoute),
-        ]
-
-        if np.isStation || !streamContent.isEmpty {
-            // Radio: the top line is always the station's name. Stations push all sorts of things into
-            // the track fields (file names, promo IDs like "bump_sonic_promo"), so only real names are used.
-            let names = [source?.title, track?.title, track?.album].compactMap { $0 }
-            np.title = names.first(where: isDisplayName) ?? "Radio"
-            // Second line: the current song, when the station sends a real one.
-            var songs = [streamContent]
-            if let creator = track?.creator, let title = track?.title,
-               isDisplayName(creator), isDisplayName(title), creator != np.title, title != np.title {
-                songs.append("\(creator) - \(title)")
-            }
-            np.artist = songs.first { isDisplayName($0) && $0 != np.title } ?? ""
-            np.album = ""
-            np.albumArtURL = absoluteURL(source?.albumArtURI ?? track?.albumArtURI, host: host)
-        } else if let track {
-            np.title = isDisplayName(track.title) ? track.title : (source?.title ?? "")
-            np.artist = track.creator ?? ""
-            np.album = track.album ?? ""
-            np.albumArtURL = absoluteURL(track.albumArtURI ?? source?.albumArtURI, host: host)
-        }
+        let playMode = (try? await client.call(.avTransport, "GetTransportSettings", [("InstanceID", "0")]))?["PlayMode"] ?? ""
+        var np = describe(transport: transport, position: position, media: media ?? [:], playMode: playMode,
+                          host: group.coordinator.host)
         if let volume = try? await groupVolume(group) {
             np.volume = volume.0
             np.isMuted = volume.1
@@ -159,6 +140,72 @@ struct SonosController {
         return np
     }
 
+    /// What's playing, worked out from the speaker's replies (GetTransportInfo, GetPositionInfo,
+    /// GetMediaInfo): the title and the lines under it, for a playlist or a radio station.
+    /// Split from the network calls so tests can feed it captured replies.
+    static func describe(transport: [String: String], position: [String: String], media: [String: String],
+                         playMode: String, host: String) -> NowPlaying {
+        var np = NowPlaying()
+        np.state = PlaybackState(rawValue: transport["CurrentTransportState"] ?? "") ?? .unknown
+        np.sourceURI = media["CurrentURI"] ?? ""
+        np.trackURI = position["TrackURI"] ?? ""
+        np.trackCount = Int(media["NrTracks"] ?? "") ?? 0
+        np.playMode = playMode
+        np.trackNumber = Int(position["Track"] ?? "") ?? 0
+        np.trackPercent = NowPlaying.percent(position: position["RelTime"] ?? "", duration: position["TrackDuration"] ?? "")
+        let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first   // the station / container
+        let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
+        let streamContent = track?.streamContent ?? ""
+        np.raw = [
+            ("Source URI", np.sourceURI),
+            ("Source title", source?.title ?? ""),
+            ("Track URI", position["TrackURI"] ?? ""),
+            ("Track title", track?.title ?? ""),
+            ("Track artist", track?.creator ?? ""),
+            ("Track album", track?.album ?? ""),
+            ("Stream content", streamContent),
+            ("Duration", position["TrackDuration"] ?? ""),
+            ("Play mode", np.playMode),
+            ("TuneIn route", lastTuneInRoute),
+        ]
+
+        // The words are worked out in Shared/PlayingText, the same way the widget does.
+        let lines = PlayingText.lines(sourceURI: np.sourceURI, source: source, track: track)
+        np.title = lines.title
+        np.artist = lines.artist
+        np.album = lines.album
+        np.station = lines.station
+        if lines.isRadio {
+            np.albumArtURL = absoluteURL(source?.albumArtURI ?? track?.albumArtURI, host: host)
+        } else if let track {
+            np.albumArtURL = absoluteURL(track.albumArtURI ?? source?.albumArtURI, host: host)
+        }
+        return np
+    }
+
+    /// The ID of the Sonos system this speaker belongs to ("Sonos_abc…"), which every speaker in
+    /// it shares. Asked two ways, since older speakers answer only the second. nil if neither works.
+    static func householdID(via host: String) async -> String? {
+        if let id = try? await SOAPClient(host: host).call(.deviceProperties, "GetHouseholdID")["CurrentHouseholdID"],
+           !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return id.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let url = URL(string: "http://\(host):1400/status/zp") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 4)
+        request.httpMethod = "GET"
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let body = String(data: data, encoding: .utf8) else { return nil }
+        return householdID(inStatusPage: body)
+    }
+
+    /// Reads <HouseholdControlID>Sonos_abc…</HouseholdControlID> out of a speaker's /status/zp page.
+    static func householdID(inStatusPage body: String) -> String? {
+        guard let start = body.range(of: "<HouseholdControlID>"),
+              let end = body.range(of: "</HouseholdControlID>", range: start.upperBound..<body.endIndex) else { return nil }
+        let id = body[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.isEmpty ? nil : id
+    }
+
     // MARK: Sonos Favorites (one-time import source)
 
     static func sonosFavorites(via host: String) async throws -> [Listen] {
@@ -170,6 +217,15 @@ struct SonosController {
             ("RequestedCount", "500"),
             ("SortCriteria", ""),
         ])
+        let read = readFavorites(from: result, host: host)
+        lastSkippedFavorites = read.notes
+        return read.listens
+    }
+
+    /// Turns the speaker's reply to "list Sonos Favorites" into channels, plus the notes shown
+    /// in Settings › Diagnostics: a count line first, then one note per favorite that was
+    /// skipped or needed special handling. Split from the network call so tests can cover it.
+    static func readFavorites(from result: [String: String], host: String) -> (listens: [Listen], notes: [String]) {
         var skipped: [String] = []
         let items = DIDLParser.parse(result["Result"] ?? "")
         // Which account (sn) each service's favorites use, most common first, for artists below.
@@ -209,8 +265,7 @@ struct SonosController {
             return listen
         }
         let total = result["TotalMatches"] ?? "?", returned = result["NumberReturned"] ?? "?"
-        lastSkippedFavorites = ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped
-        return listens
+        return (listens, ["Read \(returned) of \(total) Sonos Favorites (\(listens.count) with a link)"] + skipped)
     }
 
     /// A playable container link for a favorite artist, built from its item ID and account token
@@ -373,21 +428,10 @@ struct SonosController {
 
     /// Whether text is fit to show as a name, rather than an identifier the speaker or station leaked:
     /// URIs, file names ("wrct-hi.mp3"), promo/bumper IDs ("bump_sonic_promo"), Sonos status codes.
-    static func isDisplayName(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty || t.hasPrefix("x-") || t.hasPrefix("ZPSTR_") || t.contains("://") { return false }
-        if looksLikeStreamName(t) { return false }
-        if !t.contains(" ") && t.contains("_") { return false }   // snake_case IDs
-        return true
-    }
+    static func isDisplayName(_ text: String) -> Bool { PlayingText.isDisplayName(text) }
 
     /// True for titles that are really a stream's file name, like "wrct-hi.mp3".
-    static func looksLikeStreamName(_ title: String) -> Bool {
-        let lower = title.lowercased()
-        guard !lower.contains(" ") else { return false }
-        return [".mp3", ".aac", ".m3u", ".m3u8", ".pls", ".ogg", ".flac", ".asx", "/stream", ".aacp"]
-            .contains { lower.hasSuffix($0) || lower.contains($0 + "?") }
-    }
+    static func looksLikeStreamName(_ title: String) -> Bool { PlayingText.looksLikeStreamName(title) }
 
     private static func absoluteURL(_ string: String?, host: String) -> URL? {
         guard let string, !string.isEmpty else { return nil }

@@ -4,9 +4,12 @@ import Foundation
 enum SourceFilter: String, CaseIterable, Identifiable {
     // All first, then alphabetical; the picker shows them in this order.
     case all = "All"
+    case amazonMusic = "Amazon Music"
     case audible = "Audible"
+    case pandora = "Pandora"
     case sonosRadio = "Sonos Radio"
     case soundCloud = "SoundCloud"
+    case spotify = "Spotify"
     case tuneIn = "TuneIn"
     case youTubeMusic = "YouTube Music"
 
@@ -22,7 +25,8 @@ enum SourceFilter: String, CaseIterable, Identifiable {
 
 /// The app's own library of stations and playlists, with play history. Stored on the phone.
 struct LibraryStore {
-    private static let fileURL = URL.documentsDirectory.appendingPathComponent("library.json")
+    /// Each Sonos system has its own library file (see Household).
+    private static var fileURL: URL { URL.documentsDirectory.appendingPathComponent(Household.fileName("library")) }
     private(set) var listens: [Listen] = []
 
     init() {
@@ -36,20 +40,20 @@ struct LibraryStore {
             // 0.68: "podcast" no longer means News & Talk. TuneIn genres saved as News & Talk
             // before then may have come from that word, so those stations ask TuneIn again.
             // 0.98: ask TuneIn again once, to keep its genre name for "why this genre".
-            if !UserDefaults.standard.bool(forKey: "relookedTuneInNames") {
+            if !UserDefaults.standard.bool(forKey: Household.key("relookedTuneInNames")) {
                 for i in listens.indices where listens[i].kind == .station && listens[i].tuneInGenreName == nil {
                     listens[i].tuneInLookedUp = nil
                     changed = true
                 }
-                UserDefaults.standard.set(true, forKey: "relookedTuneInNames")
+                UserDefaults.standard.set(true, forKey: Household.key("relookedTuneInNames"))
             }
-            if !UserDefaults.standard.bool(forKey: "relookedTalkGenres") {
+            if !UserDefaults.standard.bool(forKey: Household.key("relookedTalkGenres")) {
                 for i in listens.indices where listens[i].tuneInGenre == .talk {
                     listens[i].tuneInGenre = nil
                     listens[i].tuneInLookedUp = nil
                     changed = true
                 }
-                UserDefaults.standard.set(true, forKey: "relookedTalkGenres")
+                UserDefaults.standard.set(true, forKey: Household.key("relookedTalkGenres"))
             }
             if changed { save() }
         }
@@ -103,8 +107,8 @@ struct LibraryStore {
 
     /// Genres turned off in Settings › Genres.
     static var disabledGenres: Set<Genre> {
-        get { Set((UserDefaults.standard.stringArray(forKey: "disabledGenres") ?? []).compactMap(Genre.init(rawValue:))) }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "disabledGenres") }
+        get { Set((UserDefaults.standard.stringArray(forKey: Household.key("disabledGenres")) ?? []).compactMap(Genre.init(rawValue:))) }
+        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: Household.key("disabledGenres")) }
     }
 
     /// The genres for Settings › Genres: every genre you have a channel in, plus any you turned
@@ -114,6 +118,21 @@ struct LibraryStore {
         return Genre.pickerOrder.filter(present.contains)
     }
 
+    /// Sources turned off in Settings that have channels, and the same for genres.
+    var hiddenCounts: (sources: Int, genres: Int) {
+        (Set(listens.map(\.service)).intersection(LibraryStore.disabledSources).filter { !$0.isEmpty }.count,
+         Set(listens.map(\.effectiveGenre)).intersection(LibraryStore.disabledGenres).count)
+    }
+
+    /// The home screen's line about them: "2 sources hidden", "1 genre hidden",
+    /// "2 sources and 1 genre hidden". Nil when nothing is hidden.
+    static func hiddenNote(sources: Int, genres: Int) -> String? {
+        var parts: [String] = []
+        if sources > 0 { parts.append(sources == 1 ? "1 source" : "\(sources) sources") }
+        if genres > 0 { parts.append(genres == 1 ? "1 genre" : "\(genres) genres") }
+        return parts.isEmpty ? nil : parts.joined(separator: " and ") + " hidden"
+    }
+
     /// How many channels are in each genre.
     var channelsByGenre: [Genre: Int] {
         listens.reduce(into: [:]) { $0[$1.effectiveGenre, default: 0] += 1 }
@@ -121,8 +140,8 @@ struct LibraryStore {
 
     /// Sources (service names, like "SoundCloud") turned off in Settings › Sources.
     static var disabledSources: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "disabledSources") ?? []) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: "disabledSources") }
+        get { Set(UserDefaults.standard.stringArray(forKey: Household.key("disabledSources")) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: Household.key("disabledSources")) }
     }
 
     /// The sources for Settings › Sources: every source you have at least one channel from, plus
@@ -186,13 +205,23 @@ struct LibraryStore {
     /// Sonos Favorites with repeats dropped: the same item under another account link or flags,
     /// or the same title from the same service. The first one wins.
     static func withoutDuplicates(_ favorites: [Listen]) -> [Listen] {
+        splitDuplicates(favorites).kept
+    }
+
+    /// The same, also giving the repeats that were dropped (an exact copy counts too).
+    static func splitDuplicates(_ favorites: [Listen]) -> (kept: [Listen], dropped: [Listen]) {
         var seen = Set<String>()
-        return favorites.filter { l in
+        var kept: [Listen] = [], dropped: [Listen] = []
+        for l in favorites {
             let keys = [matchKey(of: TuneIn.normalized(l)), "title|" + titleKey(of: l)]
-            if keys.contains(where: seen.contains) { return false }
-            seen.formUnion(keys)
-            return true
+            if keys.contains(where: seen.contains) {
+                dropped.append(l)
+            } else {
+                seen.formUnion(keys)
+                kept.append(l)
+            }
         }
+        return (kept, dropped)
     }
 
     /// Whether the library already has a favorite with this service and title.
@@ -343,8 +372,8 @@ struct LibraryStore {
 
     /// Audible books you removed, so playing one again in the Sonos app doesn't bring it back.
     static var removedAudibleBooks: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "removedAudibleBooks") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "removedAudibleBooks") }
+        get { Set(UserDefaults.standard.stringArray(forKey: Household.key("removedAudibleBooks")) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Household.key("removedAudibleBooks")) }
     }
 
     /// An Audible book seen playing should be added: it's a book, not here yet, and not one you removed.
@@ -519,7 +548,7 @@ struct LibraryStore {
     var syncSnapshot: SyncSnapshot {
         let ledger = SyncLedger.load()
         return SyncSnapshot(listens: listens, modified: ledger.modified, removed: ledger.removed,
-                            historyCleared: ledger.historyCleared)
+                            historyCleared: ledger.historyCleared, logsCleared: ledger.logsCleared)
     }
 
     /// Takes the merged library from a sync as it is. Its change dates come from the merge,
@@ -530,7 +559,7 @@ struct LibraryStore {
             try? data.write(to: Self.fileURL, options: .atomic)
         }
         SyncLedger.save(SyncLedger.State(modified: merged.modified, removed: merged.removed,
-                                         historyCleared: merged.historyCleared))
+                                         historyCleared: merged.historyCleared, logsCleared: merged.logsCleared))
     }
 
     // MARK: Home screen sections
@@ -597,7 +626,8 @@ struct LibraryStore {
             return total + (listen.isFavorite ? 0.05 : 0)
         }
 
-        let pool = listens.filter { genre == nil || $0.effectiveGenre == genre }
+        // Other (Christmas music, say) is only suggested when that genre is the one picked.
+        let pool = listens.filter { genre == nil ? $0.effectiveGenre != .other : $0.effectiveGenre == genre }
         let scored = pool.filter { !inRecent.contains($0.uri) }
             .map { ($0, score($0)) }
             .filter { $0.1 > 0.05 }
@@ -609,6 +639,23 @@ struct LibraryStore {
         let extras = pool.sorted { ($0.isFavorite ? 0 : 1, $0.title) < ($1.isFavorite ? 0 : 1, $1.title) }
             .filter { l in !inRecent.contains(l.uri) && !scored.contains { $0.uri == l.uri } }
         return Array((scored + extras).prefix(8))
+    }
+
+    /// Suggestions for the Large and Extra Large widgets (Dean, 2.29). Call it on the visible
+    /// library, so nothing from a source or genre hidden in Settings is ever suggested.
+    /// With a Source or genre filter set in the app, the first half follow the filter and the
+    /// rest go wider (you may have forgotten the filter is on). With no filter they're simply
+    /// the top suggestions.
+    func widgetSuggestions(source: SourceFilter, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
+        let wide = suggested(now: now)
+        guard source != .all || genre != nil else { return Array(wide.prefix(count)) }
+        let narrow = filtered(by: source).filtered(by: genre).suggested(now: now, genre: genre)
+        var picks = Array(narrow.prefix((count + 1) / 2))
+        // The wider half; then, if that still leaves gaps, more from inside the filter.
+        for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {
+            picks.append(listen)
+        }
+        return picks
     }
 
     /// Genres you actually have something in, in a stable order, for the Suggested chips.
@@ -658,5 +705,43 @@ struct LibraryStore {
 
     private static func byTitle(_ a: Listen, _ b: Listen) -> Bool {
         a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+    }
+}
+
+extension LibraryStore {
+    /// Adds what was read from Sonos Favorites, new ones only. Returns how many were added, how
+    /// many of those still learn their genre from a first play, and a note per favorite saying
+    /// what happened to it (shown in Settings › Diagnostics).
+    mutating func importFavorites(_ favorites: [Listen]) -> (added: Int, awaitingGenre: Int, notes: [String]) {
+        var added = 0, awaitingGenre = 0
+        var notes: [String] = []
+        func note(_ l: Listen, _ outcome: String) {
+            let sid = LibraryStore.queryValue("sid", in: l.uri) ?? "?"
+            notes.append("\(l.title) — \(outcome)\n  sid \(sid), \(l.service), \(l.kind.rawValue)\n  uri: \(l.uri)")
+        }
+        let (unique, repeats) = LibraryStore.splitDuplicates(favorites)
+        for listen in repeats { note(listen, "skipped: saved twice in Sonos Favorites") }
+        for listen in unique {
+            if listen.kind == .other || listen.isDiscontinued { continue }   // already noted when read
+            if let existing = self.listen(listen.uri) {
+                if existing.isFavorite {
+                    note(listen, "already a favorite: \(existing.title) (\(existing.service), \(existing.effectiveGenre.rawValue))")
+                    continue
+                }
+                // Already here from playing it (Recent), but not a favorite yet: make it one,
+                // keeping its history. Before 0.84 these were skipped as "not new".
+                self.upsert(existing, favorite: true, fromSonos: true)
+                note(listen, "promoted: was here from playing it, now a favorite")
+            } else if self.hasFavorite(titled: listen) {
+                note(listen, "already a favorite with the same title and source")
+                continue
+            } else {
+                self.upsert(listen, favorite: true, fromSonos: true)
+                note(listen, "added")
+            }
+            added += 1
+            if listen.learnsGenreFromArtists && listen.kind == .playlist { awaitingGenre += 1 }
+        }
+        return (added, awaitingGenre, notes)
     }
 }

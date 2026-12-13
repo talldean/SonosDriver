@@ -1,13 +1,14 @@
 import Foundation
 import UIKit
 
-/// "Sync and backup via iCloud": one file in iCloud Drive › Sonos Driver that every device
-/// reads, merges with what it has, and writes back.
+/// "Sync and backup via iCloud": one file per Sonos system in iCloud Drive › Sonos Driver that
+/// every device reads, merges with what it has, and writes back. Systems stay fully separate
+/// (see Household): the app only ever syncs the system it's on, with that system's file.
 ///
 /// When it reads: when the app opens, when it comes back from the background (screen wake),
 /// when the switch is turned on, when iCloud says another device changed the file, and on
-/// pull to refresh. When it writes: a couple of seconds after any change here (Channels,
-/// genres, plays, presets, settings), and when the app goes to the background.
+/// pull to refresh, and when the app finds itself on a different Sonos system. When it writes: a couple of seconds after any change here (Channels,
+/// genres, plays, presets, settings, the listening log), and when the app goes to the background.
 /// Every write first reads and merges, so it never throws away another device's changes.
 ///
 /// Needs the iCloud Documents entitlement (paid developer team). Without it, iCloud Drive
@@ -28,9 +29,16 @@ final class ICloudSync: ObservableObject {
     /// The line under the switch: "Last synced 9:14 AM from Dean's iPad", or what went wrong.
     @Published private(set) var status = ""
 
+    /// What this device has for the system in use.
+    struct Local {
+        var library = SyncSnapshot()
+        var playLog: [PlayLogEntry] = []
+        var weatherLog: [WeatherLogEntry] = []
+    }
+
     /// Reads this device's data and takes merged data back. Set by AppModel.
-    var local: () -> SyncSnapshot = { SyncSnapshot() }
-    var apply: (SyncSnapshot, _ settingsChanged: Bool) -> Void = { _, _ in }
+    var local: () -> Local = { Local() }
+    var apply: (SyncFile, _ settingsChanged: Bool) -> Void = { _, _ in }
 
     private var pending: Task<Void, Never>?
     private var running = false
@@ -70,11 +78,23 @@ final class ICloudSync: ObservableObject {
     // MARK: One sync
 
     private func runOnce() async {
+        // Nothing to sync until the app has met a Sonos system: the file is named after it.
+        let household = Household.current
+        guard !household.isEmpty else { return }
+
         // Gather this device's data here, then do every iCloud file step off the main thread:
         // the container lookup, file coordination and conflict versions can all wait on iCloud.
+        let here = local()
+        let cleared = here.library.logsCleared
         let mine = SyncFile(savedAt: Date(), savedBy: Self.deviceName,
-                            library: local(), settings: SyncedSettings.local())
-        let outcome = await Task.detached(priority: .utility) { Self.exchange(mine) }.value
+                            library: here.library, settings: SyncedSettings.local(), household: household,
+                            playLog: SyncFile.mergeLogs(here.playLog, [], cleared: cleared),
+                            weatherLog: SyncFile.mergeLogs(here.weatherLog, [], cleared: cleared))
+        let outcome = await Task.detached(priority: .utility) { Self.exchange(mine, household: household) }.value
+
+        // The app moved to another Sonos system while iCloud was busy: this answer belongs to
+        // the old one. Drop it and sync the new system instead.
+        guard Household.current == household else { again = true; return }
 
         switch outcome {
         case .unavailable:
@@ -84,9 +104,10 @@ final class ICloudSync: ObservableObject {
         case .failed(let message):
             status = Messages.text(.syncFailed, error: message)
         case .synced(let merged, let wrote):
-            let libraryChanged = merged.library != mine.library
+            let dataChanged = merged.library != mine.library
+                || merged.playLog != mine.playLog || merged.weatherLog != mine.weatherLog
             let settingsChanged = SyncedSettings.apply(merged.settings)
-            if libraryChanged || settingsChanged { apply(merged.library, settingsChanged) }
+            if dataChanged || settingsChanged { apply(merged, settingsChanged) }
             if wrote { lastWrite = merged.savedAt }
             status = Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
         }
@@ -101,10 +122,10 @@ final class ICloudSync: ObservableObject {
 
     /// Reads iCloud's copy, merges ours in, and writes the result back if it differs.
     /// Runs on a background thread.
-    nonisolated static func exchange(_ mine: SyncFile) -> Outcome {
+    nonisolated static func exchange(_ mine: SyncFile, household: String) -> Outcome {
         guard let folder = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
             .appendingPathComponent("Documents") else { return .unavailable }
-        let file = folder.appendingPathComponent(SyncFile.fileName)
+        let file = folder.appendingPathComponent(SyncFile.fileName(for: household))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -116,16 +137,18 @@ final class ICloudSync: ObservableObject {
             }
 
             var remote = try read(file)
+            // A file that says it's another system's never mixes in (the name should prevent it).
+            if let other = remote?.household, other != household { remote = nil }
             // Two devices saved while offline: iCloud keeps both. Fold the extra copies in too.
             for version in NSFileVersion.unresolvedConflictVersionsOfItem(at: file) ?? [] {
-                if let other = try? read(version.url) {
-                    remote = remote.map { merge($0, other) } ?? other
+                if let other = try? read(version.url), other.household ?? household == household {
+                    remote = remote.map { SyncFile.merge($0, other) } ?? other
                 }
                 version.isResolved = true
             }
             try? NSFileVersion.removeOtherVersionsOfItem(at: file)
 
-            let merged = remote.map { merge(mine, $0) } ?? mine
+            let merged = remote.map { SyncFile.merge(mine, $0) } ?? mine
             if let remote, merged.sameContent(as: remote) {
                 return .synced(remote, wrote: false)
             }
@@ -137,15 +160,6 @@ final class ICloudSync: ObservableObject {
         } catch {
             return .failed(error.localizedDescription)
         }
-    }
-
-    /// Both devices' data together: newest change wins per Channel and per setting, plays
-    /// are joined, and removals stick (SyncMerge).
-    nonisolated static func merge(_ a: SyncFile, _ b: SyncFile) -> SyncFile {
-        let newer = a.savedAt >= b.savedAt ? a : b
-        return SyncFile(savedAt: newer.savedAt, savedBy: newer.savedBy,
-                        library: SyncMerge.merge(a.library, b.library),
-                        settings: SyncedSettings.merge(a.settings, b.settings))
     }
 
     // MARK: Files
@@ -189,7 +203,7 @@ final class ICloudSync: ObservableObject {
         guard query == nil, !Self.isTesting else { return }
         let q = NSMetadataQuery()
         q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        q.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, SyncFile.fileName)
+        q.predicate = NSPredicate(format: "%K BEGINSWITH %@", NSMetadataItemFSNameKey, SyncFile.filePrefix)
         for name in [Notification.Name.NSMetadataQueryDidUpdate, .NSMetadataQueryDidFinishGathering] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: q, queue: .main) { _ in
                 Task { @MainActor in ICloudSync.shared.fileChangedElsewhere() }

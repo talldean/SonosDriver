@@ -5,6 +5,11 @@ struct NowPlayingBar: View {
     @State private var dragVolume: Double?
     @State private var volumeAtTouch: Double?
     @State private var showSpeakerVolumes = false
+    /// The iPad's landscape card: larger text, buttons and cover to go with its extra width (2.28).
+    var roomy = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(roomy: Bool = false) { self.roomy = roomy }
     /// iPad (regular width): the title gets a larger font, since there's room (Dean, 1.39).
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var isWide: Bool { UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular }
@@ -32,7 +37,7 @@ struct NowPlayingBar: View {
                 // Row 1: what's playing, full width so the title has room.
                 HStack(spacing: 12) {
                     ArtworkView(url: np.albumArtURL, title: np.title)
-                        .frame(width: 52, height: 52)
+                        .frame(width: roomy ? 68 : 52, height: roomy ? 68 : 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)
                             .font(isWide ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
@@ -43,7 +48,17 @@ struct NowPlayingBar: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    sleepButton
                     if model.canRepeat {
+                        Button { model.toggleShuffle() } label: {
+                            Image(systemName: "shuffle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(np.isShuffling ? Color.white : Color.secondary)
+                                .frame(width: 32, height: 32)
+                                .background(np.isShuffling ? Color.accentColor : Color.clear, in: Circle())
+                                .contentShape(Circle())
+                        }
+                        .accessibilityLabel(np.isShuffling ? "Shuffle is on" : "Shuffle is off")
                         Button { model.toggleRepeat() } label: {
                             Image(systemName: "repeat")
                                 .font(.subheadline.weight(.semibold))
@@ -73,6 +88,9 @@ struct NowPlayingBar: View {
                                 .frame(width: 36, height: 40)
                                 .contentShape(Rectangle())
                         }
+                    } else if model.canSkipForward {
+                        // Pandora: next song only. An empty slot keeps play/pause in the middle.
+                        Color.clear.frame(width: 36, height: 40)
                     }
                     Button { model.togglePlay() } label: {
                         Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
@@ -80,7 +98,7 @@ struct NowPlayingBar: View {
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
-                    if model.canSkipTracks {
+                    if model.canSkipForward {
                         Button { model.next() } label: {
                             Image(systemName: "forward.fill")
                                 .font(.body)
@@ -138,10 +156,64 @@ struct NowPlayingBar: View {
                     .frame(width: 28, alignment: .trailing)
             }
         }
-        .padding(14)
+        // Two text sizes up for the roomy card (never smaller than the phone's own setting).
+        // Here, inside the sheet below, so the sheet keeps the normal size.
+        .dynamicTypeSize(roomy ? max(typeSize, .xxLarge) : typeSize)
+        .padding(roomy ? 18 : 14)
         .sheet(isPresented: $showSpeakerVolumes) { SpeakerVolumesView() }
+        // Arriving from the moon on the widget or the Lock Screen: the same choices as the menu.
+        .confirmationDialog("How long until sleep?", isPresented: $model.showSleepOptions, titleVisibility: .visible) {
+            sleepChoices
+            if model.sleepEndsAt != nil { sleepChanges }
+        }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .padding(.horizontal)
         .padding(.bottom, 4)
+    }
+
+    /// The moon, left of shuffle and repeat: a menu to set the room's sleep timer. While a timer
+    /// runs it becomes the countdown, and the menu can add time or turn it off (2.09).
+    @ViewBuilder private var sleepChoices: some View {
+        ForEach(SleepTimer.choices, id: \.self) { minutes in
+            Button("\(minutes) Minutes") { model.setSleepTimer(minutes: minutes) }
+        }
+        if model.canSleepAtEndOfTrack {
+            Button("End of This Track") { model.sleepAtEndOfTrack() }
+        }
+    }
+
+    /// For a timer that's already running.
+    @ViewBuilder private var sleepChanges: some View {
+        Button("Add \(SleepTimer.extraMinutes) Minutes") { model.addToSleepTimer() }
+        Button("Turn Off Sleep Timer", role: .destructive) { model.cancelSleepTimer() }
+    }
+
+    private var sleepButton: some View {
+        Menu {
+            Section("How long until sleep?") { sleepChoices }
+            if model.sleepEndsAt != nil {
+                Section { sleepChanges }
+            }
+        } label: {
+            if let ends = model.sleepEndsAt {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(SleepTimer.countdown(Int(ends.timeIntervalSince(context.date).rounded())))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 8)
+                        .frame(height: 32)
+                        .background(Color.accentColor, in: Capsule())
+                        .contentShape(Capsule())
+                }
+            } else {
+                Image(systemName: "moon")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(model.sleepEndsAt == nil ? "Sleep timer" : "Sleep timer is on")
     }
 }

@@ -7,35 +7,68 @@ struct HomeView: View {
     @Binding var showRooms: Bool
     @State private var showTuneInSearch = false
     @State private var showChannelSearch = false
+    /// Settings opened from the "hidden" line at the bottom, on the sections it's about.
+    @State private var hiddenSettings: SettingsFocus?
     /// Compact height means landscape on iPhone: the room name moves into the top bar to save a row.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Settings › Accessibility › Motion › Reduce Motion: no lift-and-tilt on shuffle (Dean, 2.17).
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// The home screen's size, to tell when an iPad is on its side.
+    @State private var viewSize: CGSize = .zero
+    /// iPad, wider than tall, with room for a side card (not a narrow Split View): the player
+    /// goes in a card at the bottom right (Dean, 2.26, a trial). Nothing else changes.
+    private var isPadLandscape: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && viewSize.width > viewSize.height && viewSize.width >= 900
+    }
+    /// The player sits in a card on the right: iPhone landscape (at the top) and iPad landscape (at the bottom).
+    private var playerOnSide: Bool { isLandscape || isPadLandscape }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
     /// Favorites shuffle: nil = normal order; a seed = shuffled (a new seed each time it's turned on).
     @State private var shuffleSeed: UInt64?
     /// True for a moment while the Favorites cards lift and tilt during a shuffle.
     @State private var shuffling = false
+    /// The floating controls panel's width in landscape.
+    static let landscapePanelWidth: CGFloat = 340
+    /// The iPad's card is a third larger (Dean, 2.28).
+    static let padPanelWidth: CGFloat = 452
 
     var body: some View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
         // Portrait: the controls sit along the bottom. Landscape (iPhone): they float in a panel
-        // on the right, over the Channels (Dean liked it floating, 1.36). No Source filter in
-        // landscape (Dean, 1.37): it shows everything.
+        // on the right, over the Channels (Dean liked it floating, 1.36).
         channels
             .safeAreaInset(edge: .bottom) {
-                if !isLandscape { NowPlayingBar() }
+                if !playerOnSide { NowPlayingBar() }
             }
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 if isLandscape {
                     NowPlayingBar()
-                        .frame(width: 340)
-                        .frame(maxHeight: .infinity)
+                        .frame(width: Self.landscapePanelWidth)
+                        // At the top, level with the filter rows beside it (Dean, 2.17).
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
+            // iPad on its side: the card floats over the bottom right corner and doesn't move up
+            // (Dean, 2.26). It floats instead of taking a column, so the Channels and their
+            // scroll bar keep the full width of the screen (2.28).
+            .overlay(alignment: .bottomTrailing) {
+                if isPadLandscape {
+                    NowPlayingBar(roomy: true)
+                        .frame(width: Self.padPanelWidth)
+                }
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
         .toolbar {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
+            }
+            // Top bar groups (Dean, 2.22): Speaker and Sonos on the left, Alarms and Settings (both
+            // in ContentView), then Search and Add. The gap sets those apart from these two; it
+            // needs iOS 26, and before that the four simply stay in one row.
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
@@ -44,6 +77,9 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showTuneInSearch) { TuneInSearchView() }
         .sheet(isPresented: $showChannelSearch) { ChannelSearchView() }
+        .sheet(isPresented: Binding(get: { hiddenSettings != nil }, set: { if !$0 { hiddenSettings = nil } })) {
+            SettingsView(focus: hiddenSettings)
+        }
         .onChange(of: source) { _, _ in model.genreFilter = nil }
         .onChange(of: model.toastMessage) { _, message in
             guard let message else { return }
@@ -172,35 +208,67 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
                 if !isLandscape {
                     roomHeader
+                        .padding(.top, -10)      // closer to the top bar (Dean, 1.90)
                         .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
                 }
 
                 if model.library.listens.isEmpty {
                     emptyState
                 } else {
-                    // Applies to every section below. Portrait only, to leave landscape's height for the Channels.
-                    if !isLandscape {
-                        Picker("Source", selection: $source) {
-                            ForEach(visibleSources) { Text($0.rawValue).tag($0) }
+                    // Applies to every section below, in portrait and landscape (Dean, 1.84).
+                    // Hidden with a single source: "All" and that source would show the same thing.
+                    if visibleSources.count > 2 {
+                        // Chips that swipe sideways (Dean, 1.88), so every name shows in full however
+                        // many sources there are, on one shared gray track like the old segmented
+                        // picker had (2.06, a trial): it reads as a single control, apart from the
+                        // genre chips below.
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 2) {
+                                ForEach(visibleSources) { item in
+                                    sourceChip(item.rawValue, selected: source == item) { source = item }
+                                }
+                            }
+                            .padding(3)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
+                        .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        // Landscape: both filter rows end just before the player panel (Dean, 2.17).
                         .padding(.horizontal)
+                        // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
+                        .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
                     }
 
                     // Genre chips, also applying to every section below.
-                    genreChips(bySource.genres)
+                    // With one genre (or none) there's nothing to choose between, so no chips.
+                    // They stay if a genre that's no longer listed is still picked, to get back to All.
+                    let genres = bySource.genres
+                    if showsGenreChips(genres, picked: genre) {
+                        genreChips(genres)
+                    }
 
                     if library.listens.isEmpty {
                         Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
-                        row("Suggested Listens", library.suggested())
+                        row("Suggested Listens", library.suggested(genre: genre))
                         row("New Channels", library.newChannels())
                         row("Recent Plays", library.recent)
                         favoritesByGenre(library)
                     }
+                }
+
+                // Sources or genres turned off in Settings: say so, and a tap goes there.
+                let hidden = model.library.hiddenCounts
+                if let note = LibraryStore.hiddenNote(sources: hidden.sources, genres: hidden.genres) {
+                    Button(note) {
+                        hiddenSettings = SettingsFocus(sources: hidden.sources > 0, genres: hidden.genres > 0)
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHint("Opens Settings to turn them back on")
                 }
             }
             .padding(.vertical)
@@ -209,8 +277,12 @@ struct HomeView: View {
         .refreshable { await ICloudSync.shared.syncNow() }
     }
 
-    /// The Source filter in effect: yours in portrait, all of them in landscape (no picker there).
-    private var shownSource: SourceFilter { isLandscape ? .all : source }
+    /// The Source filter in effect, the same in portrait and landscape.
+    private var shownSource: SourceFilter { source }
+
+    private func showsGenreChips(_ genres: [Genre], picked genre: Genre?) -> Bool {
+        genres.count > 1 || (genre != nil && !genres.contains { $0 == genre })
+    }
 
     private func genreChips(_ genres: [Genre]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -222,8 +294,11 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.horizontal)
         }
+        // The row ends at the screen margin on both sides, in line with the Source track above
+        // (Dean, 2.15), rather than running off the right edge. Rounded ends match the chips.
+        .clipShape(Capsule())
+        .padding(.horizontal)
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
@@ -250,10 +325,13 @@ struct HomeView: View {
             } else {
                 ForEach(rows, id: \.0) { genre, items in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(genre.rawValue)
-                            .font(.headline)                       // below "Favorites" (title3 bold)
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .padding(.horizontal)
+                        // With a single genre its name adds nothing, so it's left off.
+                        if rows.count > 1 {
+                            Text(genre.rawValue)
+                                .font(.headline)                       // below "Favorites" (title3 bold)
+                                .foregroundStyle(.primary.opacity(0.85))
+                                .padding(.horizontal)
+                        }
                         tiles(items, shuffleEffect: true)
                     }
                 }
@@ -267,6 +345,13 @@ struct HomeView: View {
     /// Shuffle on/off: the cards lift and tilt, slide to their new places, then settle.
     private func toggleShuffle() {
         guard !shuffling else { return }
+        if reduceMotion {
+            // Reduce Motion: the rows just fade to their new order. Nothing lifts, tilts or slides.
+            withAnimation(.easeInOut(duration: 0.25)) {
+                shuffleSeed = shuffleSeed == nil ? UInt64.random(in: 1...UInt64.max) : nil
+            }
+            return
+        }
         Task { @MainActor in
             withAnimation(.easeOut(duration: 0.15)) { shuffling = true }
             try? await Task.sleep(for: .milliseconds(150))
@@ -300,6 +385,10 @@ struct HomeView: View {
             .padding(.horizontal)
             .padding(.vertical, shuffleEffect ? 6 : 0)   // room for the lift and shadow
         }
+        // Reduce Motion: a new seed makes this a new row, so the old one fades out and the new
+        // one fades in, instead of each card sliding to its new place.
+        .id(shuffleEffect && reduceMotion ? shuffleSeed : nil)
+        .transition(.opacity)
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -311,6 +400,22 @@ struct HomeView: View {
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+    }
+
+    /// A Source on the shared gray track: plain text, with a lighter pill behind the one that's
+    /// picked (the old segmented picker's look), so the row isn't mistaken for genres.
+    private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Color.secondary.opacity(selected ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(Color.primary)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -366,33 +471,47 @@ struct ListenTile: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            let favorite = model.isFavorite(listen)
-            Button { model.toggleFavorite(listen) } label: {
-                Label(favorite ? "Remove from Favorites" : "Add to Favorites",
-                      systemImage: favorite ? "heart.slash" : "heart")
-            }
-            Menu("Play in…") {
-                ForEach(model.groups) { group in
-                    Button(model.name(of: group)) { model.play(listen, on: group) }
-                }
-            }
-            Menu("Genre: \(model.genre(of: listen).rawValue)") {
-                Text(model.genreReason(of: listen))
-                ForEach(Genre.pickerOrder) { genre in
-                    Button {
-                        model.setGenre(genre, for: listen)
-                    } label: {
-                        if model.genre(of: listen) == genre { Label(genre.rawValue, systemImage: "checkmark") }
-                        else { Text(genre.rawValue) }
-                    }
-                }
-            }
-            .menuOrder(.fixed)   // iOS otherwise flips the list when the menu opens upward
-            Button(role: .destructive) { model.remove(listen) } label: {
-                Label("Remove Channel", systemImage: "trash")
+        .contextMenu { ChannelMenu(listen: listen) }
+    }
+}
+
+/// The long-press menu for a Channel, the same on the home screen and in search.
+struct ChannelMenu: View {
+    @EnvironmentObject var model: AppModel
+    let listen: Listen
+    /// Search adds "Play Channel" at the top (Dean, 1.92); the home screen doesn't.
+    var play: (() -> Void)?
+
+    var body: some View {
+        if let play {
+            Button(action: play) { Label("Play Channel", systemImage: "play") }
+        }
+        let favorite = model.isFavorite(listen)
+        Button { model.toggleFavorite(listen) } label: {
+            Label(favorite ? "Remove from Favorites" : "Add to Favorites",
+                  systemImage: favorite ? "heart.slash" : "heart")
+        }
+        Menu("Play in…") {
+            ForEach(model.groups) { group in
+                Button(model.name(of: group)) { model.play(listen, on: group) }
             }
         }
+        Menu("Genre: \(model.genre(of: listen).rawValue)") {
+            Text(model.genreReason(of: listen))
+            ForEach(Genre.pickerOrder) { genre in
+                Button {
+                    model.setGenre(genre, for: listen)
+                } label: {
+                    if model.genre(of: listen) == genre { Label(genre.rawValue, systemImage: "checkmark") }
+                    else { Text(genre.rawValue) }
+                }
+            }
+        }
+        .menuOrder(.fixed)   // iOS otherwise flips the list when the menu opens upward
+        Button(role: .destructive) { model.remove(listen) } label: {
+            Label("Remove Channel", systemImage: "trash")
+        }
+
     }
 }
 

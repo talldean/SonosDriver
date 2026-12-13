@@ -145,6 +145,11 @@ final class PlayModeTests: XCTestCase {
         XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE"), "SHUFFLE_NOREPEAT")
         XCTAssertEqual(PlayMode.togglingRepeat("SHUFFLE_REPEAT_ONE"), "SHUFFLE_NOREPEAT")
         XCTAssertEqual(PlayMode.togglingRepeat(""), "REPEAT_ALL", "unknown mode counts as off")
+        XCTAssertEqual(PlayMode.togglingShuffle("NORMAL"), "SHUFFLE_NOREPEAT")
+        XCTAssertEqual(PlayMode.togglingShuffle("SHUFFLE_NOREPEAT"), "NORMAL")
+        XCTAssertEqual(PlayMode.togglingShuffle("REPEAT_ALL"), "SHUFFLE", "shuffle on, repeat kept")
+        XCTAssertEqual(PlayMode.togglingShuffle("SHUFFLE"), "REPEAT_ALL", "shuffle off, repeat kept")
+        XCTAssertEqual(PlayMode.togglingShuffle(""), "SHUFFLE_NOREPEAT", "unknown mode counts as off")
     }
 
     func testOnlyTheQueueCanRepeat() {
@@ -200,5 +205,17 @@ final class OptimisticPressTests: SandboxedTestCase {
         XCTAssertEqual(AppModel.optimistic(np, after: .volumeDown)?.volume, 93)
         XCTAssertEqual(AppModel.optimistic(np, after: .toggleRepeat)?.playMode, "SHUFFLE", "repeat on, shuffle kept")
         XCTAssertNil(AppModel.optimistic(np, after: .nextTrack), "a skip can't be predicted")
+    }
+}
+
+/// Reading the speakers' lists as a Sonos controller, so Audible books are included (2.25).
+final class ControllerUserAgentTests: XCTestCase {
+    func testOnlyListReadsSayTheyAreASonosController() {
+        let agent = SOAPClient.userAgent(for: .contentDirectory)
+        XCTAssertEqual(agent, SOAPClient.controllerUserAgent)
+        // The speakers want "Sonos/<major>.<minor>-<build>", 33.0-0 or newer; a bare "Sonos/33" is ignored.
+        XCTAssertNotNil(agent?.range(of: #"Sonos/\d+\.\d+-\d+"#, options: .regularExpression))
+        XCTAssertNil(SOAPClient.userAgent(for: .avTransport))
+        XCTAssertNil(SOAPClient.userAgent(for: .alarmClock))
     }
 }

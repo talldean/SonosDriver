@@ -9,38 +9,28 @@ struct ChannelSearchView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                let matches = Self.matches(for: query, in: model.visibleLibrary.listens, genre: model.genre(of:))
-                if !query.isEmpty && matches.isEmpty {
-                    Text("None of your channels match “\(query)”.").foregroundStyle(.secondary)
-                }
-                ForEach(matches) { listen in
-                    Button {
-                        model.play(listen)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            ArtworkView(url: listen.artURL, title: listen.title).frame(width: 48, height: 48)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(listen.title).lineLimit(2)
-                                Text("\(listen.service) · \(model.genre(of: listen).rawValue)")
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                            if model.isFavorite(listen) {
-                                Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.accentColor)
-                            }
-                        }
+            // A plain scrolling stack, not a List (1.93): iOS 27 adds "Ask Siri" to the long-press
+            // menu of List rows and has no switch for it. A trial; Dean may want the List back.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    let matches = Self.matches(for: query, in: model.visibleLibrary.listens, genre: model.genre(of:))
+                    if !query.isEmpty && matches.isEmpty {
+                        Text("None of your channels match “\(query)”.").foregroundStyle(.secondary)
+                            .padding(.horizontal).padding(.vertical, 12)
                     }
-                    .buttonStyle(.plain)
-                }
-                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Section {
+                    // Two sections rather than hearts on some rows (Dean, 1.91).
+                    let favorites = matches.filter(\.isFavorite), others = matches.filter { !$0.isFavorite }
+                    section("Favorites", favorites)
+                    section("Other Channels", others)
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         Button {
                             tuneInQuery = query
                         } label: {
                             Label("Search TuneIn for “\(query)”", systemImage: "antenna.radiowaves.left.and.right")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .padding(.horizontal).padding(.vertical, 16)
                     }
                 }
             }
@@ -54,6 +44,45 @@ struct ChannelSearchView: View {
                 get: { tuneInQuery.map(SearchText.init) },
                 set: { tuneInQuery = $0?.text }
             )) { TuneInSearchView(initialQuery: $0.text) }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ listens: [Listen]) -> some View {
+        if !listens.isEmpty {
+            Text(title)
+                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                .padding(.horizontal).padding(.top, 18).padding(.bottom, 6)
+            ForEach(listens) { listen in
+                row(listen)
+                Divider().padding(.leading, 76)
+            }
+        }
+    }
+
+    private func row(_ listen: Listen) -> some View {
+        Button {
+            model.play(listen)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(url: listen.artURL, title: listen.title).frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(listen.title).lineLimit(2)
+                    Text("\(listen.service) · \(model.genre(of: listen).rawValue)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal).padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            ChannelMenu(listen: listen) {
+                model.play(listen)
+                dismiss()
+            }
         }
     }
 

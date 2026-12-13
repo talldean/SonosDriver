@@ -80,13 +80,21 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top right: repeat (playlists only), refresh from the speakers now, and open the app.
+/// Top right: shuffle and repeat (playlists only), refresh from the speakers now, and open the app.
 private struct TopRightButtons: View {
     let state: NowPlayingAttributes.ContentState
 
     var body: some View {
         HStack(spacing: 4) {
             if state.canRepeat {
+                Button(intent: PlaybackIntent(.toggleShuffle)) {
+                    Image(systemName: "shuffle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(state.isShuffling ? Color.black : Color.white)
+                        .frame(width: 30, height: 30)
+                        .background(state.isShuffling ? Color.orange : Color.clear, in: Circle())
+                }
+                .buttonStyle(.plain)
                 Button(intent: PlaybackIntent(.toggleRepeat)) {
                     Image(systemName: "repeat")
                         .font(.subheadline.weight(.semibold))
@@ -117,9 +125,13 @@ private struct TransportRow: View {
     var body: some View {
         HStack(spacing: 26) {
             control(.previousChannel, "backward.end.fill", font: .title3)
+            // A station that allows skips (Pandora) gets next track only; an unseen twin on the
+            // left keeps play/pause in the middle.
+            let forwardOnly = !state.canSkipTracks && state.canSkipForward == true
             if state.canSkipTracks { control(.previousTrack, "backward.fill", font: .body) }
+            else if forwardOnly { control(.nextTrack, "backward.fill", font: .body).hidden() }
             control(.playPause, state.isPlaying ? "pause.fill" : "play.fill", font: .title)
-            if state.canSkipTracks { control(.nextTrack, "forward.fill", font: .body) }
+            if state.canSkipTracks || forwardOnly { control(.nextTrack, "forward.fill", font: .body) }
             control(.nextChannel, "forward.end.fill", font: .title3)
         }
         .frame(maxWidth: .infinity)
@@ -154,6 +166,7 @@ private struct VolumeRow: View {
             Text("\(state.volume)")
                 .font(.caption.monospacedDigit())
                 .frame(width: 26, alignment: .trailing)
+            SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))

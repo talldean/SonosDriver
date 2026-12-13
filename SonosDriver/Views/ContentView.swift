@@ -4,6 +4,7 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @State private var showRooms = false
     @State private var showSettings = false
+    @State private var showAlarms = false
 
     var body: some View {
         NavigationStack {
@@ -52,16 +53,21 @@ struct ContentView: View {
             .navigationTitle(model.connection == .connected ? "" : "Sonos")
             .navigationBarTitleDisplayMode(model.connection == .connected ? .inline : .large)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                // Three groups (Dean, 2.22): Speaker and Sonos on the left, then Alarms and Settings,
+                // then Search and Add (those two, and the gap before them, come from HomeView).
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showRooms = true } label: {
                         Label("Rooms", systemImage: "hifispeaker.2")
                     }
                     .disabled(model.connection != .connected)
-                }
-                // Sonos first, then Settings (Dean, 0.79); Search and + follow from HomeView.
-                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.openSonosApp() } label: { SonosAppGlyph() }
                         .accessibilityLabel("Open Sonos App")
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showAlarms = true } label: {
+                        Label("Alarms", systemImage: "alarm")
+                    }
+                    .disabled(model.connection != .connected)
                     Button { showSettings = true } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
@@ -70,6 +76,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showRooms) { RoomsView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showAlarms) { AlarmsView() }
         .alert(Messages.text(.tuneInTitle), isPresented: $model.showTuneInReauthorize) {
             Button(Messages.text(.openSonosApp)) { model.openSonosApp() }
             Button(Messages.text(.notNow), role: .cancel) {}
@@ -91,6 +98,16 @@ struct ContentView: View {
             } else {
                 Text(Messages.text(.wontPlayOther, channel: listen.title, service: listen.service))
             }
+        }
+        .alert(Messages.text(.wontPlayTitle), isPresented: Binding(
+            get: { model.spotifyRefused != nil },
+            set: { if !$0 { model.spotifyRefused = nil } }
+        ), presenting: model.spotifyRefused) { _ in
+            Button(Messages.text(.hideSpotify)) { model.hideSpotify() }
+            Button(Messages.text(.clearSpotifyFavorites), role: .destructive) { model.clearSpotifyChannels() }
+            Button(Messages.text(.keep), role: .cancel) {}
+        } message: { listen in
+            Text(Messages.text(.wontPlaySpotifyFree, channel: listen.title))
         }
         .alert(Text(model.signInNeeded.map { Messages.text(.signInTitle, service: $0.service) } ?? ""), isPresented: Binding(
             get: { model.signInNeeded != nil },

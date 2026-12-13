@@ -25,6 +25,67 @@ final class ListenKindAndServiceTests: XCTestCase {
                        "an unfamiliar service link goes through the queue instead of being skipped")
     }
 
+    func testSpotifyChannels() {
+        // The link shape Sonos uses for a Spotify playlist; service 9 in the US, 12 elsewhere.
+        // Not yet checked against Dean's own favorite.
+        for sid in ["9", "12"] {
+            let playlist = Listen(title: "Discover Weekly", uri: "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a37i9dQZEVXcABC?sid=\(sid)&flags=8300&sn=3", metadata: "", artURL: nil)
+            XCTAssertEqual(playlist.service, SourceFilter.spotify.rawValue)
+            XCTAssertEqual(playlist.kind, .playlist)
+            XCTAssertTrue(playlist.needsQueue)
+            XCTAssertEqual(SonosServices.name(ofURI: playlist.uri), "Spotify")
+        }
+        // A link with an unfamiliar service number is still recognized by the word in it.
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a1?sid=3079&flags=8300&sn=3", metadata: "", hint: ""), "Spotify")
+    }
+
+    func testSpotifyError804GetsItsOwnAlert() {
+        let spotify = Listen(title: "Feel Good Motown Mix", uri: "x-rincon-cpcontainer:1006206cspotify%3Aplaylist%3A37i9dQZF1EIcL6Zs0OKjpU?sid=12&flags=8300&sn=24", metadata: "", artURL: nil)
+        let youTube = Listen(title: "Mix", uri: "x-rincon-cpcontainer:1006004cPL123?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
+        func refusal(_ code: String) -> SonosError {
+            .badResponse(500, "<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>\(code)</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>")
+        }
+        XCTAssertTrue(AppModel.isSpotifyFreeRefusal(refusal("804"), for: spotify))
+        XCTAssertFalse(AppModel.isSpotifyFreeRefusal(refusal("800"), for: spotify), "another error keeps the usual alert")
+        XCTAssertFalse(AppModel.isSpotifyFreeRefusal(refusal("804"), for: youTube), "only Spotify")
+    }
+
+    func testPandoraStations() {
+        // The link shape Sonos uses for a Pandora station (service 236).
+        let station = Listen(title: "M83 Radio", uri: "x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7", metadata: "", artURL: nil)
+        XCTAssertEqual(station.service, SourceFilter.pandora.rawValue)
+        XCTAssertEqual(station.kind, .station)
+        XCTAssertFalse(station.needsQueue)
+        XCTAssertTrue(station.learnsGenreFromArtists, "learns its genre from the artists it plays")
+        XCTAssertEqual(SonosServices.name(ofURI: station.uri), "Pandora")
+        XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:ST%3a1", metadata: "", hint: "Pandora"), "Pandora")
+    }
+
+    func testOnlyPandoraStationsAllowASkip() {
+        XCTAssertTrue(SonosServices.stationAllowsSkip("x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7"))
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"), "TuneIn")
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-radio:sonos%3aRADIO%3adp?sid=303&flags=8300&sn=4"), "Sonos Radio")
+        XCTAssertFalse(SonosServices.stationAllowsSkip("x-rincon-queue:RINCON_X#0"), "a playlist has its own buttons")
+    }
+
+    func testAmazonMusicChannels() {
+        // Link shapes Sonos uses for Amazon Music (service 201); not checked on a real account.
+        let playlist = Listen(title: "Classic Rock Hits", uri: "x-rincon-cpcontainer:1006206ccatalog%2fplaylists%2fB07ABC%2f%23prime_playlist?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(playlist.service, SourceFilter.amazonMusic.rawValue)
+        XCTAssertEqual(playlist.kind, .playlist)
+        XCTAssertTrue(playlist.needsQueue)
+        let station = Listen(title: "Jazz Station", uri: "x-sonosapi-radio:catalog%2fstations%2fA2ABC?sid=201&flags=8300&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(station.service, "Amazon Music")
+        XCTAssertEqual(station.kind, .station)
+        let track = Listen(title: "Song", uri: "x-sonosapi-hls-static:catalog%2ftracks%2fB01ABC?sid=201&flags=0&sn=5", metadata: "", artURL: nil)
+        XCTAssertEqual(track.service, "Amazon Music")
+        XCTAssertTrue(track.learnsGenreFromArtists)
+        XCTAssertEqual(SonosServices.name(ofURI: track.uri), "Amazon Music")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:abc", metadata: "", hint: "Amazon Music"), "Amazon Music")
+        XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:abc", metadata: "https://x.s3.amazonaws.com/a.jpg", hint: ""), "Other",
+                       "artwork on amazonaws.com doesn't make it Amazon Music")
+    }
+
     func testServiceFromSid() {
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=254&sn=0", metadata: "", hint: ""), "TuneIn")
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-stream:s1234?sid=333&sn=26", metadata: "", hint: ""), "TuneIn")

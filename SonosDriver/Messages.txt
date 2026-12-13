@@ -39,6 +39,18 @@ Can't reach {room}
 [note.roomGone]
 {room} isn't available. Showing {group}.
 
+# Shown when the app finds itself on a different Sonos system (another house).
+[note.systemSwitched]
+This is a different Sonos system. Showing its own Channels and settings.
+
+# Shown when Restore From Backup is given a backup made on a different Sonos system.
+[note.backupOtherSystem]
+That backup is from a different Sonos system, so it wasn't restored here.
+
+# Shown when a station (Pandora) won't skip to the next song.
+[note.skipLimit]
+{service} didn't skip. It only allows a few skips an hour.
+
 # ---- Expired sign-in alert ---------------------------------------------------
 
 [signIn.title]
@@ -106,13 +118,45 @@ You can remove it here.
 
 If it doesn't play in the Sonos app either, it's gone and you can remove it here.
 
+# Spotify answered error 804 (2.24). Shown with the two buttons below and Keep It.
+[wontPlay.spotifyFree]
+Spotify wouldn't play “{channel}” (error 804). That usually means free Spotify accounts don't allow this functionality.
+
+# Turns Spotify off in Settings › Sources. Nothing is deleted.
+[button.hideSpotify]
+Hide Spotify
+
+# Removes every Spotify Channel from this app. Sonos Favorites are left alone.
+[button.clearSpotifyFavorites]
+Clear Spotify Favorites
+
+# ---- Report a Problem (Settings) ----------------------------------------------
+
+[button.reportProblem]
+Report a Problem
+
+# The email's subject line.
+[report.subject]
+SonosDriver problem report
+
+# The email starts with this; the person types under it. Diagnostics are attached as a file.
+[report.body]
+What went wrong?
+
+# Shown only if no mail app opens and the Share sheet can't be shown either.
+[report.noMail.title]
+Couldn't Start a Report
+
+[report.noMail.body]
+No mail app on this iPhone could open the report. Set up an email account, then try again.
+
 # ---- Settings › iCloud --------------------------------------------------------
 
 [sync.toggle]
 Sync and backup via iCloud
 
 [sync.footer]
-Keeps your Channels, genres, play history, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Turning it on adds to what's here; turning it off keeps everything on this device.
+Keeps your Channels, genres, play history, listening log, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Each Sonos system has its own file. Turning it on adds to what's here; turning it off keeps everything on this device.
 
 Back Up to Files saves a one-off copy you keep yourself. Restoring adds to what's here; nothing is deleted.
 

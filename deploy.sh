@@ -8,7 +8,9 @@
 #   NO_PULL=1 ./deploy.sh       # skip git pull (deploy local edits)
 #
 # Needs Xcode 15+ (for `xcrun devicectl`), the iPhone paired with this Mac,
-# Developer Mode on, and the phone unlocked when the app launches.
+# Developer Mode on, and the phone unlocked when the app launches. If it's locked, the
+# Mac plays the Hero ding every 30 seconds and keeps trying for 10 minutes
+# (WAIT_LIMIT=seconds to change that). Glass sound = running; Basso = gave up or failed.
 
 set -euo pipefail
 
@@ -25,7 +27,9 @@ LOG="$ROOT/build/xcodebuild.log"
 
 red()   { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
-step()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+now()   { date '+%H:%M:%S'; }
+# Each step is stamped with the time, to show where a slow deploy spends it.
+step()  { printf '\n\033[1m==> [%s] %s\033[0m\n' "$(now)" "$*"; }
 die()   { red "Error: $*"; exit 1; }
 # Plays a macOS system sound. Never fails the script.
 beep()  { command -v afplay >/dev/null 2>&1 && afplay "/System/Library/Sounds/$1.aiff" >/dev/null 2>&1 || true; }
@@ -122,20 +126,42 @@ if ! xcodebuild \
   exit 1
 fi
 [[ -d "$APP" ]] || die "Build said it succeeded but $APP is missing."
-green "Built."
+green "Built. [$(now)]"
 
 # ---- 4. Install & launch -------------------------------------------------------
-step "Installing on $NAME"
-xcrun devicectl device install app --device "$DEVICE_ID" "$APP" \
-  || die "Install failed. Unlock the phone and try again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
+# A locked phone is the usual reason these fail. Rather than give up (or sit silently), play
+# the Hero ding, wait, and try again for up to WAIT_LIMIT seconds (Dean, Dec 12).
+WAIT_LIMIT="${WAIT_LIMIT:-600}"
+RETRY_EVERY=30
+# Hero: a ding used nowhere else here, so it only ever means "go unlock the phone".
+nag() { beep Hero; }
+# Runs one step until it works. $1 = what it's called, $2 = seconds to wait between tries.
+# Each step is retried on its own: once the install is in, only the launch is tried again.
+STARTED=$SECONDS
+keep_trying() {
+  local what="$1" pause="$2" try=1; shift 2
+  echo "[$(now)] $what"
+  until "$@"; do
+    local waited=$((SECONDS - STARTED))
+    if (( waited + pause > WAIT_LIMIT )); then
+      die "Couldn't finish \"$what\" on $NAME after $((waited / 60)) min. Unlock the phone and run this again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
+    fi
+    red "[$(now)] $what: try $try failed. Unlock $NAME. Trying again in ${pause}s (giving up at $((WAIT_LIMIT / 60)) min)."
+    nag
+    sleep "$pause"
+    try=$((try + 1))
+  done
+  echo "[$(now)] $what: done"
+}
 
-step "Launching"
-if xcrun devicectl device process launch --device "$DEVICE_ID" --terminate-existing "$BUNDLE_ID"; then
-  beep Glass
-else
-  red "Installed, but couldn't launch it (the phone is probably locked, or the developer profile isn't trusted yet). Open SonosDriver on the phone yourself."
-  beep Basso
-fi
+step "Installing and launching on $NAME"
+keep_trying "install" "$RETRY_EVERY" \
+  xcrun devicectl device install app --device "$DEVICE_ID" --timeout 120 "$APP"
+# A locked phone makes the launch hang until its timeout, so that's kept short (15s): the
+# first ding comes about 15 seconds in, then one every 30 seconds or so.
+keep_trying "launch" 15 \
+  xcrun devicectl device process launch --device "$DEVICE_ID" --timeout 15 --terminate-existing "$BUNDLE_ID"
+beep Glass
 
 green ""
 green "Done. $NAME is running SonosDriver build: ${BUILD_STRING:-unknown}"

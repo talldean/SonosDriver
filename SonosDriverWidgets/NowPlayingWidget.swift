@@ -23,7 +23,9 @@ struct NowPlayingWidgetConfiguration: WidgetConfigurationIntent {
 
 enum WidgetSonos {
     /// Finds the room to show and reads what it's playing.
-    static func snapshot(room wanted: String?) async -> WidgetNowPlaying {
+    /// `big`: the Large and Extra Large widgets, which also list the other rooms and show the
+    /// cover at a larger size.
+    static func snapshot(room wanted: String?, big: Bool = false) async -> WidgetNowPlaying {
         guard let host = await SonosDiscovery.discover(timeout: 3).first else {
             return WidgetNowPlaying(problem: "No Sonos speakers found")
         }
@@ -46,7 +48,7 @@ enum WidgetSonos {
         guard !groups.isEmpty else { return WidgetNowPlaying(problem: "No Sonos rooms found") }
 
         var playing: [Bool] = []
-        for g in groups { playing.append(await state(g.host) == "PLAYING") }
+        for g in groups { playing.append(await state(g.host) == "PLAYING") }   // not TRANSITIONING: that can be a stuck stream
         let choices = zip(groups, playing).map { WidgetRoomChoice.Group(id: $0.0.coord, members: $0.0.members, isPlaying: $0.1) }
         let defaults = UserDefaults.standard   // the widget's own storage; the app can't see it
         let index = WidgetRoomChoice.choose(choices, pinned: wanted,
@@ -55,8 +57,27 @@ enum WidgetSonos {
         let chosen = groups[index]
         defaults.set(chosen.coord, forKey: "widgetLastShown")
         defaults.set(choices.filter(\.isPlaying).map(\.id), forKey: "widgetLastPlaying")
-        var np = await nowPlaying(host: chosen.host, room: chosen.coord)
+        var np = await nowPlaying(host: chosen.host, room: chosen.coord, artSide: big ? 360 : 120)
         np.room = chosen.name
+        // Suggestions from the app, when the two can share (App Groups); they take the rooms' place.
+        let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.count)) : []
+        for pick in picks {
+            np.suggestions.append(WidgetSuggestionTile(uri: pick.uri, title: pick.title,
+                                                       image: await artwork(pick.art?.absoluteString, host: chosen.host, side: 160)))
+        }
+        if big, picks.isEmpty {
+            // Up to four other rooms, playing ones first: name, what's on, and whether it's playing.
+            let rest = groups.indices.filter { $0 != index }.sorted { playing[$0] && !playing[$1] }.prefix(4)
+            for i in rest {
+                let client = SOAPClient(host: groups[i].host)
+                let position = try? await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
+                let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
+                var text = WidgetNowPlaying()
+                text.setText(position: position ?? [:], media: media ?? [:], room: groups[i].coord)
+                np.others.append(WidgetRoom(host: groups[i].host, name: groups[i].name,
+                                            title: text.title == "Nothing playing" ? "" : text.title, isPlaying: playing[i]))
+            }
+        }
         return np
     }
 
@@ -64,7 +85,7 @@ enum WidgetSonos {
         (try? await SOAPClient(host: host).call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"] ?? ""
     }
 
-    static func nowPlaying(host: String, room: String = "") async -> WidgetNowPlaying {
+    static func nowPlaying(host: String, room: String = "", artSide: CGFloat = 120) async -> WidgetNowPlaying {
         let client = SOAPClient(host: host)
         let args = [("InstanceID", "0")]
         var np = WidgetNowPlaying(host: host)
@@ -82,39 +103,20 @@ enum WidgetSonos {
             np.volume = Int(v["CurrentVolume"] ?? "") ?? 0
         }
         np.isMuted = (try? await client.call(.groupRenderingControl, "GetGroupMute", args))?["CurrentMute"] == "1"
-        let source = DIDLParser.parse(media?["CurrentURIMetaData"] ?? "").first
-        let track = DIDLParser.parse(position?["TrackMetaData"] ?? "").first
-        if np.isQueue {
-            // Same rule as the app: the track on top, the playlist Channel's name under it
-            // (else the service). The widget learns the Channel from the app via the App Group.
-            np.title = track?.title ?? ""
-            let trackURI = position?["TrackURI"] ?? ""
-            np.subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
-                                                 title: np.title,
-                                                 service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
-        } else {
-            // Radio: the station's name on top, the current song (when it sends one) below.
-            np.title = [source?.title, track?.title].compactMap { $0 }.first(where: isName) ?? "Radio"
-            let song = track?.streamContent ?? ""
-            np.subtitle = isName(song) ? song : ""
+        if let sleep = try? await client.call(.avTransport, "GetRemainingSleepTimerDuration", args) {
+            np.sleepEndsAt = SleepLink.endsAt(reply: sleep["RemainingSleepTimerDuration"] ?? "")
         }
-        if np.title.isEmpty { np.title = "Nothing playing" }
-        np.artwork = await artwork(track?.albumArtURI ?? source?.albumArtURI, host: host)
+        let art = np.setText(position: position ?? [:], media: media ?? [:], room: room)
+        np.artwork = await artwork(art, host: host, side: artSide)
         return np
     }
 
-    private static func isName(_ text: String?) -> Bool {
-        guard let t = text?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return false }
-        return !t.hasPrefix("x-") && !t.hasPrefix("ZPSTR_") && !t.contains("://")
-    }
-
     /// A small copy of the cover art (widgets have little memory to spare).
-    private static func artwork(_ path: String?, host: String) async -> UIImage? {
+    private static func artwork(_ path: String?, host: String, side: CGFloat) async -> UIImage? {
         guard let path, !path.isEmpty,
               let url = URL(string: path.hasPrefix("http") ? path : "http://\(host):1400\(path.hasPrefix("/") ? "" : "/")\(path)"),
               let download = try? await URLSession.shared.data(from: url),
               let image = UIImage(data: download.0) else { return nil }
-        let side: CGFloat = 120
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
             image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
@@ -160,6 +162,9 @@ struct WidgetControlIntent: AppIntent {
         case .toggleRepeat:
             let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
             try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingRepeat(mode))])
+        case .toggleShuffle:
+            let mode = (try? await client.call(.avTransport, "GetTransportSettings", args))?["PlayMode"] ?? ""
+            try await client.call(.avTransport, "SetPlayMode", args + [("NewPlayMode", PlayMode.togglingShuffle(mode))])
         case .volumeUp, .volumeDown:
             let current = Int((try? await client.call(.groupRenderingControl, "GetGroupVolume", args))?["CurrentVolume"] ?? "") ?? 0
             let target = GroupPresets.limited(current + (action == .volumeUp ? 5 : -5))   // the app's Max volume
@@ -181,13 +186,15 @@ struct NowPlayingEntry: TimelineEntry {
 }
 
 struct NowPlayingProvider: AppIntentTimelineProvider {
+    static func isBig(_ family: WidgetFamily) -> Bool { family == .systemLarge || family == .systemExtraLarge }
+
     func placeholder(in context: Context) -> NowPlayingEntry {
         NowPlayingEntry(date: .now, state: WidgetNowPlaying(room: "Living Room", title: "Sonos Driver", subtitle: "Now playing", isPlaying: true))
     }
 
     func snapshot(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> NowPlayingEntry {
         context.isPreview ? placeholder(in: context)
-                          : NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room))
+                          : NowPlayingEntry(date: .now, state: await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family)))
     }
 
     func timeline(for configuration: NowPlayingWidgetConfiguration, in context: Context) async -> Timeline<NowPlayingEntry> {
@@ -195,12 +202,15 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
         if let held = WidgetCache.held(forRoom: configuration.room) {
             return Timeline(entries: [NowPlayingEntry(date: .now, state: held.state)], policy: .after(held.until))
         }
-        let state = await WidgetSonos.snapshot(room: configuration.room)
+        let state = await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family))
         if !state.host.isEmpty {
             WidgetCache.setHost(state.host, forRoom: configuration.room)
             WidgetCache.save(state)
         }
-        return Timeline(entries: [NowPlayingEntry(date: .now, state: state)], policy: .after(.now.addingTimeInterval(15 * 60)))
+        // Look again in 15 minutes, or just after a sleep timer runs out, whichever comes first.
+        var next = Date.now.addingTimeInterval(15 * 60)
+        if let ends = state.sleepEndsAt, ends > .now { next = min(next, ends.addingTimeInterval(5)) }
+        return Timeline(entries: [NowPlayingEntry(date: .now, state: state)], policy: .after(next))
     }
 }
 
@@ -215,8 +225,8 @@ struct NowPlayingWidget: Widget {
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
         }
         .configurationDisplayName("Now Playing")
-        .description("What's playing on Sonos, with play/pause, skip, repeat, and volume.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume. The larger sizes add your other rooms.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
 
@@ -225,26 +235,191 @@ private struct NowPlayingWidgetView: View {
     let state: WidgetNowPlaying
 
     var body: some View {
+        switch family {
+        case .systemLarge: large
+        case .systemExtraLarge: extraLarge
+        default: compact
+        }
+    }
+
+    // MARK: Large and Extra Large (2.27)
+
+    /// Large: a big cover with the title beside it, volume, the full row of buttons, and up to
+    /// three other rooms with their own play/pause.
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Link(destination: NowPlayingLiveActivity.openAppURL) {
+                HStack(alignment: .top, spacing: 12) {
+                    art.frame(width: 120, height: 120)
+                    bigTitles
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            if !state.host.isEmpty {
+                HStack(spacing: 10) {
+                    volumeRow
+                    topIcons
+                }
+                controls
+            }
+            if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 3) }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// Extra Large (iPad): the cover fills the left side; the right side has the title, volume,
+    /// buttons, and up to four other rooms.
+    private var extraLarge: some View {
+        HStack(alignment: .top, spacing: 16) {
+            Link(destination: NowPlayingLiveActivity.openAppURL) {
+                art.aspectRatio(1, contentMode: .fit)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    Link(destination: NowPlayingLiveActivity.openAppURL) {
+                        bigTitles.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    topIcons
+                }
+                if !state.host.isEmpty {
+                    volumeRow
+                    controls
+                }
+                if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 4) }
+                Spacer(minLength: 0)
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var bigTitles: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(state.problem ?? state.title)
+                .font(.headline)
+                .lineLimit(2)
+            if !state.subtitle.isEmpty {
+                Text(state.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+            }
+            if !state.room.isEmpty {
+                Text(state.room)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    /// Shuffle and repeat for playlists; the orange moon takes repeat's place while a sleep timer runs.
+    private var topIcons: some View {
+        HStack(spacing: 4) {
+            if state.isQueue, !state.host.isEmpty { shuffleButton }
+            if SleepIndicator.isOn(state.sleepEndsAt) {
+                SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
+            } else if state.isQueue, !state.host.isEmpty {
+                repeatButton
+            }
+        }
+    }
+
+    /// Four Channels the app suggests; a tap plays one in the app's current room (Dean, 2.29).
+    private var suggestionsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Suggested Listens")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.55))
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(state.suggestions) { tile in
+                    Button(intent: PlayChannelIntent(uri: tile.uri)) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Group {
+                                if let image = tile.image {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                } else {
+                                    Color.white.opacity(0.15)
+                                        .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
+                                }
+                            }
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text(tile.title)
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// The system's other rooms: what each is playing, with a play/pause button that talks
+    /// straight to that room's speaker.
+    private func otherRooms(upTo count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Other Rooms")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.55))
+            ForEach(Array(state.others.prefix(count))) { room in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(room.name)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                        Text(room.title.isEmpty ? "Nothing playing" : room.title)
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button(intent: WidgetControlIntent(.playPause, host: room.host)) {
+                        Image(systemName: room.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.footnote)
+                            .frame(width: 36, height: 28)
+                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: Small and Medium
+
+    private var compact: some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 4) {
             HStack(alignment: .top, spacing: 10) {
-                art.frame(width: family == .systemSmall ? 40 : 44, height: family == .systemSmall ? 40 : 44)
-                if family != .systemSmall { titles }
+                if family == .systemSmall {
+                    art.frame(width: 40, height: 40)
+                } else {
+                    // Medium: the cover, title and the line under it open the app (Dean, 2.12;
+                    // this replaced the open-the-app icon).
+                    Link(destination: NowPlayingLiveActivity.openAppURL) {
+                        HStack(alignment: .top, spacing: 10) {
+                            art.frame(width: 44, height: 44)
+                            titles
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
-                    if state.isQueue, !state.host.isEmpty { repeatButton }
-                    // Medium: the Lock Screen's refresh and open-the-app buttons too.
-                    if family != .systemSmall {
-                        Button(intent: WidgetControlIntent(.refresh, host: state.host)) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.body.weight(.semibold))
-                                .frame(width: 30, height: 30)
-                        }
-                        .buttonStyle(.plain)
-                        Link(destination: NowPlayingLiveActivity.openAppURL) {
-                            Image(systemName: "arrow.up.forward.app")
-                                .font(.title3)
-                                .frame(width: 30, height: 30)
-                        }
+                    // Shuffle and repeat on both sizes (small got shuffle in 2.19, to match medium).
+                    if state.isQueue, !state.host.isEmpty { shuffleButton }
+                    // While a sleep timer runs, an orange moon takes repeat's place (Dean, 2.14):
+                    // nobody changes repeat once they've said they're going to sleep. Stations
+                    // have no repeat button, so the moon sits alone in the same corner.
+                    // No refresh button (Dean, 2.13): keeping the widget fresh waits for App Groups.
+                    if SleepIndicator.isOn(state.sleepEndsAt) {
+                        SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
+                    } else if state.isQueue, !state.host.isEmpty {
+                        repeatButton
                     }
                 }
             }
@@ -284,6 +459,17 @@ private struct NowPlayingWidgetView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    private var shuffleButton: some View {
+        Button(intent: WidgetControlIntent(.toggleShuffle, host: state.host)) {
+            Image(systemName: "shuffle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(state.isShuffling ? Color.black : Color.white)
+                .frame(width: 26, height: 26)
+                .background(state.isShuffling ? Color.orange : Color.white.opacity(0.12), in: Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var repeatButton: some View {
         Button(intent: WidgetControlIntent(.toggleRepeat, host: state.host)) {
             Image(systemName: "repeat")
@@ -304,6 +490,10 @@ private struct NowPlayingWidgetView: View {
                 if state.isQueue {
                     Button(intent: WidgetControlIntent(.previousTrack, host: state.host)) { icon("backward.fill", .body) }
                     Spacer()
+                } else if state.canSkipForward {
+                    // Pandora: next song only. An unseen twin keeps play/pause in the middle.
+                    icon("backward.fill", .body).hidden()
+                    Spacer()
                 }
             }
             // Straight to the speaker from the widget, play and pause both. (1.15 sent play through
@@ -312,7 +502,7 @@ private struct NowPlayingWidgetView: View {
                 icon(state.isPlaying ? "pause.fill" : "play.fill", .title2)
             }
             Spacer()
-            if state.isQueue {
+            if state.isQueue || (family != .systemSmall && state.canSkipForward) {
                 Button(intent: WidgetControlIntent(.nextTrack, host: state.host)) { icon("forward.fill", .body) }
                 if family != .systemSmall { Spacer() }
             }

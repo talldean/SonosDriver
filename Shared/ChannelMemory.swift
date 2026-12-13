@@ -2,7 +2,9 @@ import Foundation
 
 /// Music services by their Sonos service ID (the sid in a link).
 enum SonosServices {
-    static let byID: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible"]
+    static let byID: [String: String] = ["254": "TuneIn", "333": "TuneIn", "284": "YouTube Music", "303": "Sonos Radio", "160": "SoundCloud", "239": "Audible", "201": "Amazon Music", "236": "Pandora",
+                                         // Spotify is 9 in the US and 12 elsewhere (2.23; not yet seen on Dean's speakers).
+                                         "9": "Spotify", "12": "Spotify"]
 
     /// The service a link belongs to, from its sid ("…?sid=284&…" is YouTube Music).
     static func name(ofURI uri: String) -> String? {
@@ -12,6 +14,12 @@ enum SonosServices {
             if parts.count == 2, parts[0] == "sid" { return byID[String(parts[1])] }
         }
         return nil
+    }
+
+    /// Radio that lets you skip to the next song while staying on the station: Pandora (1.98).
+    /// Forward only, and Pandora limits how many skips an hour on free accounts.
+    static func stationAllowsSkip(_ uri: String) -> Bool {
+        PlayingText.isStation(uri) && name(ofURI: uri) == "Pandora"
     }
 
     /// How a service is named under the title.
@@ -33,7 +41,8 @@ enum ChannelMemory {
         var service: String
     }
 
-    static let key = "startedChannels"
+    /// Per Sonos system (see Household).
+    static var key: String { Household.key("startedChannels") }
 
     /// Room (the group's leading speaker) → the Channel last started there.
     static var all: [String: Entry] {

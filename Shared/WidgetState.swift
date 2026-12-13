@@ -6,6 +6,23 @@ import UIKit
 
 // MARK: What the widget shows
 
+/// Another room on the system, for the Large and Extra Large widgets' "Other Rooms" list (2.27).
+struct WidgetRoom: Codable, Identifiable, Equatable {
+    var host: String       // the group's main speaker, which its play/pause button talks to
+    var name: String
+    var title: String      // what it's playing; empty when nothing is loaded
+    var isPlaying: Bool
+    var id: String { host }
+}
+
+/// A suggested Channel as the widget draws it: the app's suggestion plus its downloaded cover.
+struct WidgetSuggestionTile: Identifiable {
+    var uri: String
+    var title: String
+    var image: UIImage?
+    var id: String { uri }
+}
+
 struct WidgetNowPlaying {
     var host = ""            // the group coordinator the buttons talk to
     var room = ""
@@ -18,8 +35,13 @@ struct WidgetNowPlaying {
     var isMuted = false
     var artwork: UIImage?
     var problem: String?     // shown instead of a title when the speakers can't be reached
+    var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
+    var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
+    var others: [WidgetRoom] = []   // the other rooms; filled only for the Large and Extra Large widgets
+    var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; shown instead of the rooms
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
+    var isShuffling: Bool { PlayMode.shuffles(playMode) }
 
     /// What a button press should show right away (nil for presses we can't predict, like skips).
     func predicted(after action: WidgetAction) -> WidgetNowPlaying? {
@@ -27,12 +49,44 @@ struct WidgetNowPlaying {
         switch action {
         case .playPause: np.isPlaying.toggle()
         case .toggleRepeat: np.playMode = PlayMode.togglingRepeat(playMode)
+        case .toggleShuffle: np.playMode = PlayMode.togglingShuffle(playMode)
         case .toggleMute: np.isMuted.toggle()
         case .volumeUp: np.volume = GroupPresets.limited(volume + 5)
         case .volumeDown: np.volume = max(0, volume - 5)
         case .nextTrack, .previousTrack, .refresh: return nil
         }
         return np
+    }
+}
+
+extension WidgetNowPlaying {
+    /// Sets the title and the line under it from the speaker's replies (GetPositionInfo and
+    /// GetMediaInfo), and whether it's a playlist. Returns the cover art's path, if any.
+    /// Here, not in the widget, so the app's unit tests can feed it captured replies.
+    @discardableResult
+    mutating func setText(position: [String: String], media: [String: String], room: String) -> String? {
+        isQueue = (media["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
+        canSkipForward = isQueue || SonosServices.stationAllowsSkip(media["CurrentURI"] ?? "")
+        let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first
+        let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
+        // The same words as the app (Shared/PlayingText): the same junk filter for station
+        // names and songs, and "Nothing playing" when nothing is loaded.
+        let lines = PlayingText.lines(sourceURI: media["CurrentURI"] ?? "", source: source, track: track)
+        title = lines.title
+        if isQueue {
+            // The track on top, the playlist Channel's name under it (else the service).
+            // The widget learns the Channel from the app via the App Group.
+            let trackURI = position["TrackURI"] ?? ""
+            subtitle = ChannelMemory.subtitle(channel: ChannelMemory.channel(inRoom: room, trackURI: trackURI),
+                                              title: title,
+                                              service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
+        } else {
+            // Radio: the station's name on top, the current song (when it sends a real one) below.
+            // Pandora: the song is on top, so the station's name goes below, like a playlist's Channel.
+            subtitle = lines.station.isEmpty ? lines.artist : lines.station
+        }
+        if title.isEmpty { title = "Nothing playing" }
+        return track?.albumArtURI ?? source?.albumArtURI
     }
 }
 
@@ -49,6 +103,15 @@ enum WidgetCache {
         var volume: Int
         var artwork: Data?
         var heldUntil: Date?
+        var canSkipForward: Bool?   // 1.98; missing in what older builds saved
+        var sleepEndsAt: Date?      // 2.10
+        var others: [WidgetRoom]?   // 2.27
+        var suggestions: [StoredTile]?   // 2.29
+    }
+
+    private struct StoredTile: Codable {
+        var uri, title: String
+        var art: Data?
     }
 
     /// The widget extension's own UserDefaults; tests swap in a scratch suite.
@@ -58,7 +121,12 @@ enum WidgetCache {
         guard !np.host.isEmpty, np.problem == nil else { return }
         let stored = Stored(host: np.host, room: np.room, title: np.title, subtitle: np.subtitle, playMode: np.playMode,
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
-                            artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil)
+                            artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
+                            canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt,
+                            others: np.others.isEmpty ? nil : np.others,
+                            suggestions: np.suggestions.isEmpty ? nil : np.suggestions.map {
+                                StoredTile(uri: $0.uri, title: $0.title, art: $0.image?.jpegData(compressionQuality: 0.8))
+                            })
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
 
@@ -66,9 +134,15 @@ enum WidgetCache {
     static func load(host: String) -> (WidgetNowPlaying, heldUntil: Date?)? {
         guard let data = defaults.data(forKey: "widgetCache." + host),
               let s = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
-        let np = WidgetNowPlaying(host: s.host, room: s.room, title: s.title, subtitle: s.subtitle, isPlaying: s.isPlaying,
+        var np = WidgetNowPlaying(host: s.host, room: s.room, title: s.title, subtitle: s.subtitle, isPlaying: s.isPlaying,
                                   isQueue: s.isQueue, playMode: s.playMode, volume: s.volume, isMuted: s.isMuted,
                                   artwork: s.artwork.flatMap(UIImage.init(data:)))
+        np.canSkipForward = s.canSkipForward ?? s.isQueue
+        np.sleepEndsAt = s.sleepEndsAt
+        np.others = s.others ?? []
+        np.suggestions = (s.suggestions ?? []).map {
+            WidgetSuggestionTile(uri: $0.uri, title: $0.title, image: $0.art.flatMap(UIImage.init(data:)))
+        }
         return (np, s.heldUntil)
     }
 
@@ -99,12 +173,12 @@ enum WidgetCache {
 }
 
 enum WidgetAction: String, AppEnum {
-    case playPause, nextTrack, previousTrack, toggleRepeat, volumeUp, volumeDown, toggleMute, refresh
+    case playPause, nextTrack, previousTrack, toggleRepeat, toggleShuffle, volumeUp, volumeDown, toggleMute, refresh
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Widget Action"
     static var caseDisplayRepresentations: [WidgetAction: DisplayRepresentation] = [
         .playPause: "Play or Pause", .nextTrack: "Next Track",
-        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off",
+        .previousTrack: "Previous Track", .toggleRepeat: "Repeat On or Off", .toggleShuffle: "Shuffle On or Off",
         .volumeUp: "Volume Up", .volumeDown: "Volume Down", .toggleMute: "Mute or Unmute",
         .refresh: "Refresh",
     ]

@@ -2,6 +2,33 @@ import XCTest
 @testable import SonosDriver
 
 final class GenreTests: XCTestCase {
+    // Other (1.82): one genre, but only wanted when picked, such as Christmas music.
+
+    func testSeasonalNamesAreOther() {
+        XCTAssertEqual(Genre.guess(from: "Christmas Classics"), .other)
+        XCTAssertEqual(Genre.guess(from: "Christmas Jazz"), .other, "the seasonal word wins: not Jazz, not Mixed")
+        XCTAssertEqual(Genre.guess(from: "Halloween Party Hits"), .other)
+        XCTAssertEqual(Genre.guess(from: "Billie Holiday Radio"), .mixed, "a singer's name, not the season")
+        XCTAssertEqual(Genre.fromCategory("Holiday"), .other, "TuneIn's and Apple's name for it")
+    }
+
+    func testASeasonalPlaylistStaysOtherWhateverItsArtistsAre() {
+        var carols = Fixture.playlist("xmas", "Christmas Classics")
+        carols.artistGenre = .pop
+        XCTAssertEqual(carols.effectiveGenre, .other)
+        XCTAssertEqual(carols.genreReason, "Guessed from the word “christmas” in its name or description")
+        carols.genre = .pop
+        XCTAssertEqual(carols.effectiveGenre, .pop, "the genre you pick still wins")
+    }
+
+    func testTheHomeScreenSaysWhatIsHidden() {
+        XCTAssertNil(LibraryStore.hiddenNote(sources: 0, genres: 0))
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 1, genres: 0), "1 source hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 2, genres: 0), "2 sources hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 0, genres: 1), "1 genre hidden")
+        XCTAssertEqual(LibraryStore.hiddenNote(sources: 2, genres: 3), "2 sources and 3 genres hidden")
+    }
+
     func testGuesses() {
         let cases: [(String, Genre)] = [
             ("KEXP 90.3 Seattle", .rock),
@@ -88,20 +115,20 @@ final class GenreTests: XCTestCase {
     func testDefaultOrderIsAlphabeticalWithTalkAndMixedLast() {
         let order = Genre.defaultOrder
         XCTAssertEqual(order.first, .audiobooks, "A–Z: Audiobooks comes before Chill")
-        XCTAssertEqual(Array(order.suffix(2)), [.talk, .mixed])
-        XCTAssertEqual(Array(order.dropLast(2)), Genre.alphabetical.filter { $0 != .talk && $0 != .mixed })
+        XCTAssertEqual(Array(order.suffix(3)), [.talk, .mixed, .other])
+        XCTAssertEqual(Array(order.dropLast(3)), Genre.alphabetical.filter { $0 != .talk && $0 != .mixed && $0 != .other })
     }
 
     func testMostListenedGenresComeFirstButTalkAndMixedStayLast() {
-        let order = Genre.ranked(by: [.rock: 5, .jazz: 9, .mixed: 100, .talk: 50, .pop: 5])
+        let order = Genre.ranked(by: [.rock: 5, .jazz: 9, .mixed: 100, .talk: 50, .pop: 5, .other: 200])
         XCTAssertEqual(Array(order.prefix(3)), [.jazz, .pop, .rock], "ties are A–Z")
-        XCTAssertEqual(Array(order.suffix(2)), [.talk, .mixed])
+        XCTAssertEqual(Array(order.suffix(3)), [.talk, .mixed, .other])
         XCTAssertEqual(order.count, Genre.allCases.count)
     }
 
     func testSourcesRankByListeningThenAlphabetically() {
-        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.audible, .sonosRadio, .soundCloud, .tuneIn, .youTubeMusic])
-        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .audible, .sonosRadio, .soundCloud])
+        XCTAssertEqual(SourceFilter.ranked(by: [:]), [.amazonMusic, .audible, .pandora, .sonosRadio, .soundCloud, .spotify, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(SourceFilter.ranked(by: ["YouTube Music": 3, "TuneIn": 1]), [.youTubeMusic, .tuneIn, .amazonMusic, .audible, .pandora, .sonosRadio, .soundCloud, .spotify])
     }
 
     // MARK: Renames and TuneIn genres
@@ -136,7 +163,8 @@ final class GenreTests: XCTestCase {
         XCTAssertEqual(Genre.fromCategory("Alternative"), .rock)
         XCTAssertEqual(Genre.fromCategory("Electronic"), .electronic)
         XCTAssertEqual(Genre.fromCategory("Singer/Songwriter"), .country)
-        XCTAssertNil(Genre.fromCategory("Holiday"))
+        XCTAssertEqual(Genre.fromCategory("Holiday"), .other, "seasonal music is Other (1.82)")
+        XCTAssertNil(Genre.fromCategory("Soundtrack"), "says too little to pick a genre")
     }
 
     func testArtistVoteNeedsAClearWinner() {
@@ -190,8 +218,8 @@ final class GenreTests: XCTestCase {
         let order = Genre.pickerOrder
         XCTAssertEqual(Set(order), Set(Genre.allCases), "every genre once")
         XCTAssertEqual(order.count, Genre.allCases.count)
-        XCTAssertEqual(order.suffix(2), [.talk, .mixed])
-        let names = order.dropLast(2).map(\.rawValue)
+        XCTAssertEqual(order.suffix(3), [.talk, .mixed, .other])
+        let names = order.dropLast(3).map(\.rawValue)   // all but the three pinned last
         XCTAssertEqual(names, names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
     }
 

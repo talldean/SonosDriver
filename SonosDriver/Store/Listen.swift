@@ -133,8 +133,7 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 
     static func kind(for uri: String) -> Kind {
-        let streamPrefixes = ["x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "x-sonosapi-hls:", "aac:", "hls-radio:"]
-        if streamPrefixes.contains(where: uri.hasPrefix) { return .station }
+        if PlayingText.isStation(uri) { return .station }
         if uri.hasPrefix("x-rincon-cpcontainer:") || uri.hasPrefix("x-rincon-playlist:")
             || uri.hasPrefix("file:///jffs/settings/savedqueues")
             || trackPrefixes.contains(where: uri.hasPrefix) { return .playlist }
@@ -144,7 +143,9 @@ struct Listen: Codable, Identifiable, Hashable {
         return .other
     }
 
-    /// Sonos music service IDs (sid) for the services Dean uses. Confirmed against the speakers before relying on them.
+    /// Sonos music service IDs (sid). Confirmed against Dean's speakers, except Amazon Music (201),
+    /// which he doesn't have: that one is Sonos's published ID, untested here (1.86).
+    /// Pandora (236) is also Sonos's published ID (1.94); Dean linked Pandora on Dec 12.
     static let knownServiceIDs: [String: String] = SonosServices.byID
 
     /// Services that no longer exist. Their Sonos Favorites can't play (Sonos answers error 701).
@@ -180,6 +181,10 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("soundcloud") { return "SoundCloud" }
         if text.contains("audible") { return "Audible" }
         if text.contains("sonos radio") { return "Sonos Radio" }
+        // Not just "amazon": plenty of artwork links from other services sit on amazonaws.com.
+        if text.contains("amazon music") { return "Amazon Music" }
+        if text.contains("pandora") { return "Pandora" }
+        if text.contains("spotify") { return "Spotify" }
         return hint.isEmpty ? "Other" : hint
     }
 }
@@ -213,8 +218,8 @@ enum TuneIn {
     /// TuneIn's ads. Values come from your speakers (Dec 7 test) and are re-learned from any
     /// TuneIn (New) favorite you import.
     static var proAccountSerial: String {
-        get { UserDefaults.standard.string(forKey: "tuneInProSN") ?? "26" }
-        set { UserDefaults.standard.set(newValue, forKey: "tuneInProSN") }
+        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) ?? "26" }
+        set { UserDefaults.standard.set(newValue, forKey: Household.key("tuneInProSN")) }
     }
 
     /// The same station, addressed through your TuneIn Pro account instead of anonymous TuneIn.

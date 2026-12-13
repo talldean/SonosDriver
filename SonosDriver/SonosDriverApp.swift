@@ -10,6 +10,7 @@ struct SonosDriverApp: App {
     init() {
         // Lock Screen / Dynamic Island buttons run here, in the app.
         PlaybackActionHandler.perform = { action in await AppModel.shared.handle(action) }
+        PlaybackActionHandler.playChannel = { uri in await AppModel.shared.playSuggestion(uri: uri) }
     }
 
     var body: some Scene {
@@ -17,11 +18,14 @@ struct SonosDriverApp: App {
             ContentView()
                 .environmentObject(model)
                 .preferredColorScheme(appearance.colorScheme)
+                // The moon on the widget and the Lock Screen opens the sleep timer choices.
+                .onOpenURL { url in if SleepLink.opensSleepChoices(url) { model.showSleepOptions = true } }
                 .task {
                     guard !AppInfo.isRunningTests else { return }
                     model.refreshOrdering()
                     model.startICloudSync()
-                    await ICloudSync.shared.syncNow()   // catch changes from other devices
+                    // Catch changes from other devices. Not awaited: finding the speakers never waits on iCloud.
+                    Task { await ICloudSync.shared.syncNow() }
                     await model.connect()
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -34,6 +38,7 @@ struct SonosDriverApp: App {
                     case .background:
                         model.stopPolling()
                         Task { await ICloudSync.shared.syncNow() }   // save anything not yet written
+                        model.syncWidgetSuggestions()
                         Self.scheduleBackgroundRefresh()
                     default:
                         break

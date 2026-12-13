@@ -2,7 +2,7 @@ import Foundation
 
 /// Minimal UPnP/SOAP client for the local Sonos API on port 1400.
 enum SonosService {
-    case avTransport, renderingControl, groupRenderingControl, contentDirectory, zoneGroupTopology
+    case avTransport, renderingControl, groupRenderingControl, contentDirectory, zoneGroupTopology, deviceProperties, alarmClock
 
     var path: String {
         switch self {
@@ -11,6 +11,8 @@ enum SonosService {
         case .groupRenderingControl: return "/MediaRenderer/GroupRenderingControl/Control"
         case .contentDirectory: return "/MediaServer/ContentDirectory/Control"
         case .zoneGroupTopology: return "/ZoneGroupTopology/Control"
+        case .deviceProperties: return "/DeviceProperties/Control"
+        case .alarmClock: return "/AlarmClock/Control"
         }
     }
 
@@ -21,6 +23,8 @@ enum SonosService {
         case .groupRenderingControl: return "urn:schemas-upnp-org:service:GroupRenderingControl:1"
         case .contentDirectory: return "urn:schemas-upnp-org:service:ContentDirectory:1"
         case .zoneGroupTopology: return "urn:schemas-upnp-org:service:ZoneGroupTopology:1"
+        case .deviceProperties: return "urn:schemas-upnp-org:service:DeviceProperties:1"
+        case .alarmClock: return "urn:schemas-upnp-org:service:AlarmClock:1"
         }
     }
 }
@@ -64,6 +68,17 @@ struct SOAPClient {
 
     var baseURL: URL { URL(string: "http://\(host):1400")! }
 
+    /// The speakers leave Audible books out of the Sonos Favorites list unless the asker says it
+    /// is a Sonos controller of a recent enough version (found by Home Assistant users, issue
+    /// 136840; this is the header the SoCo library settled on). Sent only to the speakers on the
+    /// home network, and only when reading their lists; nothing in it is about the user.
+    static let controllerUserAgent = "Linux UPnP/1.0 Sonos/83.1-61210 (WDCR:Microsoft Windows NT 10.0.22631 64-bit)"
+
+    static func userAgent(for service: SonosService) -> String? {
+        if case .contentDirectory = service { return controllerUserAgent }
+        return nil
+    }
+
     /// Sends a SOAP action and returns the flat map of leaf element values in the response.
     @discardableResult
     func call(_ service: SonosService, _ action: String, _ args: [(String, String)] = []) async throws -> [String: String] {
@@ -71,6 +86,7 @@ struct SOAPClient {
         request.httpMethod = "POST"
         request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         request.setValue("\"\(service.urn)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
+        if let agent = Self.userAgent(for: service) { request.setValue(agent, forHTTPHeaderField: "User-Agent") }
 
         let argXML = args.map { "<\($0.0)>\($0.1.xmlEscaped)</\($0.0)>" }.joined()
         let body = """

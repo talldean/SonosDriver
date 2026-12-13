@@ -81,7 +81,7 @@ final class SyncedSettingsTests: SandboxedTestCase {
     func testFirstSyncTakesTheSharedSettings() {
         AppGroup.defaults.set(30, forKey: GroupPresets.maxVolumeKey)
         let mine = SyncedSettings.local()
-        XCTAssertEqual(mine[GroupPresets.maxVolumeKey]?.modified, .distantPast)
+        XCTAssertEqual(mine["maxVolume"]?.modified, .distantPast)
         let shared = ["maxVolume": SyncedSetting(value: SyncedSettings.encode(70), modified: Date())]
         XCTAssertTrue(SyncedSettings.apply(SyncedSettings.merge(mine, shared)))
         XCTAssertEqual(GroupPresets.maxVolume, 70)
@@ -91,14 +91,14 @@ final class SyncedSettingsTests: SandboxedTestCase {
         SyncedSettings.apply([:])   // has synced once
         AppGroup.defaults.set(50, forKey: GroupPresets.maxVolumeKey)
         let now = Date()
-        XCTAssertEqual(SyncedSettings.local(now: now)[GroupPresets.maxVolumeKey]?.modified, now)
+        XCTAssertEqual(SyncedSettings.local(now: now)["maxVolume"]?.modified, now)
     }
 
     func testFirstSyncCombinesPresets() throws {
         let mine = [GroupPreset(name: "Upstairs", rooms: ["Bedroom"])]
         let theirs = [GroupPreset(name: "Downstairs", rooms: ["Kitchen"])]
-        let a = [GroupPresets.key: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(mine)), modified: .distantPast)]
-        let b = [GroupPresets.key: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(theirs)), modified: Date())]
+        let a = [SyncedSettings.presetsName: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(mine)), modified: .distantPast)]
+        let b = [SyncedSettings.presetsName: SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(theirs)), modified: Date())]
         SyncedSettings.apply(SyncedSettings.merge(a, b))
         XCTAssertEqual(Set(GroupPresets.all.map(\.name)), ["Upstairs", "Downstairs"])
     }
@@ -123,11 +123,169 @@ final class SyncLedgerTests: SandboxedTestCase {
     }
 
     func testTheSyncFileRoundTrips() throws {
-        let file = SyncFile(savedAt: Fixture.date(2026, 12, 12, 9, 14), savedBy: "Dean's iPad",
-                            library: SyncSnapshot(listens: [Fixture.station("s24861", "KEXP")]),
-                            settings: ["maxVolume": SyncedSetting(value: SyncedSettings.encode(60), modified: Fixture.date(2026, 12, 12, 9))])
+        // Times with a fraction of a second, as real plays have: they must come back exactly,
+        // or the same play would count twice after a sync.
+        let played = Date(timeIntervalSinceReferenceDate: 818_000_000.123456)
+        let line = SyncLogFixture.line("KEXP", at: played, seconds: 600)
+        let file = SyncFile(savedAt: played.addingTimeInterval(5), savedBy: "Dean's iPad",
+                            library: SyncSnapshot(listens: [Fixture.playlist("jm", "Jazz Mix", plays: [played], lastStarted: played)],
+                                                  logsCleared: played.addingTimeInterval(-60)),
+                            settings: ["maxVolume": SyncedSetting(value: SyncedSettings.encode(60), modified: played)],
+                            household: "Sonos_home",
+                            playLog: [line],
+                            weatherLog: [WeatherLogEntry(playID: line.id, at: played, temperatureF: 41.5)])
         let back = try SyncFile.decode(file.encoded())
         XCTAssertEqual(back, file)
         XCTAssertEqual(back.version, SyncFile.currentVersion)
+        XCTAssertEqual(back.library.listens.first?.plays, [played])
+    }
+
+    func testAFileFromBeforeTheLogsSyncedStillLoads() throws {
+        let old = """
+        {"version":1,"savedAt":818000000,"savedBy":"Dean's iPhone","library":{"listens":[],"modified":{},"removed":{}},"settings":{}}
+        """
+        let file = try SyncFile.decode(Data(old.utf8))
+        XCTAssertNil(file.playLog)
+        XCTAssertNil(file.household)
+        XCTAssertNil(file.library.logsCleared)
+    }
+}
+
+enum SyncLogFixture {
+    /// A listening-log line. seconds nil = still playing.
+    static func line(_ title: String, at start: Date, seconds: Int?) -> PlayLogEntry {
+        var entry = PlayLogEntry(title: title, genre: "Jazz", service: "TuneIn", kind: "station",
+                                 startedAt: start, startedFrom: .app, lastSeenPlaying: start)
+        entry.seconds = seconds
+        entry.stopReason = seconds == nil ? nil : .stopped
+        return entry
+    }
+}
+
+/// The listening and weather logs in the sync file.
+final class SyncLogTests: XCTestCase {
+    private let day = Fixture.date(2026, 12, 1, 9)
+    private func t(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+
+    func testLinesFromBothDevicesAreKeptOnce() {
+        let phone = SyncLogFixture.line("KEXP", at: t(1), seconds: 600)
+        let pad = SyncLogFixture.line("Jazz Mix", at: t(2), seconds: 300)
+        let merged = SyncFile.mergeLogs([phone, pad], [pad], cleared: nil, now: t(3))
+        XCTAssertEqual(merged.map(\.title), ["KEXP", "Jazz Mix"])
+    }
+
+    func testALineStillPlayingStaysOnItsOwnDevice() {
+        let playing = SyncLogFixture.line("KEXP", at: t(1), seconds: nil)
+        XCTAssertTrue(SyncFile.mergeLogs([playing], [], cleared: nil, now: t(2)).isEmpty)
+    }
+
+    func testClearAllHistoryAndLogsReachesOtherDevices() {
+        let before = SyncLogFixture.line("KEXP", at: t(1), seconds: 600)
+        let after = SyncLogFixture.line("Jazz Mix", at: t(3), seconds: 300)
+        let merged = SyncFile.mergeLogs([before, after], [], cleared: t(2), now: t(4))
+        XCTAssertEqual(merged.map(\.title), ["Jazz Mix"])
+
+        let weather = [WeatherLogEntry(playID: before.id, at: before.startedAt), WeatherLogEntry(playID: after.id, at: after.startedAt)]
+        XCTAssertEqual(SyncFile.mergeLogs(weather, weather, cleared: t(2), now: t(4)).map(\.playID), [after.id])
+    }
+
+    func testTheNewestClearWinsWhenFilesMerge() {
+        let a = SyncSnapshot(logsCleared: t(1))
+        let b = SyncSnapshot(logsCleared: t(2))
+        XCTAssertEqual(SyncMerge.merge(a, b, now: t(3)).logsCleared, t(2))
+        XCTAssertEqual(SyncMerge.merge(a, SyncSnapshot(), now: t(3)).logsCleared, t(1))
+    }
+
+    func testLinesOlderThanAYearAreLeftOut() {
+        let old = SyncLogFixture.line("KEXP", at: t(0), seconds: 600)
+        XCTAssertTrue(SyncFile.mergeLogs([old], [], cleared: nil, now: t(24 * 366)).isEmpty)
+    }
+
+    func testMergingWholeFilesCarriesTheLogs() {
+        let phoneLine = SyncLogFixture.line("KEXP", at: t(1), seconds: 600)
+        let padLine = SyncLogFixture.line("Jazz Mix", at: t(2), seconds: 300)
+        let phone = SyncFile(savedAt: t(3), savedBy: "iPhone", library: SyncSnapshot(), settings: [:],
+                             household: "Sonos_home", playLog: [phoneLine], weatherLog: [])
+        let pad = SyncFile(savedAt: t(4), savedBy: "iPad", library: SyncSnapshot(logsCleared: t(1.5)), settings: [:],
+                           household: "Sonos_home", playLog: [padLine], weatherLog: [])
+        let merged = SyncFile.merge(phone, pad)
+        XCTAssertEqual(merged.playLog?.map(\.title), ["Jazz Mix"], "the iPad cleared the logs after the phone's line")
+        XCTAssertEqual(merged.household, "Sonos_home")
+        XCTAssertEqual(merged.savedBy, "iPad")
+    }
+}
+
+/// Each Sonos system syncs on its own: its own file, its own settings, its own change record.
+final class SyncHouseholdTests: SandboxedTestCase {
+    private var savedIDs: [String: Any] = [:]
+
+    override func setUp() {
+        super.setUp()
+        for key in [Household.currentKey, Household.primaryKey, Household.knownKey] {
+            if let value = Household.defaults.object(forKey: key) { savedIDs[key] = value }
+            Household.defaults.removeObject(forKey: key)
+        }
+        Household.adopt("Sonos_home")
+    }
+
+    override func tearDown() {
+        for name in ["maxVolume", "iCloudSyncLastSettings"] {
+            AppGroup.defaults.removeObject(forKey: name + "@Sonos_cabin")
+            UserDefaults.standard.removeObject(forKey: name + "@Sonos_cabin")
+        }
+        Household.using("Sonos_cabin") { try? FileManager.default.removeItem(at: SyncLedger.fileURL) }
+        for key in [Household.currentKey, Household.primaryKey, Household.knownKey] {
+            if let value = savedIDs[key] { Household.defaults.set(value, forKey: key) } else { Household.defaults.removeObject(forKey: key) }
+        }
+        savedIDs = [:]
+        super.tearDown()
+    }
+
+    func testEachSystemHasItsOwnFileWithTheSameNameOnEveryDevice() {
+        XCTAssertEqual(SyncFile.fileName(for: "Sonos_home"), "Sonos Driver Sync Sonos_home.json")
+        XCTAssertNotEqual(SyncFile.fileName(for: "Sonos_home"), SyncFile.fileName(for: "Sonos_cabin"))
+        XCTAssertTrue(SyncFile.fileName(for: "Sonos/odd id").hasPrefix(SyncFile.filePrefix))
+        XCTAssertFalse(SyncFile.fileName(for: "Sonos/odd id").contains("/"))
+    }
+
+    func testSettingsGoByPlainNamesInTheFileOnEverySystem() {
+        AppGroup.defaults.set(30, forKey: GroupPresets.maxVolumeKey)
+        XCTAssertNotNil(SyncedSettings.local()["maxVolume"])
+        Household.using("Sonos_cabin") {
+            XCTAssertNil(SyncedSettings.local()["maxVolume"], "the cabin has no cap of its own yet")
+            AppGroup.defaults.set(55, forKey: GroupPresets.maxVolumeKey)
+            XCTAssertEqual(SyncedSettings.local()["maxVolume"]?.value, SyncedSettings.encode(55))
+        }
+    }
+
+    func testAnotherSystemsFileLeavesThisSystemsSettingsAlone() {
+        AppGroup.defaults.set(30, forKey: GroupPresets.maxVolumeKey)
+        Household.using("Sonos_cabin") {
+            let cabinFile = ["maxVolume": SyncedSetting(value: SyncedSettings.encode(80), modified: Date())]
+            XCTAssertTrue(SyncedSettings.apply(cabinFile))
+            XCTAssertEqual(GroupPresets.maxVolume, 80)
+        }
+        XCTAssertEqual(GroupPresets.maxVolume, 30)
+    }
+
+    func testEachSystemKeepsItsOwnChangeRecord() {
+        SyncLedger.noteLogsCleared(now: Date(timeIntervalSince1970: 100))
+        Household.using("Sonos_cabin") {
+            XCTAssertNil(SyncLedger.load().logsCleared)
+            XCTAssertNotEqual(SyncLedger.fileURL.lastPathComponent, "sync.json")
+        }
+        XCTAssertEqual(SyncLedger.fileURL.lastPathComponent, "sync.json")
+        XCTAssertEqual(SyncLedger.load().logsCleared, Date(timeIntervalSince1970: 100))
+    }
+
+    func testPresetVolumesSurviveASync() throws {
+        let mine = [GroupPreset(name: "Upstairs", rooms: ["Bedroom"], volumes: ["Bedroom": 25])]
+        let theirs = [GroupPreset(name: "Downstairs", rooms: ["Kitchen", "Den"], volumes: ["Kitchen": 40, "Den": 35])]
+        let a = ["groupPresets": SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(mine)), modified: .distantPast)]
+        let b = ["groupPresets": SyncedSetting(value: SyncedSettings.encode(try JSONEncoder().encode(theirs)), modified: Date())]
+        SyncedSettings.apply(SyncedSettings.merge(a, b))
+        let saved = Dictionary(uniqueKeysWithValues: GroupPresets.all.map { ($0.name, $0.volumes) })
+        XCTAssertEqual(saved["Upstairs"], ["Bedroom": 25])
+        XCTAssertEqual(saved["Downstairs"], ["Kitchen": 40, "Den": 35])
     }
 }

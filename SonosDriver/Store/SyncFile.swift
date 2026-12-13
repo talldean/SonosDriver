@@ -14,7 +14,22 @@ struct SyncFile: Codable, Equatable {
     var library: SyncSnapshot
     var settings: [String: SyncedSetting]
 
-    static let fileName = "Sonos Driver Sync.json"
+    /// The Sonos system this file belongs to. Systems stay fully separate (see Household), so
+    /// there is one file per system, with the system's ID in its name.
+    var household: String?
+    /// The listening log's finished lines, and the weather log that goes with it.
+    /// Optional so a file written before the logs synced still loads.
+    var playLog: [PlayLogEntry]?
+    var weatherLog: [WeatherLogEntry]?
+
+    /// Every sync file's name starts with this.
+    static let filePrefix = "Sonos Driver Sync"
+
+    /// "Sonos Driver Sync Sonos_abc.json": the same name on every device, whichever system
+    /// each one met first.
+    static func fileName(for household: String) -> String {
+        "\(filePrefix) \(Household.safe(household)).json"
+    }
 
     func encoded() throws -> Data {
         try Self.encoder.encode(self)
@@ -27,20 +42,55 @@ struct SyncFile: Codable, Equatable {
     /// The same content, ignoring who saved it and when. Used to skip writes that change nothing.
     func sameContent(as other: SyncFile) -> Bool {
         library == other.library && settings == other.settings
+            && (playLog ?? []) == (other.playLog ?? []) && (weatherLog ?? []) == (other.weatherLog ?? [])
+    }
+
+    /// Both devices' data together: newest change wins per Channel and per setting, plays
+    /// and log lines are joined, and removals and clears stick (SyncMerge).
+    static func merge(_ a: SyncFile, _ b: SyncFile) -> SyncFile {
+        let newer = a.savedAt >= b.savedAt ? a : b
+        let library = SyncMerge.merge(a.library, b.library)
+        return SyncFile(savedAt: newer.savedAt, savedBy: newer.savedBy,
+                        library: library,
+                        settings: SyncedSettings.merge(a.settings, b.settings),
+                        household: a.household ?? b.household,
+                        playLog: mergeLogs(a.playLog ?? [], b.playLog ?? [], cleared: library.logsCleared),
+                        weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared))
+    }
+
+    // MARK: Logs
+
+    /// Both devices' listening logs together: finished lines only (a line still playing is
+    /// only true on the device watching it), one per ID, nothing from before the last
+    /// "Clear All History and Logs" or older than the log keeps, oldest first.
+    static func mergeLogs(_ a: [PlayLogEntry], _ b: [PlayLogEntry], cleared: Date?, now: Date = Date()) -> [PlayLogEntry] {
+        var seen = Set<UUID>()
+        return (a + b)
+            .filter { !$0.isOpen && now.timeIntervalSince($0.startedAt) <= PlayLog.keepFor }
+            .filter { line in cleared.map { line.startedAt > $0 } ?? true }
+            .filter { seen.insert($0.id).inserted }
+            .sorted { ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString) }
+    }
+
+    /// The same for the weather log: one line per play.
+    static func mergeLogs(_ a: [WeatherLogEntry], _ b: [WeatherLogEntry], cleared: Date?, now: Date = Date()) -> [WeatherLogEntry] {
+        var seen = Set<UUID>()
+        return (a + b)
+            .filter { now.timeIntervalSince($0.at) <= PlayLog.keepFor }
+            .filter { line in cleared.map { line.at > $0 } ?? true }
+            .filter { seen.insert($0.playID).inserted }
+            .sorted { ($0.at, $0.playID.uuidString) < ($1.at, $1.playID.uuidString) }
     }
 
     private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        e.dateEncodingStrategy = .iso8601
+        // Dates are kept exactly (the default number form). A text date drops the fraction of
+        // a second, and then the same play would count twice after a round trip.
         return e
     }()
 
-    private static let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }()
+    private static let decoder = JSONDecoder()
 }
 
 /// One setting in the sync file: its value (a property list, stored as data) and when it last changed.
@@ -51,18 +101,27 @@ struct SyncedSetting: Codable, Equatable {
 
 /// The settings that sync: grouping presets, both volume caps, the Sources and Genres toggles,
 /// and removed Audible books. Each knows where it lives on the device.
+///
+/// In the sync file a setting goes by its plain name ("maxVolume"). On the device it lives
+/// under the current Sonos system's own name for it (Household.key), so each system's file
+/// only ever touches that system's settings.
 enum SyncedSettings {
-    static let keys: [(key: String, store: () -> UserDefaults)] = [
-        (GroupPresets.key, { AppGroup.defaults }),
-        (GroupPresets.maxVolumeKey, { AppGroup.defaults }),
-        (GroupPresets.maxJoinVolumeKey, { AppGroup.defaults }),
-        ("disabledSources", { .standard }),
-        ("disabledGenres", { .standard }),
-        ("removedAudibleBooks", { .standard }),
-    ]
+    static let presetsName = "groupPresets"
 
-    /// What the settings were at the last sync, so a local change can be told apart from no change.
-    static let lastSyncedKey = "iCloudSyncLastSettings"
+    static var keys: [(name: String, key: String, store: UserDefaults)] {
+        [
+            (presetsName, GroupPresets.key, AppGroup.defaults),
+            ("maxVolume", GroupPresets.maxVolumeKey, AppGroup.defaults),
+            ("maxJoinVolume", GroupPresets.maxJoinVolumeKey, AppGroup.defaults),
+            ("disabledSources", Household.key("disabledSources"), .standard),
+            ("disabledGenres", Household.key("disabledGenres"), .standard),
+            ("removedAudibleBooks", Household.key("removedAudibleBooks"), .standard),
+        ]
+    }
+
+    /// What the settings were at the last sync, so a local change can be told apart from no
+    /// change. Per Sonos system, like the settings themselves.
+    static var lastSyncedKey: String { Household.key("iCloudSyncLastSettings") }
 
     /// A setting's value as data, with lists that are really sets put in order (so the same
     /// set always compares equal).
@@ -85,12 +144,12 @@ enum SyncedSettings {
         let last = lastSynced
         let firstTime = UserDefaults.standard.data(forKey: lastSyncedKey) == nil
         var result: [String: SyncedSetting] = [:]
-        for (key, store) in keys {
-            let value = encode(store().object(forKey: key))
-            if let previous = last[key], previous.value == value {
-                result[key] = previous
-            } else if value != nil || last[key] != nil {
-                result[key] = SyncedSetting(value: value, modified: firstTime ? .distantPast : now)
+        for (name, key, store) in keys {
+            let value = encode(store.object(forKey: key))
+            if let previous = last[name], previous.value == value {
+                result[name] = previous
+            } else if value != nil || last[name] != nil {
+                result[name] = SyncedSetting(value: value, modified: firstTime ? .distantPast : now)
             }
         }
         return result
@@ -100,7 +159,7 @@ enum SyncedSettings {
     /// rather than lost (same name: the shared one wins).
     static func merge(_ a: [String: SyncedSetting], _ b: [String: SyncedSetting]) -> [String: SyncedSetting] {
         var merged = a.merging(b) { x, y in y.modified > x.modified ? y : x }
-        if let x = a[GroupPresets.key], let y = b[GroupPresets.key],
+        if let x = a[presetsName], let y = b[presetsName],
            x.modified == .distantPast || y.modified == .distantPast,
            let mine = presets(in: x), let theirs = presets(in: y) {
             let (old, new) = x.modified == .distantPast ? (mine, theirs) : (theirs, mine)
@@ -108,7 +167,7 @@ enum SyncedSettings {
             for preset in old where !combined.contains(where: { $0.name.localizedCaseInsensitiveCompare(preset.name) == .orderedSame }) {
                 combined.append(preset)
             }
-            merged[GroupPresets.key] = SyncedSetting(value: encode(try? JSONEncoder().encode(combined)),
+            merged[presetsName] = SyncedSetting(value: encode(try? JSONEncoder().encode(combined)),
                                                      modified: max(x.modified, y.modified))
         }
         return merged
@@ -123,10 +182,10 @@ enum SyncedSettings {
     @discardableResult
     static func apply(_ settings: [String: SyncedSetting]) -> Bool {
         var changed = false
-        for (key, store) in keys {
-            guard let setting = settings[key] else { continue }
-            if encode(store().object(forKey: key)) != setting.value {
-                if let value = decode(setting.value) { store().set(value, forKey: key) } else { store().removeObject(forKey: key) }
+        for (name, key, store) in keys {
+            guard let setting = settings[name] else { continue }
+            if encode(store.object(forKey: key)) != setting.value {
+                if let value = decode(setting.value) { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
                 changed = true
             }
         }

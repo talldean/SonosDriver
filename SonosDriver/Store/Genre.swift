@@ -15,6 +15,9 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     case chill = "Chill"
     case talk = "News & Talk"
     case mixed = "Mixed"
+    /// One genre, but one you only want when you pick it: Christmas music, say (Dean, 1.82).
+    /// Left out of Suggested Listens unless the Other chip is picked.
+    case other = "Other"
 
     var id: String { rawValue }
 
@@ -36,7 +39,8 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     /// "Singer/Songwriter") onto these genres. nil when it doesn't say much.
     static func fromCategory(_ name: String) -> Genre? {
         let n = name.lowercased()
-        if ["variety", "holiday", "soundtrack", "christian", "children", "vocal", "fitness"].contains(where: n.contains) { return nil }
+        if ["holiday", "christmas"].contains(where: n.contains) { return .other }
+        if ["variety", "soundtrack", "christian", "children", "vocal", "fitness"].contains(where: n.contains) { return nil }
         let extra: [(Genre, [String])] = [
             (.hipHop, ["hip-hop/rap", "rap"]),
             (.rnb, ["r&b/soul"]),
@@ -53,16 +57,16 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
         return guess == .mixed ? nil : guess
     }
 
-    /// A–Z, except News & Talk is always next to last and Mixed always last.
+    /// A–Z, except News & Talk, Mixed and Other always come last, in that order.
     static var defaultOrder: [Genre] { ranked(by: [:]) }
 
     /// The long-press Genre menu: always defaultOrder, never listening order (Dean, 0.72).
     static var pickerOrder: [Genre] { defaultOrder }
 
     /// Most listened first (plays per genre), A–Z for ties and for genres never played, with
-    /// News & Talk next to last and Mixed last no matter how much they're played.
+    /// News & Talk, Mixed and Other last (in that order) no matter how much they're played.
     static func ranked(by plays: [Genre: Int]) -> [Genre] {
-        let pinned: [Genre] = [.talk, .mixed]
+        let pinned: [Genre] = [.talk, .mixed, .other]
         let rest = alphabetical.filter { !pinned.contains($0) }
         let order = Dictionary(uniqueKeysWithValues: rest.enumerated().map { ($1, $0) })
         return rest.sorted { (-(plays[$0] ?? 0), order[$0]!) < (-(plays[$1] ?? 0), order[$1]!) } + pinned
@@ -91,9 +95,23 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
         (.pop, ["pop", "hits", "top 40", "chart", "80s", "90s", "00s"]),
     ]
 
+    /// Words that mean Other: seasonal music you only want when you pick it. Not a bare
+    /// "holiday", which is also a singer's name.
+    private static let otherWords = ["christmas", "xmas", "hanukkah", "halloween", "carols", "holiday music",
+                                     "holiday hits", "holiday classics", "holiday favorites", "happy holidays"]
+
+    /// The word that makes this Other ("christmas"), if any. It wins over every other word:
+    /// "Christmas Jazz" is Other, not Jazz and not Mixed.
+    static func otherWord(in text: String) -> String? {
+        let t = text.lowercased()
+        return otherWords.first { containsWord($0, in: t) }
+    }
+
     /// Best guess from text: the one genre its words point to. Nothing, or words from more than
     /// one genre (BBC Radio 1's description mentions several), means Mixed (Dean, 0.99).
+    /// A seasonal word such as "christmas" means Other whatever else is there.
     static func guess(from text: String) -> Genre {
+        if otherWord(in: text) != nil { return .other }
         let hits = matchedKeywords(in: text)
         return hits.count == 1 ? hits[0].0 : .mixed
     }
@@ -142,8 +160,10 @@ extension Listen {
             let name = (tuneInGenreName ?? "").isEmpty ? tuneInGenre.rawValue : tuneInGenreName!
             return "TuneIn lists it as “\(name)”"
         }
+        if let word = seasonalWord { return "Guessed from the word “\(word)” in its name or description" }
         if artistGenre != nil { return kind == .station ? "From the artists it plays" : "From its artists" }
         if service == "Audible" { return "Audible is always Audiobooks" }
+        if let word = Genre.otherWord(in: title + " " + subtitle) { return "Guessed from the word “\(word)” in its name or description" }
         let hits = Genre.matchedKeywords(in: title + " " + subtitle)
         if hits.count == 1 { return "Guessed from the word “\(hits[0].1)” in its name or description" }
         if hits.count > 1 {
@@ -156,7 +176,14 @@ extension Listen {
 
     /// The genre you set; else TuneIn's genre for a station; else a guess from the title and description.
     /// Audible channels are audiobooks unless you say otherwise.
+    /// A seasonal name ("Christmas Classics") makes it Other, ahead of what its artists say:
+    /// Bing Crosby is Pop, but his Christmas playlist is still one you only want in December.
     var effectiveGenre: Genre {
-        genre ?? tuneInGenre ?? artistGenre ?? (service == "Audible" ? .audiobooks : Genre.guess(from: title + " " + subtitle))
+        genre ?? tuneInGenre ?? (seasonalWord != nil ? .other : nil) ?? artistGenre
+            ?? (service == "Audible" ? .audiobooks : Genre.guess(from: title + " " + subtitle))
     }
+
+    /// The seasonal word in this channel's own name, if any (not its description, which for a
+    /// playlist can be a genre hint from Sonos).
+    var seasonalWord: String? { Genre.otherWord(in: title) }
 }

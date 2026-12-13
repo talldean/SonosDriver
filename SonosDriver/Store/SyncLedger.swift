@@ -11,17 +11,22 @@ struct SyncSnapshot: Codable, Equatable {
     var removed: [String: Date] = [:]
     /// The last "Clear Play History": plays before this are dropped everywhere.
     var historyCleared: Date?
+    /// The last "Clear All History and Logs": listening and weather log lines before this are
+    /// dropped everywhere. Optional so files written before the logs synced still load.
+    var logsCleared: Date?
 }
 
-/// This device's change record for the library, kept next to library.json.
+/// This device's change record for the library, kept next to library.json: one per Sonos
+/// system, named like the library ("sync.json" for the first system, "sync-ID.json" for others).
 /// LibraryStore updates it on every save by comparing the old and new channels.
 enum SyncLedger {
-    static let fileURL = URL.documentsDirectory.appendingPathComponent("sync.json")
+    static var fileURL: URL { URL.documentsDirectory.appendingPathComponent(Household.fileName("sync")) }
 
     struct State: Codable, Equatable {
         var modified: [String: Date] = [:]
         var removed: [String: Date] = [:]
         var historyCleared: Date?
+        var logsCleared: Date?
     }
 
     static func load() -> State {
@@ -61,6 +66,13 @@ enum SyncLedger {
         state.historyCleared = now
         save(state)
     }
+
+    /// "Clear All History and Logs" was used on the system in use.
+    static func noteLogsCleared(now: Date = Date()) {
+        var state = load()
+        state.logsCleared = now
+        save(state)
+    }
 }
 
 /// Merging two devices' libraries.
@@ -74,6 +86,7 @@ enum SyncMerge {
     static func merge(_ a: SyncSnapshot, _ b: SyncSnapshot, now: Date = Date()) -> SyncSnapshot {
         var result = SyncSnapshot()
         result.historyCleared = [a.historyCleared, b.historyCleared].compactMap { $0 }.max()
+        result.logsCleared = [a.logsCleared, b.logsCleared].compactMap { $0 }.max()
         result.removed = a.removed.merging(b.removed) { max($0, $1) }
             .filter { now.timeIntervalSince($0.value) < removalMemory }
 
