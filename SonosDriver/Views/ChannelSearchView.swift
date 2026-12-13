@@ -22,7 +22,7 @@ struct ChannelSearchView: View {
                     let favorites = matches.filter(\.isFavorite), others = matches.filter { !$0.isFavorite }
                     section("Favorites", favorites)
                     section("Other Channels", others)
-                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if model.hasTuneIn, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         Button {
                             tuneInQuery = query
                         } label: {

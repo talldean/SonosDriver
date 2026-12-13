@@ -8,7 +8,7 @@ enum Messages {
         case wifiTitle = "wifi.title", wifiBody = "wifi.body"
         case localNetworkTitle = "localNetwork.title", localNetworkBody = "localNetwork.body"
         case bannerCantReach = "banner.cantReach"
-        case noteRegrouped = "note.regrouped", noteRoomGone = "note.roomGone", noteSkipLimit = "note.skipLimit"
+        case noteRegrouped = "note.regrouped", noteRoomGone = "note.roomGone", noteSkipLimit = "note.skipLimit", noteNoTuneIn = "note.noTuneIn"
         case noteSystemSwitched = "note.systemSwitched", noteBackupOtherSystem = "note.backupOtherSystem"
         case signInTitle = "signIn.title", signInBody = "signIn.body"
         case alertTitle = "alert.title"

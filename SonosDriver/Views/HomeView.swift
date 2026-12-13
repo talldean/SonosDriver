@@ -158,8 +158,10 @@ struct HomeView: View {
             } label: {
                 Label("Add New From Sonos Favorites", systemImage: "square.and.arrow.down")
             }
-            Button { showTuneInSearch = true } label: {
-                Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
+            if model.hasTuneIn {   // only where this system has TuneIn (Dean, 2.86)
+                Button { showTuneInSearch = true } label: {
+                    Label("Find a TuneIn Channel", systemImage: "antenna.radiowaves.left.and.right")
+                }
             }
             Button {
                 Task { show(await model.saveCurrent()) }
@@ -186,8 +188,10 @@ struct HomeView: View {
         } description: {
             Text("Add channels from TuneIn and YouTube Music. The app learns what you play and when, and suggests it next time.")
         } actions: {
-            Button("Find a TuneIn Channel") { showTuneInSearch = true }
-                .buttonStyle(.borderedProminent)
+            if model.hasTuneIn {
+                Button("Find a TuneIn Channel") { showTuneInSearch = true }
+                    .buttonStyle(.borderedProminent)
+            }
             Button("Add From Sonos Favorites") {
                 Task {
                     let result = await model.importSonosFavorites()
