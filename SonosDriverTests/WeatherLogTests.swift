@@ -104,7 +104,33 @@ final class WeatherLogTests: XCTestCase {
         let again = WeatherLog(fileURL: url, now: t0)
         XCTAssertEqual(again.entries, log.entries)
         let lines = again.csv.components(separatedBy: "\n")
-        XCTAssertTrue(lines[0].hasPrefix("Started,Play ID,Place,Latitude,Longitude,Temperature F,Rain Inches (15 min),Snow Inches (15 min),Wind MPH"))
-        XCTAssertTrue(lines[1].contains("\"Pittsburgh, Pennsylvania\",40.4,-80,28.4,0,0.12,9.5,21,100,yes,85,10200,"), lines[1])
+        XCTAssertTrue(lines[0].hasPrefix("Started,Play ID,Place,Temperature F,Rain Inches (15 min),Snow Inches (15 min),Wind MPH"))
+        XCTAssertTrue(lines[1].contains("\"Pittsburgh, Pennsylvania\",28.4,0,0.12,9.5,21,100,yes,85,10200,"), lines[1])
+    }
+
+    func testCoordinatesAreNeverKept() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("weatherlog-coords-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var log = WeatherLog(fileURL: url, now: t0)
+        log.add(playID: UUID(), at: t0, reading: reading, now: t0)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(text.contains("latitude") || text.contains("longitude") || text.contains("40.4"), text)
+        XCTAssertTrue(text.contains("Pittsburgh"))
+        XCTAssertFalse(log.csv.contains("40.4"))
+    }
+
+    func testOldLinesLoseTheirCoordinatesOnLoad() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("weatherlog-old-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let play = UUID()
+        let old = #"[{"id":"\#(UUID().uuidString)","playID":"\#(play.uuidString)","at":\#(t0.timeIntervalSinceReferenceDate),"place":"Pittsburgh, Pennsylvania","latitude":40.4,"longitude":-80,"temperatureF":28.4}]"#
+        try Data(old.utf8).write(to: url)
+        let log = WeatherLog(fileURL: url, now: t0)
+        XCTAssertEqual(log.entries.count, 1)
+        XCTAssertEqual(log.entries[0].playID, play)
+        XCTAssertEqual(log.entries[0].place, "Pittsburgh, Pennsylvania")
+        XCTAssertEqual(log.entries[0].temperatureF, 28.4)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(text.contains("latitude") || text.contains("longitude"), text)
     }
 }

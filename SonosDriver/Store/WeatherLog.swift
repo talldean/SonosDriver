@@ -9,11 +9,10 @@ struct WeatherLogEntry: Codable, Identifiable, Equatable {
     /// The listening-log line this goes with, and its start time.
     var playID: UUID
     var at: Date
-    /// Roughly where: the city the internet connection appears to come from, and its
-    /// coordinates rounded to a tenth of a degree (about 7 miles).
+    /// Roughly where: the city the internet connection appears to come from. No coordinates:
+    /// they're used to ask for the weather and never kept (Dean, 2.96). Lines from before 2.96
+    /// had latitude and longitude; decoding drops them and the load rewrites the file.
     var place: String?
-    var latitude: Double?
-    var longitude: Double?
     /// The time the weather reading is for (the weather service updates every 15 minutes).
     var observedAt: Date?
     var temperatureF: Double?
@@ -61,11 +60,14 @@ struct WeatherLog {
     /// fileURL nil keeps the log in memory only (tests).
     init(fileURL: URL?, now: Date = Date()) {
         self.fileURL = fileURL
+        var hadCoordinates = false
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode([WeatherLogEntry].self, from: data) {
             entries = decoded
+            hadCoordinates = data.range(of: Data("\"latitude\"".utf8)) != nil
         }
         prune(now: now)
+        if hadCoordinates { save() }   // once: takes the old lines' coordinates out of the file
     }
 
     /// Writes the weather line for a listening line. `reading` nil means it couldn't be had.
@@ -74,8 +76,6 @@ struct WeatherLog {
         var entry = WeatherLogEntry(playID: playID, at: at)
         if let reading {
             entry.place = reading.place
-            entry.latitude = reading.latitude
-            entry.longitude = reading.longitude
             entry.observedAt = reading.observedAt
             entry.temperatureF = reading.temperatureF
             entry.rainInches = reading.rainInches
@@ -134,11 +134,11 @@ struct WeatherLog {
         stamp.timeZone = .current
         func cell(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         func number(_ value: Double?) -> String { value.map { String(format: "%g", $0) } ?? "" }
-        var lines = ["Started,Play ID,Place,Latitude,Longitude,Temperature F,Rain Inches (15 min),Snow Inches (15 min),Wind MPH,Gust MPH,Cloud Cover %,Daytime,Sun W/m2,Lux (estimate),Reading Time,Note"]
+        var lines = ["Started,Play ID,Place,Temperature F,Rain Inches (15 min),Snow Inches (15 min),Wind MPH,Gust MPH,Cloud Cover %,Daytime,Sun W/m2,Lux (estimate),Reading Time,Note"]
         for e in entries.reversed() {
             lines.append([
                 cell(stamp.string(from: e.at)), cell(e.playID.uuidString), cell(e.place ?? ""),
-                number(e.latitude), number(e.longitude), number(e.temperatureF), number(e.rainInches), number(e.snowInches),
+                number(e.temperatureF), number(e.rainInches), number(e.snowInches),
                 number(e.windMph), number(e.gustMph), e.cloudCoverPercent.map(String.init) ?? "",
                 e.isDaytime.map { $0 ? "yes" : "no" } ?? "", number(e.sunWattsPerSquareMeter),
                 e.luxEstimate.map(String.init) ?? "", cell(e.observedAt.map(stamp.string(from:)) ?? ""), cell(e.note ?? ""),
@@ -163,7 +163,8 @@ struct WeatherLogFile: Transferable {
 /// - ipwho.is says roughly where the internet connection is (city level, from its public IP).
 /// - Open-Meteo gives the current weather for coordinates. Free for non-commercial use.
 /// Nothing about Dean or his library is sent: ipwho.is sees the connection's IP (as any website
-/// does), and Open-Meteo gets coordinates rounded to a tenth of a degree.
+/// does), and Open-Meteo gets coordinates rounded to a tenth of a degree. The coordinates stay
+/// in memory only; the log keeps just the city (Dean, 2.96).
 enum WeatherService {
     static let userAgent = "SonosDriver/1.0 (iOS app)"
     /// Rapid plays share one reading; the weather service only updates every 15 minutes anyway.

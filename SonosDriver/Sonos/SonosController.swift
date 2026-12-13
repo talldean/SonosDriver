@@ -331,7 +331,7 @@ struct SonosController {
                 ("CurrentURI", "x-rincon-queue:\(group.coordinator.id)#0"),
                 ("CurrentURIMetaData", ""),
             ])
-            try? await client.call(.avTransport, "Seek", [("InstanceID", "0"), ("Unit", "TRACK_NR"), ("Target", "1")])
+            _ = try? await client.call(.avTransport, "Seek", [("InstanceID", "0"), ("Unit", "TRACK_NR"), ("Target", "1")])
         } else {
             // TuneIn stations: try your TuneIn Pro account first (no ads). If the speaker refuses it,
             // for example while that account needs reauthorizing in the Sonos app, fall back to
