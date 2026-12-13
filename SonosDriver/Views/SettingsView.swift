@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
     @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @AppStorage("settingsOpen.privacy") private var privacyOpen = false
+    @AppStorage("settingsOpen.notifications") private var notificationsOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @AppStorage(LockScreenWake.onKey) private var lockScreenWakeOn = false
@@ -198,25 +199,30 @@ struct SettingsView: View {
                 // Lock Screen Turn-On Time (Dean, 2.36). iOS 26 and later can start the controller at a set time.
                 if #available(iOS 26.0, *) {
                     Section {
-                        Toggle("Lock Screen Turn-On Time", isOn: $lockScreenWakeOn)
-                        if lockScreenWakeOn {
-                            // Quarter hours only (Dean, 2.50): :00, :15, :30, :45.
-                            // A plain list of the day's quarter hours. (2.50 wrapped the UIKit time
-                            // picker for this, and it came out with no size: the row was empty.)
-                            Picker("Time", selection: Binding(
-                                get: { LockScreenWake.onTheQuarter(lockScreenWakeMinutes) },
-                                set: { lockScreenWakeMinutes = $0 }
-                            )) {
-                                ForEach(LockScreenWake.choices, id: \.self) { minutes in
-                                    Text(LockScreenWake.label(forMinutes: minutes)).tag(minutes)
+                        if notificationsOpen {
+                            Toggle("Lock Screen Turn-On Time", isOn: $lockScreenWakeOn)
+                            if lockScreenWakeOn {
+                                // Quarter hours only (Dean, 2.50): :00, :15, :30, :45.
+                                // A plain list of the day's quarter hours. (2.50 wrapped the UIKit time
+                                // picker for this, and it came out with no size: the row was empty.)
+                                Picker("Time", selection: Binding(
+                                    get: { LockScreenWake.onTheQuarter(lockScreenWakeMinutes) },
+                                    set: { lockScreenWakeMinutes = $0 }
+                                )) {
+                                    ForEach(LockScreenWake.choices, id: \.self) { minutes in
+                                        Text(LockScreenWake.label(forMinutes: minutes)).tag(minutes)
+                                    }
                                 }
+                                .pickerStyle(.menu)
                             }
-                            .pickerStyle(.menu)
                         }
                     } header: {
-                        Text("Notifications")   // was "Lock Screen" until 2.62 (Dean)
+                        // Was "Lock Screen" until 2.62; folds since 2.63 (Dean).
+                        foldHeader("Notifications", isOpen: $notificationsOpen)
                     } footer: {
-                        Text("Every day, put the controller on the lock screen at this time, even if music isn't playing.  If you don't use the app for a day or more, this is skipped.")
+                        if notificationsOpen {
+                            Text("Every day, put the controller on the lock screen at this time, even if music isn't playing.  If you don't use the app for a day or more, this is skipped.")
+                        }
                     }
                     .onChange(of: lockScreenWakeOn) { Task { await model.syncLockScreenWake() } }
                     .onChange(of: lockScreenWakeMinutes) { Task { await model.syncLockScreenWake() } }
