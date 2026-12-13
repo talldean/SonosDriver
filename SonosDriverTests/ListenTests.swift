@@ -61,8 +61,9 @@ final class ListenKindAndServiceTests: XCTestCase {
         XCTAssertEqual(Listen.service(uri: "x-sonosapi-radio:ST%3a1", metadata: "", hint: "Pandora"), "Pandora")
     }
 
-    func testOnlyPandoraStationsAllowASkip() {
+    func testOnlyPandoraAndAmazonStationsAllowASkip() {
         XCTAssertTrue(SonosServices.stationAllowsSkip("x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7"))
+        XCTAssertTrue(SonosServices.stationAllowsSkip("x-sonosapi-radio:catalog%2fstations%2fA2ABC?sid=201&flags=8300&sn=5"), "Amazon Music")
         XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"), "TuneIn")
         XCTAssertFalse(SonosServices.stationAllowsSkip("x-sonosapi-radio:sonos%3aRADIO%3adp?sid=303&flags=8300&sn=4"), "Sonos Radio")
         XCTAssertFalse(SonosServices.stationAllowsSkip("x-rincon-queue:RINCON_X#0"), "a playlist has its own buttons")

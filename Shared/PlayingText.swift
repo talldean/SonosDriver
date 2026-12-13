@@ -35,8 +35,8 @@ enum PlayingText {
                 songs.append("\(creator) - \(title)")
             }
             lines.artist = songs.first { isDisplayName($0) && $0 != lines.title } ?? ""
-            // Pandora plays real tracks: show it like a playlist (Dean, 1.99), the song on top
-            // and the station's name where a playlist's Channel name goes.
+            // Pandora and Amazon Music play real tracks: show them like a playlist (Dean, 1.99
+            // and 2.41), the song on top and the station's name where a playlist's Channel name goes.
             if SonosServices.stationAllowsSkip(sourceURI), let track, let creator = track.creator,
                isDisplayName(track.title), isDisplayName(creator), track.title != lines.title {
                 lines.station = lines.title

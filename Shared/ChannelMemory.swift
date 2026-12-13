@@ -16,10 +16,16 @@ enum SonosServices {
         return nil
     }
 
-    /// Radio that lets you skip to the next song while staying on the station: Pandora (1.98).
-    /// Forward only, and Pandora limits how many skips an hour on free accounts.
+    /// Services whose stations play real tracks, one after another: Pandora (1.98) and Amazon
+    /// Music (2.41, whose stations and shuffle-only playlists arrive as radio).
+    static let trackStations: Set<String> = ["Pandora", "Amazon Music"]
+
+    /// Radio that lets you skip to the next song while staying on the station, and that shows
+    /// the song on top with the station's name below. Forward only, and the services limit how
+    /// many skips an hour on free accounts.
     static func stationAllowsSkip(_ uri: String) -> Bool {
-        PlayingText.isStation(uri) && name(ofURI: uri) == "Pandora"
+        guard PlayingText.isStation(uri), let name = name(ofURI: uri) else { return false }
+        return trackStations.contains(name)
     }
 
     /// How a service is named under the title.

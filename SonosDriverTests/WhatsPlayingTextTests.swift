@@ -65,6 +65,23 @@ final class AppWhatsPlayingTests: XCTestCase {
         XCTAssertTrue(np.isStation, "still a station: no repeat or shuffle, forward skip only")
     }
 
+    func testAmazonMusicStationsShowTheSongToo() {
+        // 2.41 (Dean): Amazon Music showed only the station or playlist name.
+        var reply = Reply.pandora(name: "Classic Rock Hits")
+        reply.media["CurrentURI"] = "x-sonosapi-radio:catalog%2fstations%2fA2ABC?sid=201&flags=8300&sn=5"
+        reply.position["TrackURI"] = "x-sonosapi-hls-static:catalog%2ftracks%2fB01ABC?sid=201&flags=0&sn=5"
+        let np = describe(reply)
+        XCTAssertEqual(np.title, "Money")
+        XCTAssertEqual(np.artist, "Pink Floyd")
+        XCTAssertEqual(np.station, "Classic Rock Hits")
+
+        var widget = WidgetNowPlaying()
+        widget.setText(position: reply.position, media: reply.media, room: "Office")
+        XCTAssertEqual(widget.title, "Money")
+        XCTAssertEqual(widget.subtitle, "Classic Rock Hits")
+        XCTAssertTrue(widget.canSkipForward)
+    }
+
     func testPandoraWithNoSongYetShowsTheStation() {
         let np = describe(Reply.pandora(trackTitle: nil, creator: nil, album: nil))
         XCTAssertEqual(np.title, "Buttrock Pandora")
