@@ -107,6 +107,11 @@ struct PlayLog {
     /// A whole-file rewrite failed (after a clear, say): the next save tries it again, so
     /// cleared lines can't come back at the next launch.
     private var needsRewrite = false
+    /// Where each room's open line is, so a poll doesn't scan the whole log (2.93). nil after
+    /// lines are removed or reordered; rebuilt on the next look.
+    private var openAt: [String: Int]?
+    /// started() prunes at most once an hour: a prune walks the whole log.
+    private var lastPruned = Date.distantPast
     /// The newest line this log started itself (not one loaded or merged in), so the app can
     /// fetch its weather without comparing against a copy of the whole log.
     private(set) var newestStartedID: UUID?
@@ -160,7 +165,7 @@ struct PlayLog {
         append(channel, place, from: surface, confirmed: false, at: now)
         quietUntil[place.room] = nil
         hint = nil
-        prune(now: now)
+        if abs(now.timeIntervalSince(lastPruned)) > 3600 { prune(now: now) }
         save(now)
     }
 
@@ -224,7 +229,10 @@ struct PlayLog {
     /// Drops everything older than a year (Dean: "held internally for a year, not longer"), and
     /// closes lines left open for more than a day in rooms the app hasn't looked at since.
     mutating func prune(now: Date = Date()) {
+        lastPruned = now
+        let before = entries.count
         entries.removeAll { now.timeIntervalSince($0.startedAt) > Self.keepFor }
+        if entries.count != before { openAt = nil }
         for i in entries.indices where entries[i].isOpen && now.timeIntervalSince(entries[i].lastSeenPlaying) > 24 * 3600 {
             close(i, .unknown, from: .outside, at: now)
         }
@@ -249,6 +257,7 @@ struct PlayLog {
             return 0
         }
         entries = (entries + new).sorted { $0.startedAt < $1.startedAt }
+        openAt = nil
         prune(now: now)
         rewrite(now)
         let added = Set(new.map(\.id))
@@ -275,6 +284,7 @@ struct PlayLog {
 
     mutating func clear() {
         entries = []
+        openAt = nil
         rewrite(Date())
     }
 
@@ -283,11 +293,16 @@ struct PlayLog {
     mutating func removeFinished(through date: Date, now: Date = Date()) {
         let before = entries.count
         entries.removeAll { !$0.isOpen && $0.startedAt <= date }
-        if entries.count != before { rewrite(now) }
+        if entries.count != before { openAt = nil; rewrite(now) }
     }
 
-    private func openIndex(_ room: String) -> Int? {
-        entries.lastIndex { $0.isOpen && $0.room == room }
+    private mutating func openIndex(_ room: String) -> Int? {
+        if openAt == nil {
+            var map: [String: Int] = [:]
+            for (i, entry) in entries.enumerated() where entry.isOpen { map[entry.room] = i }
+            openAt = map
+        }
+        return openAt?[room]
     }
 
     private mutating func append(_ channel: Channel, _ place: Place, from surface: PlayLogEntry.Surface, confirmed: Bool, at now: Date) {
@@ -300,6 +315,7 @@ struct PlayLog {
             localIP: place.localIP, lastSeenPlaying: now, confirmed: confirmed))
         dirty.insert(entries[entries.count - 1].id)
         newestStartedID = entries[entries.count - 1].id
+        openAt?[place.room] = entries.count - 1
     }
 
     private mutating func close(_ i: Int, _ reason: PlayLogEntry.StopReason, from surface: PlayLogEntry.Surface, at now: Date) {
@@ -314,6 +330,7 @@ struct PlayLog {
         if entries[i].stopReason == .finished || entries[i].kind == "station" { entries[i].trackPercent = nil }
         entries[i].onLastTrack = nil
         dirty.insert(entries[i].id)
+        if openAt?[entries[i].room] == i { openAt?[entries[i].room] = nil }
     }
 
     /// Adds the changed lines to the end of the file, on the spot (no rewrite of the rest).
@@ -323,7 +340,13 @@ struct PlayLog {
         guard let fileURL else { dirty = []; return }
         if needsRewrite { rewrite(now); return }
         guard !dirty.isEmpty else { return }
-        let changed = entries.filter { dirty.contains($0.id) }
+        // Changed lines are nearly always the newest, so look from the end and stop early.
+        var changed: [PlayLogEntry] = []
+        for entry in entries.reversed() where dirty.contains(entry.id) {
+            changed.append(entry)
+            if changed.count == dirty.count { break }
+        }
+        changed.reverse()
         guard let data = Self.lines(changed) else { return }
         if Self.append(data, to: fileURL) { dirty = [] }
     }
