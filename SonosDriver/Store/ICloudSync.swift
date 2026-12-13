@@ -30,6 +30,20 @@ final class ICloudSync: ObservableObject {
     /// The line under the switch: "Last synced 9:14 AM from Dean's iPad", or what went wrong.
     @Published private(set) var status = ""
 
+    /// True while the "iCloud Storage Is Full" popup should be up (ContentView shows it).
+    @Published var showFullWarning = false
+
+    /// iCloud just said whether it's full. Full: warn now if it hasn't warned in the last day.
+    /// Has room again: forget the last warning, so the next time it fills up warns at once.
+    private func noteStorage(full: Bool, now: Date = Date()) {
+        let defaults = UserDefaults.standard
+        guard full else { defaults.removeObject(forKey: SyncFullWarning.warnedKey); return }
+        if SyncFullWarning.isDue(lastWarned: defaults.object(forKey: SyncFullWarning.warnedKey) as? Date, now: now) {
+            defaults.set(now, forKey: SyncFullWarning.warnedKey)
+            showFullWarning = true
+        }
+    }
+
     /// What this device has for the system in use.
     struct Local {
         var library = SyncSnapshot()
@@ -110,6 +124,7 @@ final class ICloudSync: ObservableObject {
             let settingsChanged = SyncedSettings.apply(merged.settings)
             if dataChanged || settingsChanged { apply(merged, settingsChanged) }
             if wrote { lastWrite = merged.savedAt }
+            noteStorage(full: iCloudFull)
             status = iCloudFull ? Messages.text(.syncFull)
                 : Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
         }

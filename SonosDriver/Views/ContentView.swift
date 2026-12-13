@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var sync = ICloudSync.shared
     @State private var showRooms = false
     @State private var showSettings = false
     @State private var showAlarms = false
@@ -125,6 +126,12 @@ struct ContentView: View {
             Button(Messages.text(.ok), role: .cancel) {}
         } message: {
             Text(model.lastError ?? "")
+        }
+        // iCloud storage is full (Dean, 2.35): shown at most once a day while it stays full.
+        .alert(Messages.text(.syncFullTitle), isPresented: $sync.showFullWarning) {
+            Button(Messages.text(.ok), role: .cancel) {}
+        } message: {
+            Text(Messages.text(.syncFullBody))
         }
     }
 }

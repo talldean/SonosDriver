@@ -93,6 +93,19 @@ struct SyncFile: Codable, Equatable {
     private static let decoder = JSONDecoder()
 }
 
+/// The "iCloud Storage Is Full" popup: once when it's first noticed, then once a day for as
+/// long as it stays full (Dean, 2.35).
+enum SyncFullWarning {
+    static let warnedKey = "iCloudFullWarnedAt"
+    static let repeatEvery: TimeInterval = 24 * 3600
+
+    /// Whether to show the popup now, given when it was last shown (nil: not since iCloud last had room).
+    static func isDue(lastWarned: Date?, now: Date = Date()) -> Bool {
+        guard let lastWarned else { return true }
+        return now.timeIntervalSince(lastWarned) >= repeatEvery
+    }
+}
+
 /// One setting in the sync file: its value (a property list, stored as data) and when it last changed.
 struct SyncedSetting: Codable, Equatable {
     var value: Data?        // nil: the setting is at its default

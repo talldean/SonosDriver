@@ -215,6 +215,17 @@ final class SyncLogTests: XCTestCase {
     }
 }
 
+/// The "iCloud Storage Is Full" popup comes up once a day while iCloud stays full.
+final class SyncFullWarningTests: XCTestCase {
+    func testWarnsAtOnceThenOnceADay() {
+        let first = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertTrue(SyncFullWarning.isDue(lastWarned: nil, now: first), "first noticed: warn now")
+        XCTAssertFalse(SyncFullWarning.isDue(lastWarned: first, now: first.addingTimeInterval(3600)))
+        XCTAssertFalse(SyncFullWarning.isDue(lastWarned: first, now: first.addingTimeInterval(23 * 3600)))
+        XCTAssertTrue(SyncFullWarning.isDue(lastWarned: first, now: first.addingTimeInterval(24 * 3600)))
+    }
+}
+
 /// Each Sonos system syncs on its own: its own file, its own settings, its own change record.
 final class SyncHouseholdTests: SandboxedTestCase {
     private var savedIDs: [String: Any] = [:]
