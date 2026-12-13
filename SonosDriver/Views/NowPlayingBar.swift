@@ -8,6 +8,8 @@ struct NowPlayingBar: View {
     /// The iPad's landscape card: larger text, buttons and cover to go with its extra width (2.28).
     var roomy = false
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(roomy: Bool = false) { self.roomy = roomy }
     /// iPad (regular width): the title gets a larger font, since there's room (Dean, 1.39).
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var isWide: Bool { UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular }
