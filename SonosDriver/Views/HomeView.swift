@@ -207,6 +207,7 @@ struct HomeView: View {
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
                         .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
                     }
 
                     // Genre chips, also applying to every section below.
