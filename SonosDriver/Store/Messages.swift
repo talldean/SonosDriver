@@ -18,6 +18,8 @@ enum Messages {
         case tuneInTitle = "tuneIn.title", tuneInBody = "tuneIn.body"
         case wontPlayTitle = "wontPlay.title", wontPlayArtist = "wontPlay.artist"
         case wontPlayShutDown = "wontPlay.shutDown", wontPlayOther = "wontPlay.other"
+        case wontPlaySpotifyFree = "wontPlay.spotifyFree"
+        case hideSpotify = "button.hideSpotify", clearSpotifyFavorites = "button.clearSpotifyFavorites"
         case tryAgain = "button.tryAgain", openSettings = "button.openSettings", retry = "button.retry"
         case openSonosApp = "button.openSonosApp", cancel = "button.cancel", ok = "button.ok"
         case notNow = "button.notNow", remove = "button.remove", keep = "button.keep"

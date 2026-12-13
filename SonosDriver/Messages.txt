@@ -117,6 +117,18 @@ You can remove it here.
 
 If it doesn't play in the Sonos app either, it's gone and you can remove it here.
 
+# Spotify answered error 804 (2.24). Shown with the two buttons below and Keep It.
+[wontPlay.spotifyFree]
+Spotify wouldn't play “{channel}” (error 804). That usually means free Spotify accounts don't allow this functionality.
+
+# Turns Spotify off in Settings › Sources. Nothing is deleted.
+[button.hideSpotify]
+Hide Spotify
+
+# Removes every Spotify Channel from this app. Sonos Favorites are left alone.
+[button.clearSpotifyFavorites]
+Clear Spotify Favorites
+
 # ---- Report a Problem (Settings) ----------------------------------------------
 
 [button.reportProblem]

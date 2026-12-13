@@ -39,6 +39,17 @@ final class ListenKindAndServiceTests: XCTestCase {
         XCTAssertEqual(Listen.service(uri: "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a1?sid=3079&flags=8300&sn=3", metadata: "", hint: ""), "Spotify")
     }
 
+    func testSpotifyError804GetsItsOwnAlert() {
+        let spotify = Listen(title: "Feel Good Motown Mix", uri: "x-rincon-cpcontainer:1006206cspotify%3Aplaylist%3A37i9dQZF1EIcL6Zs0OKjpU?sid=12&flags=8300&sn=24", metadata: "", artURL: nil)
+        let youTube = Listen(title: "Mix", uri: "x-rincon-cpcontainer:1006004cPL123?sid=284&flags=76&sn=32", metadata: "", artURL: nil)
+        func refusal(_ code: String) -> SonosError {
+            .badResponse(500, "<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>\(code)</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>")
+        }
+        XCTAssertTrue(AppModel.isSpotifyFreeRefusal(refusal("804"), for: spotify))
+        XCTAssertFalse(AppModel.isSpotifyFreeRefusal(refusal("800"), for: spotify), "another error keeps the usual alert")
+        XCTAssertFalse(AppModel.isSpotifyFreeRefusal(refusal("804"), for: youTube), "only Spotify")
+    }
+
     func testPandoraStations() {
         // The link shape Sonos uses for a Pandora station (service 236).
         let station = Listen(title: "M83 Radio", uri: "x-sonosapi-radio:ST%3a1234567890?sid=236&flags=8300&sn=7", metadata: "", artURL: nil)

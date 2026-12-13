@@ -1155,6 +1155,8 @@ final class AppModel: ObservableObject {
                 if SonosProblems.isUnreachable(error) { noteUnreachable(group, immediately: true); return }
                 await refreshNowPlaying()
                 if SonosProblems.isSignInProblem(error) { signInNeeded = listen; return }
+                // Spotify Free: the speaker refuses to queue it (error 804). Its own alert (2.24).
+                if Self.isSpotifyFreeRefusal(error, for: listen) { spotifyRefused = listen; return }
                 unplayable = listen   // explained in plain English, never a raw Sonos error
             }
         }
@@ -1168,6 +1170,23 @@ final class AppModel: ObservableObject {
 
     /// A playlist the speaker refused; ContentView explains and offers to remove it.
     @Published var unplayable: Listen?
+
+    /// The Spotify Channel the speaker just refused with error 804, which usually means a free
+    /// Spotify account: those can't be played from here (Dean's system, Dec 13). Drives an alert
+    /// with Hide Spotify and Clear Spotify Favorites.
+    @Published var spotifyRefused: Listen?
+
+    nonisolated static func isSpotifyFreeRefusal(_ error: Error, for listen: Listen) -> Bool {
+        listen.service == SourceFilter.spotify.rawValue && (error as? SonosError)?.upnpCode == "804"
+    }
+
+    /// Turns Spotify off under Settings › Sources. Nothing is deleted.
+    func hideSpotify() { setSource(SourceFilter.spotify.rawValue, enabled: false) }
+
+    /// Takes every Spotify Channel out of this app's library. Sonos Favorites are left alone.
+    func clearSpotifyChannels() {
+        for listen in library.listens where listen.service == SourceFilter.spotify.rawValue { library.remove(listen) }
+    }
     /// The last failed play, with its URI and the speaker's error, for Settings › Diagnostics.
     @Published var lastPlayFailure = ""
 

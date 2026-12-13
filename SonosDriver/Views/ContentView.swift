@@ -99,6 +99,16 @@ struct ContentView: View {
                 Text(Messages.text(.wontPlayOther, channel: listen.title, service: listen.service))
             }
         }
+        .alert(Messages.text(.wontPlayTitle), isPresented: Binding(
+            get: { model.spotifyRefused != nil },
+            set: { if !$0 { model.spotifyRefused = nil } }
+        ), presenting: model.spotifyRefused) { _ in
+            Button(Messages.text(.hideSpotify)) { model.hideSpotify() }
+            Button(Messages.text(.clearSpotifyFavorites), role: .destructive) { model.clearSpotifyChannels() }
+            Button(Messages.text(.keep), role: .cancel) {}
+        } message: { listen in
+            Text(Messages.text(.wontPlaySpotifyFree, channel: listen.title))
+        }
         .alert(Text(model.signInNeeded.map { Messages.text(.signInTitle, service: $0.service) } ?? ""), isPresented: Binding(
             get: { model.signInNeeded != nil },
             set: { if !$0 { model.signInNeeded = nil } }
