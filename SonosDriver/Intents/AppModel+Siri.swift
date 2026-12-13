@@ -51,7 +51,13 @@ extension AppModel {
             spokenPlace = name
         }
 
+        unplayable = nil
         play(listen, on: target)
+        await waitForPlay()
+        if unplayable != nil || signInNeeded?.uri == listen.uri || spotifyRefused?.uri == listen.uri
+            || unreachableRoom == target.coordinator.name {
+            return Messages.text(.siriCouldNotPlay, room: spokenPlace, channel: listen.title)
+        }
         if let volume {
             do { try await SonosController.setGroupVolume(target, min(max(volume, 0), 100)) } catch { report(error) }
         }

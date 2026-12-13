@@ -233,3 +233,6 @@ I couldn't find that in your Channels.
 
 [siri.speakerGone]
 I couldn't find {room}.
+
+[siri.couldNotPlay]
+I couldn't play {channel} on {room}. Open Sonos Driver to see why.

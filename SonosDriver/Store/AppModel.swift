@@ -1408,6 +1408,10 @@ final class AppModel: ObservableObject {
     /// channel stay inside them; stepping itself passes keepContext so the original filters stick.
     /// `surface` and `reason` are for the listening log: where the tap came from, and why
     /// whatever was playing ended (.fastForward for next/previous Channel).
+    /// Waits for the play started last to finish its tries (Siri runs with the app unseen, so it
+    /// waits before answering, 2.99).
+    func waitForPlay() async { await playTask?.value }
+
     func play(_ listen: Listen, on target: SonosGroup? = nil, keepContext: Bool = false,
               from surface: PlayLogEntry.Surface = .app, replacing reason: PlayLogEntry.StopReason = .somethingElse) {
         guard let group = target ?? selectedGroup else { return }
