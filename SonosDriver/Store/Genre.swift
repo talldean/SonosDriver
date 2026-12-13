@@ -103,17 +103,30 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     /// The word that makes this Other ("christmas"), if any. It wins over every other word:
     /// "Christmas Jazz" is Other, not Jazz and not Mixed.
     static func otherWord(in text: String) -> String? {
+        if let known = GenreGuessCache.otherWord(for: text) { return known }
         let t = text.lowercased()
-        return otherWords.first { containsWord($0, in: t) }
+        let word = otherWords.first { containsWord($0, in: t) }
+        GenreGuessCache.setOtherWord(word, for: text)
+        return word
     }
 
     /// Best guess from text: the one genre its words point to. Nothing, or words from more than
     /// one genre (BBC Radio 1's description mentions several), means Mixed (Dean, 0.99).
     /// A seasonal word such as "christmas" means Other whatever else is there.
+    ///
+    /// The answer for a given text never changes, and the screens ask for it for every Channel
+    /// every time they redraw, so it's remembered (2.71). Working it out afresh each time made
+    /// the app slow on older devices.
     static func guess(from text: String) -> Genre {
-        if otherWord(in: text) != nil { return .other }
-        let hits = matchedKeywords(in: text)
-        return hits.count == 1 ? hits[0].0 : .mixed
+        if let known = GenreGuessCache.guess(for: text) { return known }
+        let genre: Genre
+        if otherWord(in: text) != nil { genre = .other }
+        else {
+            let hits = matchedKeywords(in: text)
+            genre = hits.count == 1 ? hits[0].0 : .mixed
+        }
+        GenreGuessCache.setGuess(genre, for: text)
+        return genre
     }
 
     /// Generic chart words. They count toward Pop only when no other genre is mentioned, so
@@ -147,8 +160,49 @@ enum Genre: String, Codable, CaseIterable, Identifiable {
     static func containsWord(_ keyword: String, in text: String) -> Bool {
         let word = keyword.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
         guard !word.isEmpty else { return false }
+        // Most words aren't in the text at all: a plain look first skips the slower whole-word check (2.71).
+        guard text.contains(word) else { return false }
         let pattern = "(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: word) + "(?![a-z0-9])"
         return text.range(of: pattern, options: .regularExpression) != nil
+    }
+}
+
+/// Remembers genre guesses by the text they were made from (2.71). Safe from any thread.
+enum GenreGuessCache {
+    private static let lock = NSLock()
+    private static var guesses: [String: Genre] = [:]
+    private static var otherWords: [String: String?] = [:]
+    /// Far more than a library holds; past this it starts over rather than grow without end.
+    private static let limit = 5000
+
+    static func guess(for text: String) -> Genre? {
+        lock.lock(); defer { lock.unlock() }
+        return guesses[text]
+    }
+
+    static func setGuess(_ genre: Genre, for text: String) {
+        lock.lock(); defer { lock.unlock() }
+        if guesses.count >= limit { guesses.removeAll() }
+        guesses[text] = genre
+    }
+
+    /// nil: not worked out yet. Otherwise the word found, which may itself be nil (no seasonal word).
+    static func otherWord(for text: String) -> String?? {
+        lock.lock(); defer { lock.unlock() }
+        return otherWords[text]
+    }
+
+    static func setOtherWord(_ word: String?, for text: String) {
+        lock.lock(); defer { lock.unlock() }
+        if otherWords.count >= limit { otherWords.removeAll() }
+        otherWords.updateValue(word, forKey: text)
+    }
+
+    /// For tests.
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        guesses.removeAll()
+        otherWords.removeAll()
     }
 }
 

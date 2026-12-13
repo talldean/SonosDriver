@@ -351,7 +351,8 @@ final class AppModel: ObservableObject {
         guard let host = selectedGroup?.coordinator.host ?? anyHost else { return }
         if let found = try? await SonosController.fetchGroups(via: host), !found.isEmpty {
             let before = selectedGroup
-            groups = found
+            // Only when something changed: every assignment redraws every screen (2.71).
+            if found != groups { groups = found }
             if Date() > ownRegroupUntil, let note = Self.regroupNote(room: selectedRoomName, before: before, after: selectedGroup,
                                            newName: selectedGroup.map(name(of:))) {
                 toastMessage = note
