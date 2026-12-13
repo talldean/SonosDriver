@@ -207,16 +207,37 @@ final class WidgetWhatsPlayingTests: SandboxedTestCase {
         XCTAssertEqual(np.title, "Nothing playing")
     }
 
-    func testAStationShowsItsNameWithTheSongBelow() {
+    // Under a station's name the widget shows the service, like the app and the Lock Screen
+    // (Dean, 2.42). It showed the current song before.
+
+    func testAStationShowsItsNameWithTheServiceBelow() {
         let np = widget(Reply.radio(name: "KEXP 90.3", trackTitle: "x-sonosapi-stream:s24861?sid=254", stream: "The Beatles - Come Together"))
         XCTAssertFalse(np.isQueue)
         XCTAssertEqual(np.title, "KEXP 90.3")
-        XCTAssertEqual(np.subtitle, "The Beatles - Come Together")
+        XCTAssertEqual(np.subtitle, "TuneIn Radio")
     }
 
-    func testAStationWithNoSongHasNoSecondLine() {
-        XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3")).subtitle, "")
-        XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3", stream: "ZPSTR_CONNECTING")).subtitle, "", "a placeholder isn't a song")
+    func testAStationWithNoSongShowsTheServiceToo() {
+        XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3")).subtitle, "TuneIn Radio")
+        XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3", stream: "ZPSTR_CONNECTING")).subtitle, "TuneIn Radio")
+    }
+
+    func testAStationTheAppStartedKeepsItsServiceWhenTheSpeakerRewritesTheLink() {
+        // The app started a TuneIn station; the speaker reports it back under Sonos Radio's number.
+        ChannelMemory.remember(title: "KEXP", service: "TuneIn", room: "Den", uri: Reply.station)
+        var reply = Reply.radio(name: "KEXP 90.3")
+        reply.media["CurrentURI"] = "x-sonosapi-stream:s24861?sid=303&flags=8224&sn=4"
+        XCTAssertEqual(widget(reply, room: "Den").subtitle, "TuneIn Radio")
+        XCTAssertEqual(widget(reply, room: "Attic").subtitle, "Sonos Radio", "no memory for this room: go by the link")
+        // A different station in the same room goes by its own link.
+        reply.media["CurrentURI"] = "x-sonosapi-stream:s99999?sid=303&flags=8224&sn=4"
+        XCTAssertEqual(widget(reply, room: "Den").subtitle, "Sonos Radio")
+    }
+
+    func testStationIDsIgnoreTheServiceNumbers() {
+        XCTAssertEqual(ChannelMemory.stationID(in: "x-sonosapi-stream:s24861?sid=254&flags=8224&sn=0"), "s24861")
+        XCTAssertEqual(ChannelMemory.stationID(in: "x-sonosapi-radio:ST%3a123?sid=236"), "st:123")
+        XCTAssertNil(ChannelMemory.stationID(in: "nothing"))
     }
 
     func testAStationWithOnlyLinksForNamesIsCalledRadio() {
@@ -232,9 +253,9 @@ final class WidgetWhatsPlayingTests: SandboxedTestCase {
         XCTAssertEqual(widget(Reply.radio(name: nil, trackTitle: "wrct-hi.mp3", album: "WRCT Pittsburgh")).title, "WRCT Pittsburgh")
         let promo = widget(Reply.radio(name: "KEXP 90.3", stream: "bump_sonic_promo"))
         XCTAssertEqual(promo.title, "KEXP 90.3")
-        XCTAssertEqual(promo.subtitle, "", "a promo ID isn't a song")
+        XCTAssertEqual(promo.subtitle, "TuneIn Radio", "the service, never a promo ID")
         XCTAssertEqual(widget(Reply.radio(name: "KEXP 90.3", trackTitle: "Come Together", creator: "The Beatles")).subtitle,
-                       "The Beatles - Come Together", "a song sent in the track fields")
+                       "TuneIn Radio", "the service, as in the app")
     }
 
     func testTheWidgetSaysNothingPlayingWhenNothingIsLoaded() {
@@ -253,7 +274,7 @@ final class WidgetWhatsPlayingTests: SandboxedTestCase {
         for reply in replies {
             let app = SonosController.describe(transport: [:], position: reply.position, media: reply.media, playMode: "", host: "192.168.1.20")
             XCTAssertEqual(widget(reply).title, app.title)
-            XCTAssertEqual(widget(reply).subtitle, app.artist)
+            XCTAssertEqual(widget(reply).subtitle, "TuneIn Radio")
         }
     }
 
@@ -264,6 +285,6 @@ final class WidgetWhatsPlayingTests: SandboxedTestCase {
         let station = Reply.radio(name: "KEXP 90.3", stream: "The Beatles - Come Together")
         let appStation = SonosController.describe(transport: [:], position: station.position, media: station.media, playMode: "", host: "192.168.1.20")
         XCTAssertEqual(widget(station).title, appStation.title)
-        XCTAssertEqual(widget(station).subtitle, appStation.artist)
+        XCTAssertEqual(widget(station).subtitle, "TuneIn Radio")
     }
 }

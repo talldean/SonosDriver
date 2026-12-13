@@ -45,6 +45,9 @@ enum ChannelMemory {
     struct Entry: Codable, Equatable {
         var title: String
         var service: String
+        /// The Channel's link (2.42), so the widget can tell a station it's looking at is this one.
+        /// Optional: entries saved by older builds have none.
+        var uri: String?
     }
 
     /// Per Sonos system (see Household).
@@ -60,11 +63,31 @@ enum ChannelMemory {
         set { AppGroup.defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 
-    static func remember(title: String, service: String, room: String) {
+    static func remember(title: String, service: String, room: String, uri: String? = nil) {
         guard !room.isEmpty, !title.isEmpty else { return }
         var entries = all
-        entries[room] = Entry(title: title, service: service)
+        entries[room] = Entry(title: title, service: service, uri: uri)
         all = entries
+    }
+
+    /// The part of a link that names the station itself ("s24861"), without the scheme or the
+    /// service numbers after the "?". Speakers rewrite those numbers (a TuneIn station can come
+    /// back under Sonos Radio's), but this part stays.
+    static func stationID(in uri: String) -> String? {
+        guard let colon = uri.firstIndex(of: ":") else { return nil }
+        let rest = uri[uri.index(after: colon)...]
+        let id = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        return id.isEmpty ? nil : (id.removingPercentEncoding ?? id).lowercased()
+    }
+
+    /// The service of the station playing in a room: what the app said when it started this
+    /// very station there, else whatever the link names. Empty when neither is known.
+    static func stationService(inRoom room: String, stationURI: String) -> String {
+        if let entry = all[room], let started = entry.uri, PlayingText.isStation(started),
+           let a = stationID(in: started), a == stationID(in: stationURI) {
+            return SonosServices.label(entry.service)
+        }
+        return SonosServices.label(SonosServices.name(ofURI: stationURI) ?? "Other")
     }
 
     /// The Channel playing from a room's queue, if the app started it and the current track is

@@ -81,9 +81,13 @@ extension WidgetNowPlaying {
                                               title: title,
                                               service: SonosServices.label(SonosServices.name(ofURI: trackURI) ?? "Other"))
         } else {
-            // Radio: the station's name on top, the current song (when it sends a real one) below.
-            // Pandora: the song is on top, so the station's name goes below, like a playlist's Channel.
-            subtitle = lines.station.isEmpty ? lines.artist : lines.station
+            // Radio: the station's name on top and its service below ("TuneIn Radio"), the same as
+            // the app and the Lock Screen (Dean, 2.42; it was the current song before).
+            // Pandora and Amazon Music: the song is on top, so the station's name goes below,
+            // like a playlist's Channel.
+            subtitle = lines.station.isEmpty
+                ? ChannelMemory.stationService(inRoom: room, stationURI: media["CurrentURI"] ?? "")
+                : lines.station
         }
         if title.isEmpty { title = "Nothing playing" }
         return track?.albumArtURI ?? source?.albumArtURI

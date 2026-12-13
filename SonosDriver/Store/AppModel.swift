@@ -1182,7 +1182,7 @@ final class AppModel: ObservableObject {
         if let target { select(target) }
         playLog.started(logChannel(listen), in: logPlace(group), from: surface, replacing: reason)
         if !keepContext || playContext == nil { playContext = currentFilters }
-        ChannelMemory.remember(title: listen.title, service: listen.service, room: group.coordinator.name)
+        ChannelMemory.remember(title: listen.title, service: listen.service, room: group.coordinator.name, uri: listen.uri)
         recordWhenListenedTo(listen)
         pendingBind = (listen, nowPlaying.sourceURI)
         lastStartedListen = listen
