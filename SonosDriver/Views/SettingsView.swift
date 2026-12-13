@@ -205,7 +205,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Lock Screen")
                     } footer: {
-                        Text("At this time every day, the controller is added to the Lock Screen if it isn't there already. The app sets up the next day each time you open it or use the controller.")
+                        Text("Every day, put the controller on the lock screen at this time, even if music isn't playing.  If you don't use the app for a day or more, this is skipped.")
                     }
                     .onChange(of: lockScreenWakeOn) { Task { await model.syncLockScreenWake() } }
                     .onChange(of: lockScreenWakeMinutes) { Task { await model.syncLockScreenWake() } }
