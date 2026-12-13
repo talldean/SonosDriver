@@ -125,7 +125,12 @@ DEVICES="$(list_devices || true)"
 
 WANT="${1:-}"
 if [[ -n "$WANT" ]]; then
-  MATCH="$(printf '%s\n' "$DEVICES" | awk -F'\t' -v w="$WANT" '$1==w || $2==w || tolower($3)==tolower(w)' | head -1)"
+  # Curly and straight apostrophes count as the same ("Dean’s iPad" is curly on the device).
+  norm() { local q="'" t; t="${1//’/$q}"; printf '%s' "${t//‘/$q}"; }
+  WANT_N="$(norm "$WANT")"
+  MATCH="$(printf '%s\n' "$DEVICES" | while IFS= read -r line; do
+      printf '%s\t%s\n' "$line" "$(norm "$(cut -f3 <<<"$line")")"
+    done | awk -F'\t' -v w="$WANT_N" '$1==w || $2==w || tolower($5)==tolower(w)' | cut -f1-4 | head -1)"
   [[ -n "$MATCH" ]] || { red "No device matching \"$WANT\". Devices I can see:"; printf '%s\n' "$DEVICES" | awk -F'\t' '{print "  " $3 " (" $4 ")"}' >&2; exit 1; }
 else
   # Prefer a device that is connected right now; otherwise take the first one.
