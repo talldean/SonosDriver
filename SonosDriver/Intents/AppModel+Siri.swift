@@ -81,12 +81,18 @@ extension AppModel {
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
     }
 
-    /// "Skip to the next song": the next track in the room the app is on.
+    /// "Skip to the next song": the next track in the room the app is on. When there's no next
+    /// track to go to (a radio station, nothing playing, or the speaker refuses), it goes to the
+    /// next Channel instead (Dean, 3.00).
     func siriNextTrack() async -> String {
         guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
         let room = group.coordinator.name
-        guard !nowPlaying.title.isEmpty else { return Messages.text(.siriNothingPlaying, room: room) }
-        do { try await SonosController.next(group) } catch { report(error) }
+        guard !nowPlaying.title.isEmpty, !nowPlaying.isStation else { return await siriNextChannel() }
+        do {
+            try await SonosController.next(group)
+        } catch {
+            return await siriNextChannel()
+        }
         try? await Task.sleep(for: .milliseconds(400))
         await refreshNowPlaying()
         return Messages.text(.siriNextTrack, room: room)

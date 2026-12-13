@@ -243,8 +243,5 @@ Playing {genre} on {room}.
 [siri.nextTrack]
 Skipping to the next track on {room}.
 
-[siri.nothingPlaying]
-Nothing is playing on {room}.
-
 [siri.noFavorites]
 You don't have any favorite Channels to skip to yet.
