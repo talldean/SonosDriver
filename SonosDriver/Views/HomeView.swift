@@ -188,18 +188,21 @@ struct HomeView: View {
                     // Applies to every section below, in portrait and landscape (Dean, 1.84).
                     // Hidden with a single source: "All" and that source would show the same thing.
                     if visibleSources.count > 2 {
-                        // Chips in a row that swipes sideways, like the genres (Dean, 1.88), so
-                        // every name shows in full however many sources there are. Squarer and
-                        // gray when picked, so the two rows read as two different filters.
-                        // Landscape: the row may run on to the right, above the controls panel.
+                        // Chips that swipe sideways (Dean, 1.88), so every name shows in full however
+                        // many sources there are, on one shared gray track like the old segmented
+                        // picker had (2.06, a trial): it reads as a single control, apart from the
+                        // genre chips below. Landscape: it may run on to the right, above the panel.
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
+                            HStack(spacing: 2) {
                                 ForEach(visibleSources) { item in
                                     sourceChip(item.rawValue, selected: source == item) { source = item }
                                 }
                             }
-                            .padding(.horizontal)
+                            .padding(3)
                         }
+                        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal)
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
                         .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
@@ -351,16 +354,17 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    /// A Source chip: the genre chip's size, but a rounded rectangle that turns gray when picked
-    /// (the look of the picker it replaced), so it isn't mistaken for a genre.
+    /// A Source on the shared gray track: plain text, with a lighter pill behind the one that's
+    /// picked (the old segmented picker's look), so the row isn't mistaken for genres.
     private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.subheadline.weight(selected ? .semibold : .medium))
                 .lineLimit(1)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(Color.secondary.opacity(selected ? 0.5 : 0.15), in: RoundedRectangle(cornerRadius: 9))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Color.secondary.opacity(selected ? 0.45 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .foregroundStyle(Color.primary)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
