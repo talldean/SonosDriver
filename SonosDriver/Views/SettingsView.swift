@@ -272,6 +272,16 @@ struct SettingsView: View {
                 Section {
                     Button(Messages.text(.reportProblem), systemImage: "envelope") { reportProblem() }
                         .accentRowButton()
+                } header: {
+                    // A line between the settings above and the Report a Problem and Diagnostics
+                    // part below (Dean, 2.65). Drawn as this section's header, so it adds no row.
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(height: 1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 10)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityHidden(true)
                 }
                 .sheet(isPresented: $reportingProblem) {
                     ReportProblemMail(details: ProblemReport.details(model: model, diagnostics: diagnosticsText))
