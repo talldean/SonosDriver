@@ -267,6 +267,9 @@ struct HomeView: View {
         // (Dean, 2.15), rather than running off the right edge. Rounded ends match the chips.
         .clipShape(Capsule())
         .padding(.horizontal)
+        // Landscape: runs on to the right exactly as far as the Source track does, so when either
+        // row has more than fits, their right edges line up (Dean, 2.16).
+        .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
