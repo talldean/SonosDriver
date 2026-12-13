@@ -164,6 +164,15 @@ struct SonosDriverShortcuts: AppShortcutsProvider {
                 "Play music on \(\.$place) with \(.applicationName)",
                 "Play \(.applicationName) on \(\.$place)",
                 "Play \(.applicationName)",
+                // Dean typed "using Sonos Driver, play jazz on the bedroom speaker" (3.04).
+                "Play \(\.$music) using \(.applicationName)",
+                "Use \(.applicationName) to play \(\.$music)",
+                "Using \(.applicationName) play \(\.$music)",
+                "Play music in \(\.$place) with \(.applicationName)",
+                "Play music on \(\.$place) using \(.applicationName)",
+                "Use \(.applicationName) to play music on \(\.$place)",
+                "Using \(.applicationName) play music on \(\.$place)",
+                "Play \(.applicationName) in \(\.$place)",
             ],
             shortTitle: "Play on Sonos",
             systemImageName: "hifispeaker.2.fill"
