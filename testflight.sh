@@ -13,7 +13,7 @@
 #     -allowProvisioningUpdates Xcode makes the distribution certificate and profiles itself.
 #
 # Versions: the version testers see is AppInfo.build's number ("2.94"); the build number is
-# YYMMDD.HHMM, so each upload is higher than the last (App Store Connect refuses a repeat).
+# YYMMDD.HHMM (no leading zero on HHMM), so each upload is higher than the last (App Store Connect refuses a repeat).
 # Both are passed to xcodebuild, so the app and the widget always carry the same values.
 # Each build stays in TestFlight for 90 days. Glass sound = uploaded; Basso = failed.
 
@@ -51,7 +51,9 @@ fi
 BUILD_STRING="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
 VERSION="$(printf '%s' "$BUILD_STRING" | awk '{print $1}')"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Couldn't read a version like 2.94 from AppInfo.build (\"$BUILD_STRING\")."
-BUILD_NUMBER="${BUILD_NUMBER:-$(date '+%y%m%d.%H%M')}"
+# Version parts are integers, so no leading zero on the time part ("261214.905", not ".0905").
+STAMP="$(date '+%y%m%d %H%M')"
+BUILD_NUMBER="${BUILD_NUMBER:-${STAMP% *}.$((10#${STAMP#* }))}"
 echo "Build: $BUILD_STRING"
 echo "Version $VERSION, build number $BUILD_NUMBER"
 
