@@ -42,6 +42,15 @@ struct NowPlayingBar: View {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)
                             .font(isWide ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                             .lineLimit(2)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
+                            // One line of the same text style, unseen, to tell one line from two.
+                            .background(alignment: .topLeading) {
+                                Text("X")
+                                    .font(isWide ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .hidden()
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleLineHeight = $0 }
+                            }
                         Text(model.nowPlayingSubtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -49,6 +58,8 @@ struct NowPlayingBar: View {
                     }
                     Spacer(minLength: 0)
                     sleepButton
+                        // Alone beside a two-line title, the moon looked too far right (Dean, 2.43).
+                        .padding(.trailing, titleIsTwoLines && !model.canRepeat ? 14 : 0)
                     if model.canRepeat {
                         Button { model.toggleShuffle() } label: {
                             Image(systemName: "shuffle")
@@ -190,6 +201,11 @@ struct NowPlayingBar: View {
         Button("Add \(SleepTimer.extraMinutes) Minutes") { model.addToSleepTimer() }
         Button("Turn Off Sleep Timer", role: .destructive) { model.cancelSleepTimer() }
     }
+
+    /// The title's height, and one line's, both measured on screen (2.43).
+    @State private var titleHeight: CGFloat = 0
+    @State private var titleLineHeight: CGFloat = 0
+    private var titleIsTwoLines: Bool { titleLineHeight > 0 && titleHeight > titleLineHeight * 1.5 }
 
     private var sleepButton: some View {
         Menu {
