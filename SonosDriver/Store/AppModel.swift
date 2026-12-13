@@ -24,7 +24,25 @@ final class AppModel: ObservableObject {
     @Published var groups: [SonosGroup] = []
     @Published var nowPlaying = NowPlaying()
     @Published var library = LibraryStore() {
-        didSet { ICloudSync.shared.requestSync() }   // any Channel, genre or play change
+        didSet {
+            ICloudSync.shared.requestSync()   // any Channel, genre or play change
+            scheduleWidgetSync()              // and the widgets' suggestions follow the library (2.53)
+        }
+    }
+
+    /// Re-sends the suggestions to the widgets a moment after the library changes, however it
+    /// changed: an iCloud merge, an import from Sonos Favorites, a play. Before 2.53 that only
+    /// happened on launch and when the app came forward or left, so after Reset App the widgets
+    /// sat on Other Rooms even once the Channels were back (Dean).
+    private var widgetSyncTask: Task<Void, Never>?
+    private func scheduleWidgetSync() {
+        guard !AppInfo.isRunningTests else { return }
+        widgetSyncTask?.cancel()
+        widgetSyncTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))   // a burst of changes is sent once
+            guard !Task.isCancelled else { return }
+            self?.syncWidgetSuggestions()
+        }
     }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
