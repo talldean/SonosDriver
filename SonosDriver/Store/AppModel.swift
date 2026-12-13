@@ -272,7 +272,7 @@ final class AppModel: ObservableObject {
                     let state = (try? await client.call(.avTransport, "GetTransportInfo", args))?["CurrentTransportState"] ?? ""
                     guard state == "PLAYING" else { return nil }
                     let source = (try? await client.call(.avTransport, "GetPositionInfo", args))?["TrackURI"] ?? ""
-                    return Self.countsAsPlaying(state: state, trackURI: source) ? name : nil
+                    return AppModel.countsAsPlaying(state: state, trackURI: source) ? name : nil
                 }
             }
             var names: [String] = []
@@ -289,7 +289,7 @@ final class AppModel: ObservableObject {
     /// Whether a group counts as playing music for the start-up pick.
     /// PLAYING only: TRANSITIONING can be a stream that's stuck. And not a soundbar on its TV
     /// input, which says PLAYING all day whether or not the TV is on (2.51).
-    static func countsAsPlaying(state: String, trackURI: String) -> Bool {
+    nonisolated static func countsAsPlaying(state: String, trackURI: String) -> Bool {
         state == "PLAYING" && !trackURI.hasPrefix("x-sonos-htastream:")
     }
 
