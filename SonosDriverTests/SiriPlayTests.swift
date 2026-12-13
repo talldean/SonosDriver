@@ -259,6 +259,10 @@ final class PretendHome: @unchecked Sendable {
     var refusePause: String?
     /// A UPnP error code the speakers answer to Stop.
     var refuseStop: String?
+    /// Speakers (by host) that refuse both Pause and Stop.
+    var refuseStoppingHosts: Set<String> = []
+    /// Pause and Stop get no answer at all (everything else still answers).
+    var stoppingUnanswered = false
 
     init(players: [SonosPlayer], groups: [[String]]) {
         self.players = Dictionary(uniqueKeysWithValues: players.map { ($0.id, $0) })
@@ -306,6 +310,10 @@ final class PretendHome: @unchecked Sendable {
                 leave(me)
                 if let i = groups.firstIndex(where: { $0.first == leader }) { groups[i].append(me) } else { groups.append([leader, me]) }
                 return .ok([])
+            case "Pause" where stoppingUnanswered, "Stop" where stoppingUnanswered:
+                return .unreachable
+            case "Pause" where refuseStoppingHosts.contains(r.host), "Stop" where refuseStoppingHosts.contains(r.host):
+                return .fault("701")
             case "Pause" where refusePause != nil:
                 return .fault(refusePause!)
             case "Stop" where refuseStop != nil:

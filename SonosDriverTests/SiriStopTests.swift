@@ -129,4 +129,39 @@ final class SiriStopTests: PretendSonosTestCase {
         XCTAssertEqual(said, "I couldn't stop the music on Kitchen. Open Sonos Driver to see why.")
         model.nowPlaying = NowPlaying()
     }
+
+    // MARK: 3.07
+
+    @MainActor
+    func testWhenOneOfSeveralPlayingRoomsWontStopSiriNamesIt() async throws {
+        separateRooms()
+        home.playingHosts = [den.host, office.host]
+        home.refuseStoppingHosts = [office.host]
+        let model = try await model()
+        let said = await model.siriStop()
+        XCTAssertEqual(said, Messages.text(.siriCouldNotStop, room: "Office"))
+        XCTAssertEqual(said, "I couldn't stop the music on Office. Open Sonos Driver to see why.")
+        XCTAssertTrue(PretendSonos.requests("Pause").contains { $0.host == den.host }, "the Den was still paused")
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testWhenNoneOfThePlayingRoomsAnswerSiriCantFindThem() async throws {
+        separateRooms()
+        home.playingHosts = [den.host, office.host]
+        home.stoppingUnanswered = true
+        let model = try await model()
+        let said = await model.siriStop()
+        XCTAssertEqual(said, Messages.text(.siriNoSpeakers))
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testWhenTheAppsRoomDoesntAnswerSiriCantFindIt() async throws {
+        home.stoppingUnanswered = true
+        let model = try await model()
+        let said = await model.siriStop()
+        XCTAssertEqual(said, Messages.text(.siriNoSpeakers))
+        model.nowPlaying = NowPlaying()
+    }
 }
