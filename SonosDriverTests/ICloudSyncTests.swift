@@ -585,9 +585,12 @@ final class SyncPresetsTests: XCTestCase {
     func testAFirstSyncWithNothingToAddLeavesICloudsPresetsUntouched() {
         // The same presets, saved by another device with its keys in another order.
         let mine = file(setting([upstairs, downstairs], .distantPast, sortedKeys: true), by: "iPad", at: t(5))
-        let decided = SyncFile.reconcile(mine: mine, remote: firstFile, firstSync: true, now: t(5))
+        // One copy of iCloud's file: encoding the same presets twice can order their keys
+        // differently, so a second copy isn't byte for byte the file iCloud holds.
+        let remote = firstFile
+        let decided = SyncFile.reconcile(mine: mine, remote: remote, firstSync: true, now: t(5))
         XCTAssertFalse(decided.write)
-        XCTAssertEqual(decided.file.settings, firstFile.settings)
+        XCTAssertEqual(decided.file.settings, remote.settings)
     }
 
     func testTwoDevicesWithTheSamePresetsStopSavingAfterOneRoundEach() {
