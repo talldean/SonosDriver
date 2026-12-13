@@ -26,8 +26,8 @@ final class TileRedrawTests: SandboxedTestCase {
             model.nowPlaying = NowPlaying()
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
-        host.view.layoutIfNeeded()
         let atStart = ListenTile.drawCount
+        host.view.layoutIfNeeded()
         settle()
         let firstShow = ListenTile.drawCount - atStart
         XCTAssertGreaterThan(firstShow, 0, "the home screen shows tiles")
