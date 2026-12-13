@@ -4,7 +4,8 @@ import XCTest
 /// Siri (3.00), Dean's rules:
 /// - A genre request answers "Playing <genre> on <room>."; a Channel request names the Channel.
 /// - "Next track" / "next song" skip to the next song in the room the app is on. When that isn't
-///   possible (a radio stream), they go to the next Channel instead.
+///   possible (a radio stream, nothing playing, or the speaker refuses), they go to the next
+///   favorite Channel instead (Dean, 3.01).
 /// - "Next channel" / "next station" go to the next favorite Channel, or say there are none.
 /// Checked against the pretend home in SiriPlayTests.swift.
 final class SiriSkipTests: PretendSonosTestCase {
@@ -112,12 +113,25 @@ final class SiriSkipTests: PretendSonosTestCase {
     }
 
     @MainActor
-    func testNextSongWithNothingPlayingSaysSo() async throws {
+    func testNextSongWithNothingPlayingGoesToTheNextChannel() async throws {
         home.playing = false
         let model = try await model()
         let said = await model.siriNextTrack()
-        XCTAssertEqual(said, Messages.text(.siriNothingPlaying, room: "Kitchen"))
-        XCTAssertTrue(PretendSonos.requests("Next").isEmpty)
+        let started = favoriteTitle(startedChannel)
+        XCTAssertNotNil(started, "a favorite Channel started (got \(startedChannel ?? "nothing"))")
+        XCTAssertEqual(PretendSonos.requests("Play").last?.host, kitchen.host)
+        if let started { XCTAssertEqual(said, Messages.text(.siriPlaying, room: "Kitchen", channel: started)) }
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testNextSongTheSpeakerRefusesGoesToTheNextChannel() async throws {
+        home.refuseNext = "711"
+        let model = try await model()
+        let said = await model.siriNextTrack()
+        let started = favoriteTitle(startedChannel)
+        XCTAssertNotNil(started, "a favorite Channel started after the speaker refused to skip (got \(startedChannel ?? "nothing"))")
+        if let started { XCTAssertEqual(said, Messages.text(.siriPlaying, room: "Kitchen", channel: started)) }
         model.nowPlaying = NowPlaying()
     }
 

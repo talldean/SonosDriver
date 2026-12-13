@@ -247,6 +247,8 @@ final class PretendHome: @unchecked Sendable {
     var playing = true
     /// A radio stream the rooms are playing instead of a queue (no next song to skip to).
     var station: String?
+    /// A UPnP error code the speakers answer to Next (skip a song).
+    var refuseNext: String?
 
     init(players: [SonosPlayer], groups: [[String]]) {
         self.players = Dictionary(uniqueKeysWithValues: players.map { ($0.id, $0) })
@@ -292,6 +294,8 @@ final class PretendHome: @unchecked Sendable {
                 leave(me)
                 if let i = groups.firstIndex(where: { $0.first == leader }) { groups[i].append(me) } else { groups.append([leader, me]) }
                 return .ok([])
+            case "Next" where refuseNext != nil:
+                return .fault(refuseNext!)
             case "SetAVTransportURI", "AddURIToQueue", "Play":
                 if let code = refusePlay { return .fault(code) }
                 return .ok(r.action == "AddURIToQueue" ? [("FirstTrackNumberEnqueued", "1"), ("NumTracksAdded", "20"), ("NewQueueLength", "20")] : [])
