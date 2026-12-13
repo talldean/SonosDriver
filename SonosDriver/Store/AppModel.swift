@@ -54,7 +54,14 @@ final class AppModel: ObservableObject {
     }
     /// At least one TuneIn Channel is in this system's library. Dean (2.87): "In the + menu,
     /// hide 'find a tunein channel' until they have imported at least one tunein channel."
-    var libraryHasTuneIn: Bool { library.listens.contains { TuneInPresence.isTuneIn($0.uri) } }
+    /// Remembered until the library changes (2.88): the + menu asks on every redraw.
+    var libraryHasTuneIn: Bool {
+        if let memo = tuneInMemo, memo.library == libraryVersion { return memo.has }
+        let has = library.listens.contains { TuneInPresence.isTuneIn($0.uri) }
+        tuneInMemo = (libraryVersion, has)
+        return has
+    }
+    private var tuneInMemo: (library: Int, has: Bool)?
     var hasTuneIn: Bool { tuneInPresence.hasTuneIn }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
