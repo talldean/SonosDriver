@@ -80,7 +80,7 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top right: shuffle and repeat (playlists only), refresh from the speakers now, and open the app.
+/// Top right: shuffle and repeat (playlists only), and refresh from the speakers now.
 private struct TopRightButtons: View {
     let state: NowPlayingAttributes.ContentState
 
@@ -110,11 +110,8 @@ private struct TopRightButtons: View {
                     .frame(width: 32, height: 36)
             }
             .buttonStyle(.plain)
-            Link(destination: NowPlayingLiveActivity.openAppURL) {
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.title3)
-                    .frame(width: 32, height: 36)
-            }
+            // No open-app icon here (Dean, 2.64; same as the widgets). Tapping the controller
+            // anywhere outside a button still opens the app.
         }
     }
 }
