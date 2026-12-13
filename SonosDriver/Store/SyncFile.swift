@@ -21,6 +21,10 @@ struct SyncFile: Codable, Equatable {
     /// Optional so a file written before the logs synced still loads.
     var playLog: [PlayLogEntry]?
     var weatherLog: [WeatherLogEntry]?
+    /// The devices that sync this file: Apple's per-app device ID → when it last synced (2.60).
+    /// Lets a clear alert say that other devices will be cleared too. Optional so an older
+    /// file still loads.
+    var devices: [String: Date]? = nil
 
     /// Every sync file's name starts with this.
     static let filePrefix = "Sonos Driver Sync"
@@ -55,7 +59,34 @@ struct SyncFile: Codable, Equatable {
                         settings: SyncedSettings.merge(a.settings, b.settings),
                         household: a.household ?? b.household,
                         playLog: mergeLogs(a.playLog ?? [], b.playLog ?? [], cleared: library.logsCleared),
-                        weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared))
+                        weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared),
+                        devices: mergeDevices(a.devices, b.devices))
+    }
+
+    // MARK: Devices
+
+    /// A device that hasn't synced for this long no longer counts as one of yours.
+    static let deviceKeptFor: TimeInterval = 90 * 24 * 3600
+    /// A device writes its "last synced" again once it's this old, even if nothing else changed.
+    static let deviceStampAge: TimeInterval = 7 * 24 * 3600
+
+    /// Every device either side knows, each with its latest date.
+    static func mergeDevices(_ a: [String: Date]?, _ b: [String: Date]?) -> [String: Date]? {
+        if a == nil && b == nil { return nil }
+        return (a ?? [:]).merging(b ?? [:]) { max($0, $1) }
+    }
+
+    /// How many devices have synced this file lately.
+    func activeDevices(now: Date = Date()) -> Int {
+        (devices ?? [:]).values.filter { now.timeIntervalSince($0) <= Self.deviceKeptFor }.count
+    }
+
+    /// True when iCloud's copy doesn't list this device yet, or lists it with an old date.
+    static func needsDeviceStamp(mine: SyncFile, remote: SyncFile, now: Date = Date()) -> Bool {
+        (mine.devices ?? [:]).keys.contains { id in
+            guard let seen = remote.devices?[id] else { return true }
+            return now.timeIntervalSince(seen) > deviceStampAge
+        }
     }
 
     /// This device's data merged with iCloud's copy (nil: there's no file yet).

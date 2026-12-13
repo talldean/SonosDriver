@@ -351,3 +351,44 @@ final class SyncHouseholdTests: SandboxedTestCase {
         XCTAssertEqual(saved["Downstairs"], ["Kitchen": 40, "Den": 35])
     }
 }
+
+/// The list of devices in the sync file (2.60): how the app knows a clear reaches other devices.
+final class SyncDevicesTests: XCTestCase {
+    private let now = Fixture.date(2026, 12, 13, 9)
+    private func days(_ n: Double) -> Date { now.addingTimeInterval(-n * 24 * 3600) }
+
+    private func file(devices: [String: Date]?) -> SyncFile {
+        SyncFile(savedAt: now, savedBy: "iPhone", library: SyncSnapshot(), settings: [:],
+                 household: "Sonos_home", playLog: [], weatherLog: [], devices: devices)
+    }
+
+    func testMergingKeepsEveryDeviceWithItsLatestDate() {
+        let merged = SyncFile.merge(file(devices: ["phone": days(1), "pad": days(5)]), file(devices: ["pad": days(2)]))
+        XCTAssertEqual(merged.devices, ["phone": days(1), "pad": days(2)])
+    }
+
+    func testAnOlderFileWithNoDevicesStillMerges() {
+        XCTAssertNil(SyncFile.merge(file(devices: nil), file(devices: nil)).devices)
+        XCTAssertEqual(SyncFile.merge(file(devices: nil), file(devices: ["phone": days(1)])).devices, ["phone": days(1)])
+    }
+
+    func testOnlyDevicesSeenLatelyCount() {
+        let f = file(devices: ["phone": days(0), "pad": days(30), "old phone": days(120)])
+        XCTAssertEqual(f.activeDevices(now: now), 2)
+        XCTAssertEqual(file(devices: nil).activeDevices(now: now), 0)
+    }
+
+    func testADeviceSignsWhenItIsMissingOrItsDateIsOld() {
+        let mine = file(devices: ["phone": now])
+        XCTAssertTrue(SyncFile.needsDeviceStamp(mine: mine, remote: file(devices: nil), now: now))
+        XCTAssertTrue(SyncFile.needsDeviceStamp(mine: mine, remote: file(devices: ["pad": days(1)]), now: now))
+        XCTAssertTrue(SyncFile.needsDeviceStamp(mine: mine, remote: file(devices: ["phone": days(10)]), now: now))
+        XCTAssertFalse(SyncFile.needsDeviceStamp(mine: mine, remote: file(devices: ["phone": days(2)]), now: now))
+    }
+
+    func testTheDeviceListSurvivesARoundTripAndAnOldFileLoads() throws {
+        let f = file(devices: ["phone": days(1)])
+        XCTAssertEqual(try SyncFile.decode(f.encoded()).devices, ["phone": days(1)])
+        XCTAssertNil(try SyncFile.decode(file(devices: nil).encoded()).devices)
+    }
+}

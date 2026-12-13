@@ -70,6 +70,15 @@ final class ICloudSync: ObservableObject {
         ].joined(separator: "\n")
     }
 
+    /// How many devices the last sync found in the file (this one included). Per device, not synced.
+    static let deviceCountKey = "iCloudSync.deviceCount"
+
+    /// True when sync is on and the file shows more than one device: a clear here reaches the
+    /// others too (the clear alerts say so; Dean, 2.60).
+    var reachesOtherDevices: Bool {
+        isOn && UserDefaults.standard.integer(forKey: Self.deviceCountKey) > 1
+    }
+
     /// True while the "iCloud Storage Is Full" popup should be up (ContentView shows it).
     @Published var showFullWarning = false
 
@@ -151,10 +160,13 @@ final class ICloudSync: ObservableObject {
         // the container lookup, file coordination and conflict versions can all wait on iCloud.
         let here = local()
         let cleared = here.library.logsCleared
-        let mine = SyncFile(savedAt: Date(), savedBy: Self.deviceName,
+        var mine = SyncFile(savedAt: Date(), savedBy: Self.deviceName,
                             library: here.library, settings: SyncedSettings.local(), household: household,
                             playLog: SyncFile.mergeLogs(here.playLog, [], cleared: cleared),
                             weatherLog: SyncFile.mergeLogs(here.weatherLog, [], cleared: cleared))
+        // This device signs the file, so each device can tell how many sync it (2.60).
+        let deviceID = DeviceInfo.id
+        if !deviceID.isEmpty { mine.devices = [deviceID: Date()] }
         let firstSync = SyncedSettings.isFirstSync
         // A first sync with a file already in iCloud: say so while it loads.
         if firstSync, !isLoadingFromICloud {
@@ -188,7 +200,7 @@ final class ICloudSync: ObservableObject {
         case .synced(let merged, let wrote, let iCloudFull):
             lastRunNote = "\(stamp) · \(mine.library.listens.count) Channels here, \(merged.library.listens.count) after merging"
                 + " · \(wrote ? "saved to iCloud" : "iCloud already matched")"
-                + " · file last saved by \(merged.savedBy)" + (iCloudFull ? " · iCloud storage full" : "")
+                + " · file last saved by \(merged.savedBy) · \(merged.activeDevices()) device(s) syncing" + (iCloudFull ? " · iCloud storage full" : "")
         }
 
         switch outcome {
@@ -204,6 +216,7 @@ final class ICloudSync: ObservableObject {
             let settingsChanged = SyncedSettings.apply(merged.settings)
             if dataChanged || settingsChanged { apply(merged, settingsChanged) }
             if wrote { lastWrite = merged.savedAt }
+            UserDefaults.standard.set(merged.activeDevices(), forKey: Self.deviceCountKey)
             noteStorage(full: iCloudFull)
             status = iCloudFull ? Messages.text(.syncFull)
                 : Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
@@ -250,7 +263,7 @@ final class ICloudSync: ObservableObject {
             try? NSFileVersion.removeOtherVersionsOfItem(at: file)
 
             let merged = SyncFile.merge(mine: mine, remote: remote, firstSync: firstSync)
-            if let remote, merged.sameContent(as: remote) {
+            if let remote, merged.sameContent(as: remote), !SyncFile.needsDeviceStamp(mine: mine, remote: remote) {
                 return .synced(remote, wrote: false, iCloudFull: isOverQuota(file))
             }
             var out = merged
