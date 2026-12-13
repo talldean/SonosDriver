@@ -280,7 +280,7 @@ struct HomeView: View {
                     }
 
                     if sections.isEmpty {
-                        Text(genre == nil ? "No \(kind == .all ? shownSource.rawValue : kind.rawValue.lowercased()) channels yet."
+                        Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {

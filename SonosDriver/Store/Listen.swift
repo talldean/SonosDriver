@@ -134,7 +134,8 @@ struct Listen: Codable, Identifiable, Hashable {
     /// An album: Sonos saves it with the album class, or its container ID starts with 1004
     /// (YouTube Music and other services: 1004… album, 1005… artist, 1006… playlist).
     var isAlbum: Bool {
-        if metadata.contains("object.container.album") { return true }
+        // The album class itself, not "object.container.albumlist" (a list of albums).
+        if metadata.contains("object.container.album.musicAlbum") { return true }
         if metadata.contains("object.container.playlistContainer") { return false }
         guard uri.hasPrefix("x-rincon-cpcontainer:") else { return false }
         return uri.dropFirst("x-rincon-cpcontainer:".count).hasPrefix("1004")
