@@ -25,20 +25,27 @@ enum SleepLink {
 struct SleepIndicator: View {
     let endsAt: Date?
     var now = Date()
+    /// False on the Home Screen widget: just the orange moon (Dean, 2.11).
+    var showsTime = true
+
+    static func isOn(_ endsAt: Date?, now: Date = Date()) -> Bool { endsAt.map { $0 > now } ?? false }
 
     var body: some View {
         if let endsAt, endsAt > now {
             Link(destination: SleepLink.url) {
                 HStack(spacing: 3) {
                     Image(systemName: "moon.fill")
+                    if showsTime {
                     Text(timerInterval: now...endsAt, countsDown: true)
                         .monospacedDigit()
                         .multilineTextAlignment(.leading)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(width: endsAt.timeIntervalSince(now) >= 3600 ? 46 : 36, alignment: .leading)
+                    }
                 }
-                .font(.caption.weight(.semibold))
+                .font(showsTime ? .caption.weight(.semibold) : .body.weight(.semibold))
+                .frame(minWidth: showsTime ? nil : 30, minHeight: showsTime ? nil : 30)
                 .foregroundStyle(Color.orange)
             }
             .accessibilityLabel("Sleep timer is on")

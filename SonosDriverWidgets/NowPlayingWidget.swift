@@ -219,19 +219,24 @@ private struct NowPlayingWidgetView: View {
                 if family != .systemSmall { titles }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
-                    // Small: the sleep timer's moon goes here (medium has it on the volume row).
-                    if family == .systemSmall { SleepIndicator(endsAt: state.sleepEndsAt) }
+                    // Small: an orange moon while a sleep timer runs, no countdown (Dean, 2.11).
+                    if family == .systemSmall { SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false) }
                     // Shuffle is medium only; the small widget has no room for it.
                     if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
                     if state.isQueue, !state.host.isEmpty { repeatButton }
                     // Medium: the Lock Screen's refresh and open-the-app buttons too.
                     if family != .systemSmall {
-                        Button(intent: WidgetControlIntent(.refresh, host: state.host)) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.body.weight(.semibold))
-                                .frame(width: 30, height: 30)
+                        // While a sleep timer runs, the orange moon takes refresh's place (Dean, 2.11).
+                        if SleepIndicator.isOn(state.sleepEndsAt) {
+                            SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
+                        } else {
+                            Button(intent: WidgetControlIntent(.refresh, host: state.host)) {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 30, height: 30)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                         Link(destination: NowPlayingLiveActivity.openAppURL) {
                             Image(systemName: "arrow.up.forward.app")
                                 .font(.title3)
@@ -349,7 +354,6 @@ private struct NowPlayingWidgetView: View {
             Text("\(state.volume)")
                 .font(.caption.monospacedDigit())
                 .frame(width: 24, alignment: .trailing)
-            SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))
