@@ -338,8 +338,8 @@ private struct NowPlayingWidgetView: View {
                     if let image = tile.image {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
-                        Color.white.opacity(0.15)
-                            .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
+                        // No picture: the app's own stand-in, initials on a color (Dean, 2.47).
+                        GeneratedArtwork(title: tile.title)
                     }
                 }
                 .aspectRatio(1, contentMode: .fit)
@@ -561,6 +561,9 @@ private struct NowPlayingWidgetView: View {
         Group {
             if let image = state.artwork {
                 Image(uiImage: image).resizable().scaledToFill()
+            } else if state.problem == nil, !state.host.isEmpty, !state.title.isEmpty, state.title != "Nothing playing" {
+                // Something is playing but has no cover: initials on a color, as in the app (2.47).
+                GeneratedArtwork(title: state.title)
             } else {
                 Color.white.opacity(0.15)
                     .overlay(Image(systemName: "hifispeaker.fill").foregroundStyle(.white.opacity(0.7)))
