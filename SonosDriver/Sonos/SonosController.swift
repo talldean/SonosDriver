@@ -57,13 +57,20 @@ struct SonosController {
     struct SleepTimerRead {
         var room: String
         var result: Result<Int?, Error>
+        /// When the speaker answered: the countdown is worked out from this, not from when the
+        /// rest of the poll finished.
+        var at = Date()
     }
 
     /// Reads the timer without throwing, so the poll can start it alongside the rest. nil group: nothing read.
     static func sleepTimerRead(_ group: SonosGroup?) async -> SleepTimerRead? {
         guard let group else { return nil }
-        do { return SleepTimerRead(room: group.coordinator.name, result: .success(try await sleepTimerRemaining(group))) }
-        catch { return SleepTimerRead(room: group.coordinator.name, result: .failure(error)) }
+        do {
+            let remaining = try await sleepTimerRemaining(group)
+            return SleepTimerRead(room: group.coordinator.name, result: .success(remaining), at: Date())
+        } catch {
+            return SleepTimerRead(room: group.coordinator.name, result: .failure(error), at: Date())
+        }
     }
 
     /// Sets the group's sleep timer: the speaker pauses itself when it runs out. nil turns it off.

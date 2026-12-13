@@ -1345,14 +1345,17 @@ final class AppModel: ObservableObject {
     func refreshSleepTimer(prefetched: SonosController.SleepTimerRead? = nil) async {
         guard let group = selectedGroup, unreachableRoom == nil else { return }
         let remaining: Int?
+        var readAt = Date()
         if let prefetched, prefetched.room == group.coordinator.name {
             guard case .success(let value) = prefetched.result else { return }
             remaining = value
+            readAt = prefetched.at
         } else {
             do { remaining = try await SonosController.sleepTimerRemaining(group) } catch { return }
+            readAt = Date()
         }
         guard group.coordinator.name == selectedGroup?.coordinator.name else { return }
-        let ends = remaining.map { Date().addingTimeInterval(TimeInterval($0)) }
+        let ends = remaining.map { readAt.addingTimeInterval(TimeInterval($0)) }
         switch (ends, sleepEndsAt) {
         case (nil, nil): break
         case let (new?, old?) where abs(new.timeIntervalSince(old)) < 3: break   // same timer: don't redraw
