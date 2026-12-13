@@ -120,7 +120,10 @@ if [[ -n "${NO_UPLOAD:-}" ]]; then
 else
   step "Uploading to App Store Connect"
 fi
-if ! xcodebuild \
+# Xcode's export copies with rsync and fails ("Copy failed", "rsync error: unexpected end of
+# file") when another rsync, such as Homebrew's, comes first on PATH. Use the system one.
+echo "rsync on PATH: $(which -a rsync 2>/dev/null | tr '\n' ' ')"
+if ! PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild \
       -exportArchive \
       -archivePath "$ARCHIVE" \
       -exportOptionsPlist "$OPTIONS" \
@@ -129,6 +132,8 @@ if ! xcodebuild \
   if grep -qiE "No Accounts|No profiles for" "$LOG" && [[ ${#AUTH[@]} -eq 0 ]]; then
     red "xcodebuild can't see an Apple account here. Either run this in your own Terminal (where"
     red "Xcode > Settings > Accounts is signed in), or set up the API key described at the top."
+  elif grep -qiE "rsync error|Copy failed" "$LOG"; then
+    red "The copy step failed. Look at the rsync line above; the export already runs with /usr/bin first."
   elif grep -qiE "No suitable application records|app record|Cannot determine the Apple ID" "$LOG"; then
     red "App Store Connect has no app for com.talldean.SonosDriver yet. Create it first:"
     red "appstoreconnect.apple.com > Apps > + > New App."
