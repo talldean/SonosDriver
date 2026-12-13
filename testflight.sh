@@ -12,6 +12,15 @@
 #   - Dean's Apple ID signed in under Xcode > Settings > Accounts (team FWQD9L9N65). With
 #     -allowProvisioningUpdates Xcode makes the distribution certificate and profiles itself.
 #
+# Signing without Xcode's signed-in account (e.g. run through Remote Control, where xcodebuild
+# says "No Accounts"): make an App Store Connect API key once (appstoreconnect.apple.com >
+# Users and Access > Integrations > App Store Connect API > Team Keys, access "Admin"), save the
+# .p8 as ~/.appstoreconnect/private_keys/AuthKey_<KEY ID>.p8, and put two lines in
+# ~/.appstoreconnect/sonosdriver.env (never in this repo; it's a secret):
+#   ASC_KEY_ID=ABC123DEFG
+#   ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000
+# The script then signs and uploads with the key. Without that file it uses Xcode's account.
+#
 # Versions: the version testers see is AppInfo.build's number ("2.94"); the build number is
 # YYMMDD.HHMM (no leading zero on HHMM), so each upload is higher than the last (App Store Connect refuses a repeat).
 # Both are passed to xcodebuild, so the app and the widget always carry the same values.
@@ -58,6 +67,23 @@ echo "Build: $BUILD_STRING"
 echo "Version $VERSION, build number $BUILD_NUMBER"
 
 ARCHIVE="$OUT/SonosDriver-$VERSION-$BUILD_NUMBER.xcarchive"
+
+# App Store Connect API key, if set up (see the top). Read from outside the repo.
+AUTH=()
+ASC_ENV="${ASC_ENV:-$HOME/.appstoreconnect/sonosdriver.env}"
+if [[ -f "$ASC_ENV" ]]; then
+  # shellcheck disable=SC1090
+  source "$ASC_ENV"
+fi
+if [[ -n "${ASC_KEY_ID:-}" ]]; then
+  [[ -n "${ASC_ISSUER_ID:-}" ]] || die "ASC_KEY_ID is set but ASC_ISSUER_ID isn't (in $ASC_ENV)."
+  ASC_KEY_PATH="${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8}"
+  [[ -f "$ASC_KEY_PATH" ]] || die "No API key file at $ASC_KEY_PATH."
+  AUTH=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  echo "Signing with App Store Connect API key $ASC_KEY_ID"
+else
+  echo "Signing with the account signed in to Xcode (no API key file at $ASC_ENV)"
+fi
 mkdir -p "$OUT"
 
 # ---- 2. Archive ---------------------------------------------------------------
@@ -68,7 +94,7 @@ if ! xcodebuild \
       -configuration Release \
       -destination "generic/platform=iOS" \
       -archivePath "$ARCHIVE" \
-      -allowProvisioningUpdates \
+      -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} \
       MARKETING_VERSION="$VERSION" \
       CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
       archive >"$LOG" 2>&1; then
@@ -99,8 +125,11 @@ if ! xcodebuild \
       -archivePath "$ARCHIVE" \
       -exportOptionsPlist "$OPTIONS" \
       -exportPath "$OUT/export" \
-      -allowProvisioningUpdates >>"$LOG" 2>&1; then
-  if grep -qiE "No suitable application records|app record|Cannot determine the Apple ID" "$LOG"; then
+      -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} >>"$LOG" 2>&1; then
+  if grep -qiE "No Accounts|No profiles for" "$LOG" && [[ ${#AUTH[@]} -eq 0 ]]; then
+    red "xcodebuild can't see an Apple account here. Either run this in your own Terminal (where"
+    red "Xcode > Settings > Accounts is signed in), or set up the API key described at the top."
+  elif grep -qiE "No suitable application records|app record|Cannot determine the Apple ID" "$LOG"; then
     red "App Store Connect has no app for com.talldean.SonosDriver yet. Create it first:"
     red "appstoreconnect.apple.com > Apps > + > New App."
   elif grep -qiE "bundle version must be higher|has already been used|redundant binary" "$LOG"; then
