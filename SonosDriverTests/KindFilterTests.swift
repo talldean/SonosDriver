@@ -121,8 +121,13 @@ final class KindFilterTests: PretendSonosTestCase {
                            disabledSources: [], disabledGenres: [])
     }
 
+    /// LibraryStore() reads the saved library and upsert saves it, so the saved file is cleared
+    /// first; otherwise each library would pick up the ones built before it. The sandbox puts
+    /// the real file back afterwards.
     private func store(_ listens: [Listen]) -> LibraryStore {
+        try? FileManager.default.removeItem(at: SandboxedState.libraryURL)
         var store = LibraryStore()
+        XCTAssertTrue(store.listens.isEmpty, "starts empty")
         for listen in listens { store.upsert(listen) }
         return store
     }
@@ -154,7 +159,7 @@ final class KindFilterTests: PretendSonosTestCase {
         let stationsOnly = store([station("s1", "A", favorite: true), station("s2", "B", favorite: true)])
         XCTAssertEqual(sections(stationsOnly).kinds, [.all, .stations])
         XCTAssertLessThanOrEqual(sections(stationsOnly).kinds.count, 2)
-        XCTAssertEqual(sections(LibraryStore()).kinds, [.all], "an empty library has no kinds")
+        XCTAssertEqual(sections(store([])).kinds, [.all], "an empty library has no kinds")
         XCTAssertGreaterThan(sections(everyKind()).kinds.count, 2)
     }
 
