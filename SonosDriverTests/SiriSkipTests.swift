@@ -25,13 +25,15 @@ final class SiriSkipTests: PretendSonosTestCase {
     /// The app on the Kitchen (leading the Den), with these Channels.
     @MainActor
     private func model(_ listens: [Listen]? = nil) async throws -> AppModel {
+        // The home a test set up, which may not be the one from setUp.
+        let home = self.home!
+        PretendSonos.answer { home.answer($0) }
         let model = AppModel()
         for listen in listens ?? [jazzA, jazzB, kexp, notFavorite] { model.library.upsert(listen) }
         model.groups = try await SonosController.fetchGroups(via: kitchen.host)
         model.connection = .connected
         model.selectedRoomName = kitchen.name
         PretendSonos.reset()
-        let home = self.home!
         PretendSonos.answer { home.answer($0) }
         return model
     }
@@ -224,7 +226,7 @@ final class SiriSkipTests: PretendSonosTestCase {
         XCTAssertEqual(track, Messages.text(.siriNoSpeakers))
         let channel = await model.siriNextChannel()
         XCTAssertEqual(channel, Messages.text(.siriNoSpeakers))
-        XCTAssertTrue(channelChanges.isEmpty, "no Channel was started")
+        XCTAssertTrue(channelChanges.isEmpty, "no Channel was even tried on a speaker that isn't answering")
         model.nowPlaying = NowPlaying()
     }
 
