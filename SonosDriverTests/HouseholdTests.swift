@@ -150,6 +150,47 @@ final class HouseholdTests: SandboxedTestCase {
         XCTAssertFalse(old.isFromAnotherSystem, "backups from before 2.03 restore anywhere")
     }
 
+    func testUsingAnotherSystemIsTemporary() {
+        Household.adopt(home)
+        Household.adopt(cabin)
+        Household.adopt(home)
+        let key = Household.using(cabin) { Household.key("maxVolume") }
+        XCTAssertEqual(key, "maxVolume@\(cabin)")
+        XCTAssertEqual(Household.current, home, "back where it was")
+    }
+
+    func testClearingHistoryReachesAnotherSystemsLibrary() {
+        Household.adopt(home)
+        Household.adopt(cabin)
+        var cabinLibrary = LibraryStore()
+        let station = Fixture.station("s11111", "Cabin Radio", favorite: true)
+        cabinLibrary.upsert(station)
+        cabinLibrary.recordPlay(station)
+        XCTAssertFalse(LibraryStore().listens[0].plays.isEmpty)
+
+        Household.adopt(home)
+        Household.using(cabin) {
+            var other = LibraryStore()
+            other.clearPlayHistory()
+        }
+        Household.adopt(cabin)
+        let after = LibraryStore().listens
+        XCTAssertEqual(after.map(\.title), ["Cabin Radio"], "the favorite is kept")
+        XCTAssertTrue(after[0].plays.isEmpty, "its history is gone")
+    }
+
+    func testAllLogFilesAreFoundForClearing() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("household-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["playlog.json", "playlog-\(home).json", "playlog-\(cabin).json", "weatherlog-\(home).json", "library.json", "playlogs.txt"] {
+            try Data("[]".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        XCTAssertEqual(Household.allFiles("playlog", in: folder).map(\.lastPathComponent),
+                       ["playlog-\(cabin).json", "playlog-\(home).json", "playlog.json"])
+        XCTAssertEqual(Household.allFiles("weatherlog", in: folder).map(\.lastPathComponent), ["weatherlog-\(home).json"])
+    }
+
     func testFileNamesAreSafe() {
         XCTAssertEqual(Household.safe("Sonos_abc.DEF-123"), "Sonos_abc.DEF-123")
         XCTAssertEqual(Household.safe("a/b c:d"), "a_b_c_d")

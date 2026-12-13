@@ -42,6 +42,23 @@ enum Household {
         return true
     }
 
+    /// Runs `work` as if another system were the one in use, then puts things back. For jobs
+    /// that reach across systems, like Clear All History and Logs.
+    static func using<T>(_ id: String, _ work: () -> T) -> T {
+        let before = defaults.string(forKey: currentKey)
+        defaults.set(id, forKey: currentKey)
+        defer { defaults.set(before, forKey: currentKey) }
+        return work()
+    }
+
+    /// Every log file (any system's, and old un-named ones) for `base` in a folder.
+    static func allFiles(_ base: String, ext: String = "json", in folder: URL = URL.documentsDirectory,
+                         files: FileManager = .default) -> [URL] {
+        let names = (try? files.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0 == "\(base).\(ext)" || ($0.hasPrefix(base + "-") && $0.hasSuffix("." + ext)) }
+            .sorted().map { folder.appendingPathComponent($0) }
+    }
+
     /// A setting's name for the system in use: unchanged for the primary, "name@ID" for others.
     static func key(_ base: String) -> String { isPrimary ? base : base + "@" + current }
 

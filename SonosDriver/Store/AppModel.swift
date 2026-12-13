@@ -371,10 +371,24 @@ final class AppModel: ObservableObject {
     private var systemName = ""
 
     /// "Clear All History and Logs" in Settings: Recent, play counts and the listening log.
+    /// For every Sonos system this phone has met, not just the one in use (Dean, 2.04: it
+    /// should do what it says). Favorites and their genres are kept, as before.
     func clearHistoryAndLogs() {
         clearPlayHistory()
         playLog.clear()
         weatherLog.clear()
+        let here = Household.current
+        for id in Household.known where id != here {
+            Household.using(id) {
+                var other = LibraryStore()
+                other.clearPlayHistory()
+            }
+        }
+        // The other systems' log files, and any left from before files carried an ID.
+        let mine = [PlayLog.defaultURL, WeatherLog.defaultURL]
+        for file in Household.allFiles("playlog") + Household.allFiles("weatherlog") where !mine.contains(file) {
+            try? FileManager.default.removeItem(at: file)
+        }
         objectWillChange.send()
     }
 
