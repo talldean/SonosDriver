@@ -200,7 +200,8 @@ struct HomeView: View {
                             }
                             .padding(3)
                         }
-                        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                        // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
+                        .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal)
                         .padding(.trailing, isLandscape ? -Self.landscapePanelWidth : 0)
@@ -362,7 +363,7 @@ struct HomeView: View {
                 .font(.subheadline.weight(selected ? .semibold : .medium))
                 .lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.secondary.opacity(selected ? 0.45 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.secondary.opacity(selected ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .foregroundStyle(Color.primary)
                 .contentShape(Rectangle())
         }
