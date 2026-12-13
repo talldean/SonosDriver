@@ -376,7 +376,8 @@ struct HomeView: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(items) { item in
                     let lifted = shuffleEffect && shuffling
-                    ListenTile(listen: item, size: Self.tileWidth)
+                    ListenTile(listen: item, size: Self.tileWidth, onPlay: { model.play($0) })
+                        .equatable()   // redrawn only when its own Channel changes (2.83)
                         .scaleEffect(lifted ? 0.9 : 1)
                         .rotationEffect(.degrees(lifted ? shuffleTilt(item.id) : 0))
                         .offset(y: lifted ? -6 : 0)
@@ -442,14 +443,24 @@ struct HomeView: View {
     }
 }
 
-struct ListenTile: View {
-    @EnvironmentObject var model: AppModel
+/// One Channel's tile. It doesn't watch the app model (2.83): the home screen redraws whenever
+/// anything changes (what's playing, every poll), and before this every tile redrew with it.
+/// Used with .equatable(), so a tile redraws only when its own Channel or size changes. The
+/// whole Channel is compared, since the menu and the play action hold it too.
+struct ListenTile: View, Equatable {
     let listen: Listen
     /// Every tile's picture is exactly this square, however long the title is.
     let size: CGFloat
+    let onPlay: (Listen) -> Void
+
+    static func == (a: ListenTile, b: ListenTile) -> Bool { a.size == b.size && a.listen == b.listen }
+
+    /// How many times a tile was drawn. For tests.
+    private(set) static var drawCount = 0
 
     var body: some View {
-        Button { model.play(listen) } label: {
+        let _ = Self.drawCount += 1
+        Button { onPlay(listen) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(url: listen.artURL, title: listen.title)
                     .frame(width: size, height: size)

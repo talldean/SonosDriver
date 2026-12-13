@@ -1,0 +1,49 @@
+#if canImport(UIKit)
+import SwiftUI
+import UIKit
+import XCTest
+@testable import SonosDriver
+
+/// Channel tiles redraw only when their own Channel changes, not every time the app does (2.83).
+final class TileRedrawTests: SandboxedTestCase {
+    @MainActor
+    func testTilesStayPutWhileWhatIsPlayingChangesAndOnlyTheChangedOneRedraws() throws {
+        let model = AppModel()
+        let room = SonosPlayer(id: "RINCON_TILES", name: "Kitchen", host: "127.0.0.1")
+        model.groups = [SonosGroup(id: "tiles", coordinator: room, members: [room])]
+        model.connection = .connected
+        let channels = (0..<20).map { Fixture.playlist("tile\($0)", "Tile \($0)", genre: .jazz, favorite: true) }
+        for channel in channels { model.library.upsert(channel) }
+
+        let host = UIHostingController(rootView: ContentView().environmentObject(model))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = host
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            model.nowPlaying = NowPlaying()
+        }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+        host.view.layoutIfNeeded()
+        settle()
+        XCTAssertGreaterThan(ListenTile.drawCount, 0, "the home screen shows tiles")
+
+        let before = ListenTile.drawCount
+        model.nowPlaying.title = "A Song"
+        settle()
+        let other = SonosPlayer(id: "RINCON_TILES2", name: "Den", host: "127.0.0.1")
+        model.groups = [SonosGroup(id: "tiles", coordinator: room, members: [room]),
+                        SonosGroup(id: "den", coordinator: other, members: [other])]
+        settle()
+        XCTAssertEqual(ListenTile.drawCount, before, "no tile redraws when what's playing or the rooms change")
+
+        let afterRooms = ListenTile.drawCount
+        model.library.toggleFavorite(channels[3])
+        settle()
+        let redrawn = ListenTile.drawCount - afterRooms
+        XCTAssertLessThan(redrawn, 10, "unfavoriting one Channel redrew \(redrawn) tiles")
+    }
+}
+#endif
