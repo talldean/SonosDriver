@@ -451,6 +451,9 @@ struct HomeView: View {
 /// anything changes (what's playing, every poll), and before this every tile redrew with it.
 /// Used with .equatable(), so a tile redraws only when its own Channel or size changes. The
 /// whole Channel is compared, since the menu and the play action hold it too.
+// Don't remove .onAppear or simplify == without running TileRedrawTests on the simulator:
+// with neither (45fba40) every tile redrew on each change; with both (535739f) none did.
+// Not understood yet.
 struct ListenTile: View, Equatable {
     let listen: Listen
     /// Every tile's picture is exactly this square, however long the title is.
