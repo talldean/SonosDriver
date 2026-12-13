@@ -46,12 +46,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Whether this Sonos system has TuneIn, and why (TuneInPresence, 2.86). Nothing on the home
-    /// screen is filtered by it, so the remembered sections don't need it in their keys; it only
-    /// hides the ways to find TuneIn Channels and stops a TuneIn Channel from playing.
-    var tuneInPresence: (hasTuneIn: Bool, reason: String) {
-        TuneInPresence.current(library: { libraryHasTuneIn })
-    }
     /// At least one TuneIn Channel is in this system's library. Dean (2.87): "In the + menu,
     /// hide 'find a tunein channel' until they have imported at least one tunein channel."
     /// Remembered until the library changes (2.88): the + menu asks on every redraw.
@@ -62,7 +56,6 @@ final class AppModel: ObservableObject {
         return has
     }
     private var tuneInMemo: (library: Int, has: Bool)?
-    var hasTuneIn: Bool { tuneInPresence.hasTuneIn }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
     /// Remembered until the library or either turned-off set changes (2.81): the player bar
@@ -496,7 +489,6 @@ final class AppModel: ObservableObject {
         // Don't let a poll yank the slider while the user is dragging it.
         if Date() < pendingVolumeUntil { np.volume = nowPlaying.volume }
         if np != nowPlaying { nowPlaying = np }
-        TuneInPresence.noteHeard(np.sourceURI)   // TuneIn seen playing here counts (2.86)
         logObserved(fetched, on: group)
         rememberPlaylistArtwork(np)
         learnFromAirplay(np)
@@ -1404,11 +1396,6 @@ final class AppModel: ObservableObject {
         // A favorite artist (Cafe Music BGM channel): every link form failed on Dean's speakers
         // (0.90–0.93), so explain the Top Songs workaround right away instead of retrying.
         if listen.isArtist { unplayable = listen; return }
-        // Dean (TODO 1, 2.86): TuneIn plays only on a system where it has been seen.
-        if TuneInPresence.isTuneIn(listen.uri), !hasTuneIn {
-            toastMessage = Messages.text(.noteNoTuneIn)
-            return
-        }
         if let target { select(target) }
         playLog.started(logChannel(listen), in: logPlace(group), from: surface, replacing: reason)
         if !keepContext || playContext == nil { playContext = currentFilters }

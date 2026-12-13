@@ -49,7 +49,6 @@ struct SettingsView: View {
         // Short lines first, long lists last (Dean, 2.85). The listening and weather logs have
         // their own exports in Developer Builds, so they aren't repeated here.
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
-        parts.append("TuneIn on this system: \(model.tuneInPresence.reason)")
         parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         parts.append("Start-up room: \(model.startRoomNote)")
@@ -314,8 +313,6 @@ struct SettingsView: View {
                         }
                         LabeledContent("Build", value: AppInfo.build)
                         // Short lines first, long lists last (Dean, 2.85). No listening log: it has its own export.
-                        // Whether TuneIn is offered on this system, and why (2.86).
-                        LabeledContent("TuneIn on this system", value: model.tuneInPresence.reason)
                         // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)

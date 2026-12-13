@@ -235,7 +235,6 @@ struct SonosController {
             guard !fresh.isEmpty, let all = Int(total), start < all else { break }
         }
         let read = readFavorites(items: items, total: total, returned: String(items.count), host: host)
-        TuneInPresence.noteFavorites(items.compactMap(\.uri))   // a TuneIn favorite means this system has TuneIn (2.86)
         lastSkippedFavorites = read.notes
         return read.listens
     }

@@ -51,10 +51,6 @@ That backup is from a different Sonos system, so it wasn't restored here.
 [note.skipLimit]
 {service} didn't skip. It only allows a few skips an hour.
 
-# Playing a TuneIn Channel on a Sonos system without TuneIn (2.86). Placeholder: Dean to word it.
-[note.noTuneIn]
-TuneIn isn't set up on this Sonos system. Add it in the Sonos app to play this Channel.
-
 # ---- Expired sign-in alert ---------------------------------------------------
 
 [signIn.title]
