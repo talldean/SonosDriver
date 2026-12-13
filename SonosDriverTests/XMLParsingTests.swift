@@ -207,3 +207,15 @@ final class OptimisticPressTests: SandboxedTestCase {
         XCTAssertNil(AppModel.optimistic(np, after: .nextTrack), "a skip can't be predicted")
     }
 }
+
+/// Reading the speakers' lists as a Sonos controller, so Audible books are included (2.25).
+final class ControllerUserAgentTests: XCTestCase {
+    func testOnlyListReadsSayTheyAreASonosController() {
+        let agent = SOAPClient.userAgent(for: .contentDirectory)
+        XCTAssertEqual(agent, SOAPClient.controllerUserAgent)
+        // The speakers want "Sonos/<major>.<minor>-<build>", 33.0-0 or newer; a bare "Sonos/33" is ignored.
+        XCTAssertNotNil(agent?.range(of: #"Sonos/\d+\.\d+-\d+"#, options: .regularExpression))
+        XCTAssertNil(SOAPClient.userAgent(for: .avTransport))
+        XCTAssertNil(SOAPClient.userAgent(for: .alarmClock))
+    }
+}

@@ -448,7 +448,8 @@ final class AppModel: ObservableObject {
     /// Audible books checked already this session, so each is looked at once.
     private var seenAudibleBooks: Set<String> = []
 
-    /// The speakers' Sonos Favorites list leaves Audible books out, so they can't be imported.
+    /// Until 2.25 the speakers left Audible books out of the Sonos Favorites list we read (they
+    /// only list them for a Sonos controller; see SOAPClient.controllerUserAgent), so they couldn't be imported.
     /// Instead, any Audible book playing (started from the Sonos app, say) is added as a favorite
     /// channel the first time SonosDriver sees it. Removing one in SonosDriver keeps it out.
     private func addAudibleBookIfNew(_ np: NowPlaying) {

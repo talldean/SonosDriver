@@ -68,6 +68,17 @@ struct SOAPClient {
 
     var baseURL: URL { URL(string: "http://\(host):1400")! }
 
+    /// The speakers leave Audible books out of the Sonos Favorites list unless the asker says it
+    /// is a Sonos controller of a recent enough version (found by Home Assistant users, issue
+    /// 136840; this is the header the SoCo library settled on). Sent only to the speakers on the
+    /// home network, and only when reading their lists; nothing in it is about the user.
+    static let controllerUserAgent = "Linux UPnP/1.0 Sonos/83.1-61210 (WDCR:Microsoft Windows NT 10.0.22631 64-bit)"
+
+    static func userAgent(for service: SonosService) -> String? {
+        if case .contentDirectory = service { return controllerUserAgent }
+        return nil
+    }
+
     /// Sends a SOAP action and returns the flat map of leaf element values in the response.
     @discardableResult
     func call(_ service: SonosService, _ action: String, _ args: [(String, String)] = []) async throws -> [String: String] {
@@ -75,6 +86,7 @@ struct SOAPClient {
         request.httpMethod = "POST"
         request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         request.setValue("\"\(service.urn)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
+        if let agent = Self.userAgent(for: service) { request.setValue(agent, forHTTPHeaderField: "User-Agent") }
 
         let argXML = args.map { "<\($0.0)>\($0.1.xmlEscaped)</\($0.0)>" }.joined()
         let body = """
