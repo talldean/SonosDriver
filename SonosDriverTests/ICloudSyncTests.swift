@@ -386,6 +386,18 @@ final class SyncDevicesTests: XCTestCase {
         XCTAssertFalse(SyncFile.needsDeviceStamp(mine: mine, remote: file(devices: ["phone": days(2)]), now: now))
     }
 
+    /// Dean, 2.67: a new device that only reads from iCloud still adds itself to the file.
+    func testANewDeviceThatOnlyReadsStillSignsTheFile() {
+        let cloud = file(devices: ["phone": days(1)])
+        let pad = file(devices: ["pad": now])
+        let merged = SyncFile.merge(mine: pad, remote: cloud, firstSync: true)
+        // Nothing in the data differs, so only the device list makes the pad save the file.
+        XCTAssertTrue(merged.sameContent(as: cloud))
+        XCTAssertTrue(SyncFile.needsDeviceStamp(mine: pad, remote: cloud, now: now))
+        XCTAssertEqual(merged.devices, ["phone": days(1), "pad": now])
+        XCTAssertEqual(merged.activeDevices(now: now), 2)
+    }
+
     func testTheDeviceListSurvivesARoundTripAndAnOldFileLoads() throws {
         let f = file(devices: ["phone": days(1)])
         XCTAssertEqual(try SyncFile.decode(f.encoded()).devices, ["phone": days(1)])
