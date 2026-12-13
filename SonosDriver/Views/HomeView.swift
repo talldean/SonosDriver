@@ -227,13 +227,15 @@ struct HomeView: View {
                         // many sources there are, on one shared gray track like the old segmented
                         // picker had (2.06, a trial): it reads as a single control, apart from the
                         // genre chips below.
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 2) {
-                                ForEach(visibleSources) { item in
-                                    sourceChip(item.rawValue, selected: source == item) { source = item }
-                                }
+                        // When they all fit, the sources spread across the whole track, like a
+                        // segmented control, so it has no empty tail (Dean, 2.94); otherwise they scroll.
+                        ViewThatFits(in: .horizontal) {
+                            SpreadRow(spacing: 2) { sourceChips(visibleSources) }
+                                .padding(3)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 2) { sourceChips(visibleSources) }
+                                    .padding(3)
                             }
-                            .padding(3)
                         }
                         // 0.24 rather than the genre chips' 0.15: a touch more contrast with the page (Dean, 2.07).
                         .background(Color.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
@@ -408,6 +410,12 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
+    private func sourceChips(_ sources: [SourceFilter]) -> some View {
+        ForEach(sources) { item in
+            sourceChip(item.rawValue, selected: source == item) { source = item }
+        }
+    }
+
     /// A Source on the shared gray track: plain text, with a lighter pill behind the one that's
     /// picked (the old segmented picker's look), so the row isn't mistaken for genres.
     private func sourceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -416,6 +424,7 @@ struct HomeView: View {
                 .font(.subheadline.weight(selected ? .semibold : .medium))
                 .lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
+                .frame(maxWidth: .infinity)   // fills its share when the row is spread (2.94)
                 .background(Color.secondary.opacity(selected ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .foregroundStyle(Color.primary)
                 .contentShape(Rectangle())
