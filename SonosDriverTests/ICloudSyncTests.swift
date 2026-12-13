@@ -408,7 +408,9 @@ final class SyncDevicesTests: XCTestCase {
 /// Two devices taking turns must come to rest (2.72): once both have synced, neither keeps
 /// rewriting the iCloud file, and both hold the Channels in the same order.
 final class SyncSettlesTests: XCTestCase {
-    private let day = Fixture.date(2026, 12, 1, 9)
+    /// Three days ago, not a fixed date: a removal is only remembered for 90 days, counted
+    /// from the real clock, so a fixed date would make these fail once it's that far behind.
+    private let day = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate - 3 * 24 * 3600).rounded())
     private func t(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
 
     private let jazz = Fixture.playlist("jm", "Jazz Mix", genre: .jazz, favorite: true)
