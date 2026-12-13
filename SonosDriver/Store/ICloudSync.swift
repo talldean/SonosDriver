@@ -23,7 +23,7 @@ final class ICloudSync: ObservableObject {
     @Published var isOn: Bool = UserDefaults.standard.object(forKey: ICloudSync.enabledKey) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(isOn, forKey: Self.enabledKey)
-            if isOn { startWatching(); requestSync() } else { stopWatching(); status = ""; isLoadingFromICloud = false }
+            if isOn { startWatching(); announceFirstLoad(); requestSync() } else { stopWatching(); status = ""; isLoadingFromICloud = false }
         }
     }
 
@@ -33,9 +33,29 @@ final class ICloudSync: ObservableObject {
     /// True while a device's first sync is bringing its data down from iCloud: a new install
     /// or the launch after Reset App, when iCloud already has a file for this Sonos system
     /// (Dean, 2.54). The main screen shows "Loading data from iCloud…" while it's true.
-    @Published private(set) var isLoadingFromICloud = false
+    @Published private(set) var isLoadingFromICloud = false {
+        didSet { if isLoadingFromICloud, !oldValue { bannerShownAt = .now } }
+    }
     /// The banner stays up at least this long, so it can be read when iCloud answers at once.
     private static let shortestBanner: Duration = .milliseconds(1500)
+    /// If the speakers are never found there's nothing to load into, so the banner gives up.
+    private static let longestWaitForSpeakers: Duration = .seconds(45)
+    private var bannerShownAt = ContinuousClock.now
+
+    /// At launch, before the speakers are even found: if this device has never synced and
+    /// iCloud already holds a sync file, put the banner up now (Dean, 2.58: it should show as
+    /// soon as the app sees there's a file to load, not after the loading is done). The first
+    /// sync takes it down.
+    private func announceFirstLoad() {
+        guard SyncedSettings.isFirstSync, !isLoadingFromICloud else { return }
+        Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { Self.hasAnyCloudFile() }.value
+            guard let self, found, self.isOn, SyncedSettings.isFirstSync else { return }
+            self.isLoadingFromICloud = true
+            try? await Task.sleep(for: Self.longestWaitForSpeakers)
+            if Household.current.isEmpty { self.isLoadingFromICloud = false }
+        }
+    }
 
     /// What the last sync did, in plain words, for Settings › Diagnostics.
     private(set) var lastRunNote = "hasn't run since the app opened"
@@ -88,15 +108,25 @@ final class ICloudSync: ObservableObject {
     // MARK: When to sync
 
     /// Sync soon, folding a burst of changes (a slider drag, an import) into one write.
+    /// A steady trickle of changes can't put it off forever: it runs within `longestDelay`
+    /// of the first request.
     func requestSync(after delay: Duration = .seconds(2)) {
         guard isOn, !Self.isTesting else { return }
+        let now = ContinuousClock.now
+        let firstAsked = pendingSince ?? now
+        pendingSince = firstAsked
+        let wait = max(.zero, min(delay, Self.longestDelay - (now - firstAsked)))
         pending?.cancel()
         pending = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
+            self?.pendingSince = nil
             await self?.syncNow()
         }
     }
+
+    private static let longestDelay: Duration = .seconds(10)
+    private var pendingSince: ContinuousClock.Instant?
 
     /// Sync right away (app opening, waking, pull to refresh).
     func syncNow() async {
@@ -127,7 +157,6 @@ final class ICloudSync: ObservableObject {
                             weatherLog: SyncFile.mergeLogs(here.weatherLog, [], cleared: cleared))
         let firstSync = SyncedSettings.isFirstSync
         // A first sync with a file already in iCloud: say so while it loads.
-        let bannerStart = ContinuousClock.now
         if firstSync, !isLoadingFromICloud {
             isLoadingFromICloud = await Task.detached(priority: .utility) { Self.hasCloudFile(household: household) }.value
         }
@@ -143,7 +172,7 @@ final class ICloudSync: ObservableObject {
         // is still downloading it stays up; the next sync, when iCloud has it, takes it down.
         defer {
             if isLoadingFromICloud, !outcome.isDownloading {
-                let shown = ContinuousClock.now - bannerStart
+                let shown = ContinuousClock.now - bannerShownAt
                 Task { [weak self] in
                     if shown < Self.shortestBanner { try? await Task.sleep(for: Self.shortestBanner - shown) }
                     self?.isLoadingFromICloud = false
@@ -247,6 +276,16 @@ final class ICloudSync: ObservableObject {
         return FileManager.default.fileExists(atPath: file.path) || isCloudOnly(file)
     }
 
+    /// True when iCloud holds a sync file for any Sonos system. Used at launch, before the app
+    /// knows which system it's on.
+    nonisolated static func hasAnyCloudFile() -> Bool {
+        guard let folder = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+            .appendingPathComponent("Documents"),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return false }
+        // A file still in the cloud can be listed as ".Name.json.icloud" on older systems.
+        return names.contains { $0.hasPrefix(SyncFile.filePrefix) || $0.hasPrefix("." + SyncFile.filePrefix) }
+    }
+
     /// True when iCloud says it couldn't upload the file because the account is out of space.
     /// iCloud reports this a little after a save, so it shows from the next sync on.
     nonisolated private static func isOverQuota(_ file: URL) -> Bool {
@@ -316,7 +355,7 @@ final class ICloudSync: ObservableObject {
     /// Call once at launch.
     func start() {
         guard !Self.isTesting else { return }
-        if isOn { startWatching() }
+        if isOn { startWatching(); announceFirstLoad() }
     }
 
     // MARK: Text
