@@ -134,19 +134,29 @@ extension AppModel {
         let playing = Set(await playingRooms(groups))
         let targets = groups.filter { playing.contains($0.coordinator.name) }
         guard !targets.isEmpty else { return Messages.text(.siriNothingToStop, room: room) }
-        let stopped = await withTaskGroup(of: String?.self) { tasks -> [String] in
+        // Each room's outcome: nil when it stopped, else whether it didn't answer at all.
+        let outcomes = await withTaskGroup(of: (String, Bool?).self) { tasks -> [String: Bool?] in
             for target in targets {
                 tasks.addTask {
-                    do { try await SonosController.pauseOrStop(target); return target.coordinator.name } catch { return nil }
+                    do {
+                        try await SonosController.pauseOrStop(target)
+                        return (target.coordinator.name, nil)
+                    } catch {
+                        return (target.coordinator.name, SonosProblems.isUnreachable(error))
+                    }
                 }
             }
-            var names: [String] = []
-            for await name in tasks { if let name { names.append(name) } }
-            return names
+            var all: [String: Bool?] = [:]
+            for await (name, failure) in tasks { all[name] = failure }
+            return all
         }
-        guard !stopped.isEmpty else { return Messages.text(.siriCouldNotStop, room: targets[0].coordinator.name) }
+        let stopped = targets.map(\.coordinator.name).filter { outcomes[$0] == .some(nil) }
         for name in stopped { logStopped(room: name) }
-        return Messages.text(.siriStoppedAll)
+        let failed = targets.map(\.coordinator.name).filter { outcomes[$0] != .some(nil) }
+        guard let firstFailed = failed.first else { return Messages.text(.siriStoppedAll) }
+        let allUnreachable = stopped.isEmpty && failed.allSatisfy { outcomes[$0] == .some(.some(true)) }
+        if allUnreachable { return Messages.text(.siriNoSpeakers) }
+        return Messages.text(.siriCouldNotStop, room: firstFailed)
     }
 
     /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,
