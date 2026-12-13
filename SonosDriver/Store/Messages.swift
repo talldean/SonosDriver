@@ -31,7 +31,7 @@ enum Messages {
         case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
         case siriPlaying = "siri.playing", siriNoSpeakers = "siri.noSpeakers"
         case siriNotFound = "siri.notFound", siriSpeakerGone = "siri.speakerGone", siriCouldNotPlay = "siri.couldNotPlay"
-        case siriPlayingGenre = "siri.playingGenre", siriNextTrack = "siri.nextTrack", siriNothingPlaying = "siri.nothingPlaying"
+        case siriPlayingGenre = "siri.playingGenre", siriNextTrack = "siri.nextTrack"
         case siriNoFavorites = "siri.noFavorites"
     }
 
