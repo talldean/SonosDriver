@@ -43,10 +43,22 @@ struct SyncFile: Codable, Equatable {
         try decoder.decode(SyncFile.self, from: data)
     }
 
-    /// The same content, ignoring who saved it and when. Used to skip writes that change nothing.
+    /// The same content, ignoring who saved it and when, and ignoring the order the Channels
+    /// are in. Used to skip writes that change nothing. Order alone must never cause a write:
+    /// two devices holding the same Channels in a different order would rewrite the file back
+    /// and forth for ever (2.72).
     func sameContent(as other: SyncFile) -> Bool {
-        library == other.library && settings == other.settings
+        Self.sameChannels(library, other.library) && settings == other.settings
             && (playLog ?? []) == (other.playLog ?? []) && (weatherLog ?? []) == (other.weatherLog ?? [])
+    }
+
+    /// Two libraries with the same Channels and the same change record, in any order.
+    static func sameChannels(_ a: SyncSnapshot, _ b: SyncSnapshot) -> Bool {
+        guard a.listens.count == b.listens.count, a.modified == b.modified, a.removed == b.removed,
+              a.historyCleared == b.historyCleared, a.logsCleared == b.logsCleared else { return false }
+        let inA = Dictionary(a.listens.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
+        let inB = Dictionary(b.listens.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
+        return inA == inB
     }
 
     /// Both devices' data together: newest change wins per Channel and per setting, plays
@@ -96,12 +108,31 @@ struct SyncFile: Codable, Equatable {
     /// favorite, even though this device only just added its own copy (say, from Sonos
     /// Favorites). Channels only this device has are still added, and plays are still joined.
     /// The same rule as for settings (SyncedSettings.local).
+    ///
+    /// iCloud's copy always goes first (2.72), so its order leads on every device and Channels
+    /// only this device has go at the end; it also wins a tie. If each device led with its own
+    /// order, two devices with the same Channels in a different order would never agree.
     static func merge(mine: SyncFile, remote: SyncFile?, firstSync: Bool) -> SyncFile {
         guard let remote else { return mine }
-        guard firstSync else { return merge(mine, remote) }
-        var newcomer = mine
-        newcomer.library.modified = [:]      // counts as oldest
-        return merge(remote, newcomer)       // iCloud's copy also wins a tie, and its order leads
+        var local = mine
+        if firstSync { local.library.modified = [:] }   // a newcomer's Channels count as oldest
+        return merge(remote, local)
+    }
+
+    /// One sync, decided: what the data is after merging, and whether this device should save
+    /// it to iCloud. It saves when the merge changed something iCloud doesn't have yet, or when
+    /// iCloud's copy doesn't list this device (or lists it with an old date). When nothing
+    /// needs saving the answer is iCloud's own copy, so the device takes its order too.
+    /// No files here: ICloudSync.exchange does the reading and writing around it.
+    static func reconcile(mine: SyncFile, remote: SyncFile?, firstSync: Bool, now: Date = Date()) -> (file: SyncFile, write: Bool) {
+        let merged = merge(mine: mine, remote: remote, firstSync: firstSync)
+        if let remote, merged.sameContent(as: remote), !needsDeviceStamp(mine: mine, remote: remote, now: now) {
+            return (remote, false)
+        }
+        var out = merged
+        out.savedAt = now
+        out.savedBy = mine.savedBy
+        return (out, true)
     }
 
     // MARK: Logs

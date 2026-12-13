@@ -404,3 +404,121 @@ final class SyncDevicesTests: XCTestCase {
         XCTAssertNil(try SyncFile.decode(file(devices: nil).encoded()).devices)
     }
 }
+
+/// Two devices taking turns must come to rest (2.72): once both have synced, neither keeps
+/// rewriting the iCloud file, and both hold the Channels in the same order.
+final class SyncSettlesTests: XCTestCase {
+    private let day = Fixture.date(2026, 12, 1, 9)
+    private func t(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+
+    private let jazz = Fixture.playlist("jm", "Jazz Mix", genre: .jazz, favorite: true)
+    private let kexp = Fixture.station("s24861", "KEXP", favorite: true)
+    private let news = Fixture.station("s1111", "Morning News")
+
+    /// A device: what it holds, and how many times it has saved to iCloud.
+    private struct Device {
+        var name: String
+        var library: SyncSnapshot
+        var id: String?
+        var writes = 0
+    }
+
+    /// One turn: the device syncs with iCloud's copy, saves if it must, and takes the result.
+    private func sync(_ device: inout Device, with cloud: inout SyncFile?, at now: Date) {
+        let mine = SyncFile(savedAt: now, savedBy: device.name, library: device.library, settings: [:],
+                            household: "Sonos_home", playLog: [], weatherLog: [],
+                            devices: device.id.map { [$0: now] })
+        let decided = SyncFile.reconcile(mine: mine, remote: cloud, firstSync: false, now: now)
+        if decided.write { cloud = decided.file; device.writes += 1 }
+        device.library = decided.file.library
+    }
+
+    func testTheSameChannelsInADifferentOrderSettleAfterOneRoundEach() {
+        let dates = [jazz.id: t(1), kexp.id: t(2), news.id: t(3)]
+        var phone = Device(name: "iPhone", library: SyncSnapshot(listens: [jazz, kexp, news], modified: dates))
+        var pad = Device(name: "iPad", library: SyncSnapshot(listens: [news, jazz, kexp], modified: dates))
+        var cloud: SyncFile?
+
+        sync(&phone, with: &cloud, at: t(10))     // the first save: iCloud takes the phone's order
+        sync(&pad, with: &cloud, at: t(11))
+        XCTAssertEqual(pad.writes, 0, "a different order alone is no reason to save")
+        XCTAssertEqual(pad.library.listens.map(\.title), ["Jazz Mix", "KEXP", "Morning News"], "the iPad takes iCloud's order")
+
+        for hour in stride(from: 12.0, to: 20.0, by: 2.0) {
+            sync(&phone, with: &cloud, at: t(hour))
+            sync(&pad, with: &cloud, at: t(hour + 1))
+        }
+        XCTAssertEqual(phone.writes, 1)
+        XCTAssertEqual(pad.writes, 0)
+        XCTAssertEqual(phone.library.listens, pad.library.listens)
+    }
+
+    func testWithTheDeviceListEachDeviceSavesOnceThenStops() {
+        let dates = [jazz.id: t(1), kexp.id: t(2)]
+        var phone = Device(name: "iPhone", library: SyncSnapshot(listens: [jazz, kexp], modified: dates), id: "phone")
+        var pad = Device(name: "iPad", library: SyncSnapshot(listens: [kexp, jazz], modified: dates), id: "pad")
+        var cloud: SyncFile?
+
+        for hour in stride(from: 10.0, to: 20.0, by: 2.0) {
+            sync(&phone, with: &cloud, at: t(hour))
+            sync(&pad, with: &cloud, at: t(hour + 1))
+        }
+        XCTAssertEqual(phone.writes, 1, "its first save")
+        XCTAssertEqual(pad.writes, 1, "only to add itself to the device list")
+        XCTAssertEqual(phone.library.listens, pad.library.listens)
+        XCTAssertEqual(Set(cloud?.devices?.keys.map { $0 } ?? []), ["phone", "pad"])
+    }
+
+    func testAChannelOnlyOneDeviceHasGoesAtTheEndAndThenBothAgree() {
+        var phone = Device(name: "iPhone", library: SyncSnapshot(listens: [jazz, kexp], modified: [jazz.id: t(1), kexp.id: t(2)]))
+        var pad = Device(name: "iPad", library: SyncSnapshot(listens: [news, kexp, jazz],
+                                                              modified: [news.id: t(3), kexp.id: t(2), jazz.id: t(1)]))
+        var cloud: SyncFile?
+
+        sync(&phone, with: &cloud, at: t(10))
+        sync(&pad, with: &cloud, at: t(11))
+        XCTAssertEqual(pad.writes, 1, "it has a Channel iCloud lacks")
+        XCTAssertEqual(pad.library.listens.map(\.title), ["Jazz Mix", "KEXP", "Morning News"])
+        for hour in stride(from: 12.0, to: 18.0, by: 2.0) {
+            sync(&phone, with: &cloud, at: t(hour))
+            sync(&pad, with: &cloud, at: t(hour + 1))
+        }
+        XCTAssertEqual(phone.writes, 1)
+        XCTAssertEqual(pad.writes, 1)
+        XCTAssertEqual(phone.library.listens, pad.library.listens)
+    }
+
+    /// A Channel whose link changed on one device: there the old one is removed and a new one
+    /// added, so the two devices' lists differ in both content and order.
+    func testAChannelWhoseLinkChangedOnOneDeviceSettles() {
+        let oldJazz = Fixture.playlist("old", "Jazz Mix", genre: .jazz, favorite: true)
+        let newJazz = Fixture.playlist("new", "Jazz Mix", genre: .jazz, favorite: true)
+        var phone = Device(name: "iPhone", library: SyncSnapshot(listens: [oldJazz, kexp, news],
+                                                                  modified: [oldJazz.id: t(1), kexp.id: t(2), news.id: t(3)]))
+        var pad = Device(name: "iPad", library: SyncSnapshot(listens: [newJazz, kexp, news],
+                                                              modified: [newJazz.id: t(5), kexp.id: t(2), news.id: t(3)],
+                                                              removed: [oldJazz.id: t(5)]))
+        var cloud: SyncFile?
+
+        for hour in stride(from: 10.0, to: 20.0, by: 2.0) {
+            sync(&phone, with: &cloud, at: t(hour))
+            sync(&pad, with: &cloud, at: t(hour + 1))
+        }
+        XCTAssertEqual(phone.writes, 1)
+        XCTAssertEqual(pad.writes, 1, "once, to bring the changed link")
+        XCTAssertEqual(phone.library.listens, pad.library.listens)
+        XCTAssertEqual(phone.library.listens.map(\.id), [kexp.id, news.id, newJazz.id])
+    }
+
+    func testOrderAloneIsNotADifference() {
+        let dates = [jazz.id: t(1), kexp.id: t(2)]
+        let a = SyncSnapshot(listens: [jazz, kexp], modified: dates)
+        let b = SyncSnapshot(listens: [kexp, jazz], modified: dates)
+        XCTAssertTrue(SyncFile.sameChannels(a, b))
+        XCTAssertNotEqual(a, b, "still different to ==, which is how a device knows to take iCloud's order")
+        var changed = b
+        changed.listens[0].isFavorite = false
+        XCTAssertFalse(SyncFile.sameChannels(a, changed))
+        XCTAssertFalse(SyncFile.sameChannels(a, SyncSnapshot(listens: [jazz], modified: dates)))
+    }
+}
