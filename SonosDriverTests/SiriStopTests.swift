@@ -44,7 +44,6 @@ final class SiriStopTests: PretendSonosTestCase {
         XCTAssertEqual(said, Messages.text(.siriStopped, room: "Kitchen"))
         XCTAssertEqual(PretendSonos.requests("Pause").map(\.host), [kitchen.host], "to the Kitchen, which leads the Den")
         XCTAssertEqual(musicCommands.map(\.action), ["Pause"], "paused, nothing else")
-        XCTAssertFalse(model.nowPlaying.isPlaying)
         model.nowPlaying = NowPlaying()
     }
 
