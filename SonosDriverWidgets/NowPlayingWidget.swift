@@ -63,9 +63,21 @@ enum WidgetSonos {
         // Every big widget loads the wide widget's full set (2.44): they share one saved copy per
         // speaker, so a shorter list from one would blank the other's grid after a button press.
         let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.wideCount)) : []
+        // Similar Listens for the wide widget (2.46): like what this room is playing, and never
+        // one of the twelve on its right side.
+        var alike: [WidgetChannel] = []
+        if big {
+            let catalog = WidgetCatalog.load()
+            if let playing = WidgetCatalog.playing(in: catalog, sourceURI: np.sourceURI, channelName: np.isQueue ? np.subtitle : "",
+                                                   started: ChannelMemory.all[chosen.coord]?.uri) {
+                let onTheRight = Set(picks.dropFirst(WidgetSuggestions.count).map(\.uri))
+                alike = WidgetCatalog.similar(to: playing, in: catalog, excluding: onTheRight, count: WidgetSuggestions.count)
+            }
+        }
+        let wanted: [(uri: String, art: URL?)] = picks.map { ($0.uri, $0.art) } + alike.map { ($0.uri, $0.art) }
         let covers = await withTaskGroup(of: (Int, UIImage?).self) { group -> [Int: UIImage] in
-            for (index, pick) in picks.enumerated() {
-                group.addTask { (index, await artwork(pick.art?.absoluteString, host: chosen.host, side: 140)) }
+            for (index, item) in wanted.enumerated() {
+                group.addTask { (index, await artwork(item.art?.absoluteString, host: chosen.host, side: 140)) }
             }
             var found: [Int: UIImage] = [:]
             for await (index, image) in group { found[index] = image }
@@ -73,6 +85,9 @@ enum WidgetSonos {
         }
         for (index, pick) in picks.enumerated() {
             np.suggestions.append(WidgetSuggestionTile(uri: pick.uri, title: pick.title, image: covers[index]))
+        }
+        for (index, channel) in alike.enumerated() {
+            np.similar.append(WidgetSuggestionTile(uri: channel.uri, title: channel.title, image: covers[picks.count + index]))
         }
         // The other rooms stand in where there aren't suggestions to show (none at all, or too
         // few for the wide widget's right side).
@@ -280,7 +295,7 @@ private struct NowPlayingWidgetView: View {
 
     private var wideLayout: some View {
         HStack(alignment: .top, spacing: 18) {
-            large.frame(maxWidth: .infinity, alignment: .leading)
+            largeLayout(similar: true).frame(maxWidth: .infinity, alignment: .leading)
             moreSuggestions.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .foregroundStyle(.white)
@@ -342,7 +357,11 @@ private struct NowPlayingWidgetView: View {
 
     /// Large: a big cover with the title beside it, volume, the full row of buttons, and up to
     /// three other rooms with their own play/pause.
-    private var large: some View {
+    private var large: some View { largeLayout(similar: false) }
+
+    /// - similar: the wide widget, whose row of four is Similar Listens when the widget knows
+    ///   which Channel is playing (Dean, 2.46). Otherwise the row is the first four suggestions.
+    private func largeLayout(similar: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Link(destination: NowPlayingLiveActivity.openAppURL) {
                 HStack(alignment: .top, spacing: 12) {
@@ -359,7 +378,13 @@ private struct NowPlayingWidgetView: View {
                 }
                 controls
             }
-            if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 3) }
+            if similar, !state.similar.isEmpty {
+                tilesRow("Similar Listens", state.similar)
+            } else if !state.suggestions.isEmpty {
+                suggestionsRow
+            } else if !state.others.isEmpty {
+                otherRooms(upTo: 3)
+            }
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
@@ -423,14 +448,21 @@ private struct NowPlayingWidgetView: View {
     }
 
     /// Four Channels the app suggests; a tap plays one in the app's current room (Dean, 2.29).
-    private var suggestionsRow: some View {
+    private var suggestionsRow: some View { tilesRow("Suggested Listens", state.suggestions) }
+
+    /// A titled row of up to four Channels.
+    private func tilesRow(_ title: String, _ tiles: [WidgetSuggestionTile]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Suggested Listens")
+            Text(title)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.55))
             HStack(alignment: .top, spacing: 10) {
-                ForEach(Array(state.suggestions.prefix(WidgetSuggestions.count))) { tile in
+                ForEach(Array(tiles.prefix(WidgetSuggestions.count))) { tile in
                     suggestionTile(tile)
+                }
+                // Fewer than four: empty slots keep the covers the usual size.
+                ForEach(0..<max(0, WidgetSuggestions.count - tiles.count), id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity)
                 }
             }
         }

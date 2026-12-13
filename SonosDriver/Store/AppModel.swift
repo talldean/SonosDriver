@@ -524,7 +524,16 @@ final class AppModel: ObservableObject {
             .filter { !$0.isArtist && !$0.isDiscontinued }
             .prefix(WidgetSuggestions.wideCount)
             .map { WidgetSuggestion(uri: $0.uri, title: $0.title, service: $0.service, art: $0.artURL) }
-        if WidgetSuggestions.save(Array(picks)) { WidgetKinds.reloadNowPlaying() }
+        // Every visible Channel, most played first, so the wide widget can find ones like
+        // what's playing (2.46).
+        let catalog = visibleLibrary.listens
+            .filter { !$0.isArtist && !$0.isDiscontinued }
+            .sorted { ($0.plays.count, $1.title.lowercased()) > ($1.plays.count, $0.title.lowercased()) }
+            .prefix(WidgetCatalog.limit)
+            .map { WidgetChannel(uri: $0.uri, title: $0.title, service: $0.service, genre: $0.effectiveGenre.rawValue, art: $0.artURL) }
+        let listChanged = WidgetSuggestions.save(Array(picks))
+        let catalogChanged = WidgetCatalog.save(Array(catalog))
+        if listChanged || catalogChanged { WidgetKinds.reloadNowPlaying() }
     }
 
     /// A suggestion tapped on a widget: plays it in the room the app is on.

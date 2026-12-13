@@ -39,6 +39,11 @@ struct WidgetNowPlaying {
     var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
     var others: [WidgetRoom] = []   // the other rooms; filled only for the Large and Extra Large widgets
     var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; shown instead of the rooms
+    /// Channels like the one playing, for the wide Extra Large widget (2.46). Empty when the
+    /// widget can't tell which Channel is playing.
+    var similar: [WidgetSuggestionTile] = []
+    /// What the speaker says it's playing (a station's link, or the queue); set by setText.
+    var sourceURI = ""
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
     var isShuffling: Bool { PlayMode.shuffles(playMode) }
@@ -65,7 +70,8 @@ extension WidgetNowPlaying {
     /// Here, not in the widget, so the app's unit tests can feed it captured replies.
     @discardableResult
     mutating func setText(position: [String: String], media: [String: String], room: String) -> String? {
-        isQueue = (media["CurrentURI"] ?? "").hasPrefix("x-rincon-queue:")
+        sourceURI = media["CurrentURI"] ?? ""
+        isQueue = sourceURI.hasPrefix("x-rincon-queue:")
         canSkipForward = isQueue || SonosServices.stationAllowsSkip(media["CurrentURI"] ?? "")
         let source = DIDLParser.parse(media["CurrentURIMetaData"] ?? "").first
         let track = DIDLParser.parse(position["TrackMetaData"] ?? "").first
@@ -111,6 +117,7 @@ enum WidgetCache {
         var sleepEndsAt: Date?      // 2.10
         var others: [WidgetRoom]?   // 2.27
         var suggestions: [StoredTile]?   // 2.29
+        var similar: [StoredTile]?       // 2.46
     }
 
     private struct StoredTile: Codable {
@@ -130,6 +137,9 @@ enum WidgetCache {
                             others: np.others.isEmpty ? nil : np.others,
                             suggestions: np.suggestions.isEmpty ? nil : np.suggestions.map {
                                 StoredTile(uri: $0.uri, title: $0.title, art: $0.image?.jpegData(compressionQuality: 0.8))
+                            },
+                            similar: np.similar.isEmpty ? nil : np.similar.map {
+                                StoredTile(uri: $0.uri, title: $0.title, art: $0.image?.jpegData(compressionQuality: 0.8))
                             })
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
@@ -145,6 +155,9 @@ enum WidgetCache {
         np.sleepEndsAt = s.sleepEndsAt
         np.others = s.others ?? []
         np.suggestions = (s.suggestions ?? []).map {
+            WidgetSuggestionTile(uri: $0.uri, title: $0.title, image: $0.art.flatMap(UIImage.init(data:)))
+        }
+        np.similar = (s.similar ?? []).map {
             WidgetSuggestionTile(uri: $0.uri, title: $0.title, image: $0.art.flatMap(UIImage.init(data:)))
         }
         return (np, s.heldUntil)
