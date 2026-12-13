@@ -243,6 +243,10 @@ final class PretendHome: @unchecked Sendable {
     var empty = false
     /// A UPnP error code the speakers answer to any request to start music.
     var refusePlay: String?
+    /// False: the rooms have nothing loaded (an empty queue, stopped).
+    var playing = true
+    /// A radio stream the rooms are playing instead of a queue (no next song to skip to).
+    var station: String?
 
     init(players: [SonosPlayer], groups: [[String]]) {
         self.players = Dictionary(uniqueKeysWithValues: players.map { ($0.id, $0) })
@@ -292,11 +296,14 @@ final class PretendHome: @unchecked Sendable {
                 if let code = refusePlay { return .fault(code) }
                 return .ok(r.action == "AddURIToQueue" ? [("FirstTrackNumberEnqueued", "1"), ("NumTracksAdded", "20"), ("NewQueueLength", "20")] : [])
             case "GetTransportInfo":
-                return .ok([("CurrentTransportState", "PLAYING"), ("CurrentTransportStatus", "OK"), ("CurrentSpeed", "1")])
+                return .ok([("CurrentTransportState", playing ? "PLAYING" : "STOPPED"), ("CurrentTransportStatus", "OK"), ("CurrentSpeed", "1")])
             case "GetPositionInfo":
-                return .ok([("Track", "1"), ("TrackDuration", "0:03:00"), ("TrackMetaData", ""), ("TrackURI", "x-sonos-http:track1.mp4?sid=284"),
+                guard playing else { return .ok([("Track", "0"), ("TrackDuration", ""), ("TrackMetaData", ""), ("TrackURI", ""), ("RelTime", "")]) }
+                return .ok([("Track", "1"), ("TrackDuration", "0:03:00"), ("TrackMetaData", Self.track), ("TrackURI", "x-sonos-http:track1.mp4?sid=284"),
                             ("RelTime", "0:00:05")])
             case "GetMediaInfo":
+                guard playing else { return .ok([("NrTracks", "0"), ("CurrentURI", ""), ("CurrentURIMetaData", "")]) }
+                if let station { return .ok([("NrTracks", "1"), ("CurrentURI", station), ("CurrentURIMetaData", "")]) }
                 return .ok([("NrTracks", "20"), ("CurrentURI", "x-rincon-queue:\(me)#0"), ("CurrentURIMetaData", "")])
             case "GetTransportSettings": return .ok([("PlayMode", "NORMAL")])
             case "GetVolume", "GetGroupVolume": return .ok([("CurrentVolume", "20")])
@@ -307,6 +314,8 @@ final class PretendHome: @unchecked Sendable {
             }
         }
     }
+
+    static let track = #"<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="-1" parentID="-1"><dc:title>Song One</dc:title><dc:creator>Some Artist</dc:creator><upnp:album>Some Album</upnp:album><upnp:class>object.item.audioItem.musicTrack</upnp:class></item></DIDL-Lite>"#
 
     private func topology() -> String {
         func member(_ id: String) -> String {
