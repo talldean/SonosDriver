@@ -4,6 +4,8 @@
 # Usage:
 #   ./deploy.sh                 # auto-pick the connected (USB or Wi-Fi) iPhone
 #   ./deploy.sh "Dean's iPhone" # pick a device by name, UDID or identifier
+#   ./deploy.sh --sim           # build and run in the iPhone 18 Pro simulator (nothing to unlock)
+#   ./deploy.sh --sim "iPad Pro 13-inch (M5)"   # or in another simulator, by name
 #   ./deploy.sh --list          # show the devices Xcode can see
 #   NO_PULL=1 ./deploy.sh       # skip git pull (deploy local edits)
 #
@@ -77,6 +79,44 @@ fi
 
 BUILD_STRING="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' SonosDriver/AppInfo.swift | head -1)"
 echo "Build: ${BUILD_STRING:-unknown}"
+
+# ---- Simulator ---------------------------------------------------------------
+# The everyday target (Dean, Dec 13): it never locks, so nothing waits. It can't find real
+# speakers, run Live Activities reliably or sync iCloud across devices; those need a device.
+if [[ "${1:-}" == "--sim" ]]; then
+  SIM_NAME="${2:-${SIM_NAME:-iPhone 18 Pro}}"
+  SIM_APP="$DERIVED/Build/Products/${CONFIG}-iphonesimulator/SonosDriver.app"
+  step "Building $SCHEME for the $SIM_NAME simulator (log: build/xcodebuild.log)"
+  mkdir -p "$ROOT/build"
+  if ! xcodebuild \
+        -project "$PROJECT" \
+        -scheme "$SCHEME" \
+        -configuration "$CONFIG" \
+        -destination "platform=iOS Simulator,name=$SIM_NAME" \
+        -derivedDataPath "$DERIVED" \
+        build >"$LOG" 2>&1; then
+    if grep -qiE "Unable to find a destination" "$LOG"; then
+      red "No simulator named \"$SIM_NAME\". The ones this Mac has:"
+      xcrun simctl list devices available | grep -E "iPhone|iPad" >&2 || true
+    fi
+    red "Build failed. Last lines of the log:"
+    grep -E "error:|BUILD FAILED" "$LOG" | tail -15 >&2 || tail -20 "$LOG" >&2
+    exit 1
+  fi
+  [[ -d "$SIM_APP" ]] || die "Build said it succeeded but $SIM_APP is missing."
+  green "Built. [$(now)]"
+  step "Installing and launching in the $SIM_NAME simulator"
+  xcrun simctl boot "$SIM_NAME" >/dev/null 2>&1 || true   # already booted is fine
+  xcrun simctl bootstatus "$SIM_NAME" >/dev/null 2>&1 || true
+  open -a Simulator >/dev/null 2>&1 || true
+  xcrun simctl install "$SIM_NAME" "$SIM_APP" || die "Couldn't install in the $SIM_NAME simulator."
+  xcrun simctl terminate "$SIM_NAME" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  xcrun simctl launch "$SIM_NAME" "$BUNDLE_ID" >/dev/null || die "Couldn't launch in the $SIM_NAME simulator."
+  beep Glass
+  green ""
+  green "Done. The $SIM_NAME simulator is running SonosDriver build: ${BUILD_STRING:-unknown}"
+  exit 0
+fi
 
 # ---- 2. Pick device ----------------------------------------------------------
 step "Finding your iPhone"
