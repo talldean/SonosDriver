@@ -46,6 +46,7 @@ struct SettingsView: View {
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
         parts.append("Sonos System ID: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
                      + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
+        parts.append("Start-up room: \(model.startRoomNote)")
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
@@ -197,10 +198,10 @@ struct SettingsView: View {
                     Section {
                         Toggle("Lock Screen Turn-On Time", isOn: $lockScreenWakeOn)
                         if lockScreenWakeOn {
-                            DatePicker("Time", selection: Binding(
-                                get: { LockScreenWake.date(forMinutes: lockScreenWakeMinutes) },
-                                set: { lockScreenWakeMinutes = LockScreenWake.minutes(of: $0) }
-                            ), displayedComponents: .hourAndMinute)
+                            // Quarter hours only (Dean, 2.50): :00, :15, :30, :45.
+                            LabeledContent("Time") {
+                                QuarterHourTimePicker(minutes: $lockScreenWakeMinutes).fixedSize()
+                            }
                         }
                     } header: {
                         Text("Lock Screen")
@@ -272,6 +273,11 @@ struct SettingsView: View {
                                 .buttonStyle(.borderless)
                         }
                         LabeledContent("Build", value: AppInfo.build)
+                        // Which room the app picked when it opened, and why (2.50).
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Start-up room").font(.caption).foregroundStyle(.secondary)
+                            Text(model.startRoomNote).font(.caption.monospaced()).textSelection(.enabled)
+                        }
                         // Which Sonos system the phone is on (2.05). Long, so it gets its own lines.
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sonos System ID").font(.caption).foregroundStyle(.secondary)
@@ -434,5 +440,40 @@ private struct AccentRowButton: ViewModifier {
 
     func body(content: Content) -> some View {
         content.foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+    }
+}
+
+/// A time picker that moves in quarter hours (:00, :15, :30, :45). SwiftUI's own DatePicker
+/// can't change its minute step, so this wraps the UIKit one.
+struct QuarterHourTimePicker: UIViewRepresentable {
+    /// Minutes after midnight.
+    @Binding var minutes: Int
+
+    func makeUIView(context: Context) -> UIDatePicker {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .time
+        picker.preferredDatePickerStyle = .compact
+        picker.minuteInterval = LockScreenWake.step
+        picker.date = LockScreenWake.date(forMinutes: LockScreenWake.onTheQuarter(minutes))
+        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        picker.setContentHuggingPriority(.required, for: .horizontal)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIDatePicker, context: Context) {
+        context.coordinator.parent = self
+        let wanted = LockScreenWake.onTheQuarter(minutes)
+        if LockScreenWake.minutes(of: picker.date) != wanted { picker.date = LockScreenWake.date(forMinutes: wanted) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject {
+        var parent: QuarterHourTimePicker
+        init(_ parent: QuarterHourTimePicker) { self.parent = parent }
+
+        @objc func changed(_ picker: UIDatePicker) {
+            parent.minutes = LockScreenWake.onTheQuarter(LockScreenWake.minutes(of: picker.date))
+        }
     }
 }

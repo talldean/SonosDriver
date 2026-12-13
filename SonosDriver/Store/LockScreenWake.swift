@@ -20,10 +20,19 @@ enum LockScreenWake {
         defaults.bool(forKey: onKey)
     }
 
-    /// Minutes after midnight, kept inside one day.
+    /// The time moves in quarter hours: :00, :15, :30, :45 (Dean, 2.50).
+    static let step = 15
+
+    /// Minutes after midnight, kept inside one day and on a quarter hour.
     static func minutes(_ defaults: UserDefaults = .standard) -> Int {
         guard let stored = defaults.object(forKey: minutesKey) as? Int else { return defaultMinutes }
-        return min(max(stored, 0), 24 * 60 - 1)
+        return onTheQuarter(stored)
+    }
+
+    /// The nearest quarter hour, from 0:00 to 23:45.
+    static func onTheQuarter(_ minutes: Int) -> Int {
+        let inDay = min(max(minutes, 0), 24 * 60 - 1)
+        return min((inDay + step / 2) / step * step, 24 * 60 - step)
     }
 
     /// The next time the clock reads `minutes` after midnight, strictly after `now`.

@@ -56,9 +56,21 @@ final class LockScreenWakeTests: XCTestCase {
         defaults.set(5 * 60 + 30, forKey: LockScreenWake.minutesKey)
         XCTAssertEqual(LockScreenWake.wanted(defaults, after: date(13, 6, 0), calendar: calendar), date(14, 5, 30))
         defaults.set(5000, forKey: LockScreenWake.minutesKey)
-        XCTAssertEqual(LockScreenWake.minutes(defaults), 24 * 60 - 1)
+        XCTAssertEqual(LockScreenWake.minutes(defaults), 23 * 60 + 45, "the last quarter hour of the day")
         defaults.set(-3, forKey: LockScreenWake.minutesKey)
         XCTAssertEqual(LockScreenWake.minutes(defaults), 0)
+    }
+
+    func testTheTimeSitsOnAQuarterHour() {
+        // 2.50 (Dean): :00, :15, :30, :45 only.
+        XCTAssertEqual(LockScreenWake.onTheQuarter(7 * 60), 7 * 60)
+        XCTAssertEqual(LockScreenWake.onTheQuarter(7 * 60 + 7), 7 * 60)
+        XCTAssertEqual(LockScreenWake.onTheQuarter(7 * 60 + 8), 7 * 60 + 15)
+        XCTAssertEqual(LockScreenWake.onTheQuarter(7 * 60 + 50), 7 * 60 + 45)
+        XCTAssertEqual(LockScreenWake.onTheQuarter(23 * 60 + 59), 23 * 60 + 45)
+        // A time saved by 2.36–2.49 on a single minute moves to the nearest one.
+        defaults.set(6 * 60 + 52, forKey: LockScreenWake.minutesKey)
+        XCTAssertEqual(LockScreenWake.minutes(defaults), 6 * 60 + 45)
     }
 
     func testScheduledIsRememberedAndCleared() {

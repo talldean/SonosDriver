@@ -243,7 +243,27 @@ final class AppModel: ObservableObject {
     private func followTheMusicAtStart(_ found: [SonosGroup]) async {
         guard !choseStartRoom, !AppInfo.isRunningTests, UIApplication.shared.applicationState != .background else { return }
         choseStartRoom = true
-        guard found.count > 1 else { return }
+        await followTheMusic(found)
+    }
+
+    /// The same when you come back to the app from somewhere else (2.50): for most people that
+    /// is "starting the app", since iOS keeps it in memory for days.
+    func followTheMusicOnReturn() async {
+        guard !AppInfo.isRunningTests, connection == .connected, wasInBackground else { return }
+        wasInBackground = false
+        await refreshGroups()
+        await followTheMusic(groups)
+    }
+
+    /// Set when the app leaves the screen, so only a real return counts (not a glance at
+    /// Control Center, which never sends the app to the background).
+    var wasInBackground = false
+
+    /// What the last look found, for Settings › Diagnostics.
+    private(set) var startRoomNote = "Not checked yet"
+
+    private func followTheMusic(_ found: [SonosGroup]) async {
+        guard found.count > 1 else { startRoomNote = "One group only"; return }
         let playing = await withTaskGroup(of: String?.self) { tasks -> [String] in
             for group in found {
                 let host = group.coordinator.host, name = group.coordinator.name
@@ -257,9 +277,11 @@ final class AppModel: ObservableObject {
             for await name in tasks { if let name { names.append(name) } }
             return names
         }
-        if let room = Self.startRoom(playing: playing, current: selectedGroup?.coordinator.name), room != selectedRoomName {
-            selectedRoomName = room
-        }
+        let current = selectedGroup?.coordinator.name
+        let room = Self.startRoom(playing: playing, current: current)
+        startRoomNote = "Playing: \(playing.isEmpty ? "none" : playing.sorted().joined(separator: ", ")). Was on \(current ?? "none"). "
+            + (room.map { "Switched to \($0)." } ?? "Stayed.")
+        if let room { selectRoom(named: room) }
     }
 
     /// The room to switch to at launch: the only one playing, unless the app is on it already.
