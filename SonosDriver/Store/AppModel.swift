@@ -314,7 +314,7 @@ final class AppModel: ObservableObject {
     /// The room to switch to at launch: the only one playing, unless the app is on it already.
     /// - playing: the leading speaker of every group that's playing.
     /// - current: the leading speaker of the group the app is on.
-    static func startRoom(playing: [String], current: String?) -> String? {
+    nonisolated static func startRoom(playing: [String], current: String?) -> String? {
         guard playing.count == 1, let only = playing.first, only != current else { return nil }
         return only
     }
