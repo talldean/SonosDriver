@@ -217,8 +217,8 @@ enum TuneIn {
     /// TuneIn's ads. Values come from your speakers (Dec 7 test) and are re-learned from any
     /// TuneIn (New) favorite you import.
     static var proAccountSerial: String {
-        get { UserDefaults.standard.string(forKey: "tuneInProSN") ?? "26" }
-        set { UserDefaults.standard.set(newValue, forKey: "tuneInProSN") }
+        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) ?? "26" }
+        set { UserDefaults.standard.set(newValue, forKey: Household.key("tuneInProSN")) }
     }
 
     /// The same station, addressed through your TuneIn Pro account instead of anonymous TuneIn.

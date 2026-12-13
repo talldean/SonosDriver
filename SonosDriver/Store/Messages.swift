@@ -9,6 +9,7 @@ enum Messages {
         case localNetworkTitle = "localNetwork.title", localNetworkBody = "localNetwork.body"
         case bannerCantReach = "banner.cantReach"
         case noteRegrouped = "note.regrouped", noteRoomGone = "note.roomGone", noteSkipLimit = "note.skipLimit"
+        case noteSystemSwitched = "note.systemSwitched"
         case signInTitle = "signIn.title", signInBody = "signIn.body"
         case alertTitle = "alert.title"
         case errorUnreachable = "error.unreachable", errorSignIn = "error.signIn"

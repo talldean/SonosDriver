@@ -59,12 +59,13 @@ final class AppModel: ObservableObject {
     @Published var toastMessage: String?
 
     private static let defaults = UserDefaults.standard
-    @Published var selectedRoomName = UserDefaults.standard.string(forKey: "selectedRoomName") ?? "" {
-        didSet { Self.defaults.set(selectedRoomName, forKey: "selectedRoomName") }
+    // Both are kept per Sonos system (see Household).
+    @Published var selectedRoomName = UserDefaults.standard.string(forKey: Household.key("selectedRoomName")) ?? "" {
+        didSet { Self.defaults.set(selectedRoomName, forKey: Household.key("selectedRoomName")) }
     }
     private var lastKnownHost: String {
-        get { Self.defaults.string(forKey: "lastKnownHost") ?? "" }
-        set { Self.defaults.set(newValue, forKey: "lastKnownHost") }
+        get { Self.defaults.string(forKey: Household.key("lastKnownHost")) ?? "" }
+        set { Self.defaults.set(newValue, forKey: Household.key("lastKnownHost")) }
     }
 
     private var pollTask: Task<Void, Never>?
@@ -206,6 +207,12 @@ final class AppModel: ObservableObject {
 
     private func tryConnect(_ host: String) async -> Bool {
         guard let found = try? await SonosController.fetchGroups(via: host), !found.isEmpty else { return false }
+        // Which Sonos system is this? A different one from last time swaps in its own Channels,
+        // presets and settings before anything else is touched. If the speaker won't say, carry on as we were.
+        if let id = await SonosController.householdID(via: host) {
+            systemName = id
+            if Household.adopt(id) { loadCurrentHousehold() }
+        }
         groups = found
         lastKnownHost = host
         if selectedRoomName.isEmpty || selectedGroup?.members.contains(where: { $0.name == selectedRoomName }) != true {
@@ -214,13 +221,27 @@ final class AppModel: ObservableObject {
         connection = .connected
         startPolling()
         Task { await lookUpStationsOnTuneIn() }
-        Task {
-            // The system's ID, for the listening log. Sonos keeps no name for a system on the speakers.
-            if let id = try? await SOAPClient(host: host).call(.deviceProperties, "GetHouseholdID")["CurrentHouseholdID"], !id.isEmpty {
-                systemName = id
-            }
-        }
         return true
+    }
+
+    /// The app has just found itself on a different Sonos system (a home, then a cabin): load that
+    /// system's own library, presets, room and settings, and forget what was on screen. Nothing is
+    /// shared between systems (Dean, 2.02).
+    private func loadCurrentHousehold() {
+        playTask?.cancel()
+        historyTask?.cancel()
+        library = LibraryStore()
+        presets = GroupPresets.all
+        sourceAliases = UserDefaults.standard.dictionary(forKey: Household.key("sourceAliases")) as? [String: String] ?? [:]
+        selectedRoomName = UserDefaults.standard.string(forKey: Household.key("selectedRoomName")) ?? ""
+        UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
+        genreFilter = nil
+        playContext = nil
+        lastStartedListen = nil
+        pendingBind = nil
+        nowPlaying = NowPlaying()
+        refreshOrdering()
+        toastMessage = Messages.text(.noteSystemSwitched)
     }
 
     func refreshGroups() async {
@@ -995,8 +1016,8 @@ final class AppModel: ObservableObject {
     /// started from the Sonos app.
     private var pendingBind: (listen: Listen, previousURI: String)?
     private var lastStartedListen: Listen?
-    private var sourceAliases: [String: String] = UserDefaults.standard.dictionary(forKey: "sourceAliases") as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(sourceAliases, forKey: "sourceAliases") }
+    private var sourceAliases: [String: String] = UserDefaults.standard.dictionary(forKey: Household.key("sourceAliases")) as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(sourceAliases, forKey: Household.key("sourceAliases")) }
     }
 
     private func bindPendingSource(_ np: NowPlaying) {

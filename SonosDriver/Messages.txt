@@ -38,6 +38,10 @@ Can't reach {room}
 [note.roomGone]
 {room} isn't available. Showing {group}.
 
+# Shown when the app finds itself on a different Sonos system (another house).
+[note.systemSwitched]
+This is a different Sonos system. Showing its own Channels and settings.
+
 # Shown when a station (Pandora) won't skip to the next song.
 [note.skipLimit]
 {service} didn't skip. It only allows a few skips an hour.

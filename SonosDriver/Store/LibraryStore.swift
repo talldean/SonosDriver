@@ -24,7 +24,8 @@ enum SourceFilter: String, CaseIterable, Identifiable {
 
 /// The app's own library of stations and playlists, with play history. Stored on the phone.
 struct LibraryStore {
-    private static let fileURL = URL.documentsDirectory.appendingPathComponent("library.json")
+    /// Each Sonos system has its own library file (see Household).
+    private static var fileURL: URL { URL.documentsDirectory.appendingPathComponent(Household.fileName("library")) }
     private(set) var listens: [Listen] = []
 
     init() {
@@ -38,20 +39,20 @@ struct LibraryStore {
             // 0.68: "podcast" no longer means News & Talk. TuneIn genres saved as News & Talk
             // before then may have come from that word, so those stations ask TuneIn again.
             // 0.98: ask TuneIn again once, to keep its genre name for "why this genre".
-            if !UserDefaults.standard.bool(forKey: "relookedTuneInNames") {
+            if !UserDefaults.standard.bool(forKey: Household.key("relookedTuneInNames")) {
                 for i in listens.indices where listens[i].kind == .station && listens[i].tuneInGenreName == nil {
                     listens[i].tuneInLookedUp = nil
                     changed = true
                 }
-                UserDefaults.standard.set(true, forKey: "relookedTuneInNames")
+                UserDefaults.standard.set(true, forKey: Household.key("relookedTuneInNames"))
             }
-            if !UserDefaults.standard.bool(forKey: "relookedTalkGenres") {
+            if !UserDefaults.standard.bool(forKey: Household.key("relookedTalkGenres")) {
                 for i in listens.indices where listens[i].tuneInGenre == .talk {
                     listens[i].tuneInGenre = nil
                     listens[i].tuneInLookedUp = nil
                     changed = true
                 }
-                UserDefaults.standard.set(true, forKey: "relookedTalkGenres")
+                UserDefaults.standard.set(true, forKey: Household.key("relookedTalkGenres"))
             }
             if changed { save() }
         }
@@ -105,8 +106,8 @@ struct LibraryStore {
 
     /// Genres turned off in Settings › Genres.
     static var disabledGenres: Set<Genre> {
-        get { Set((UserDefaults.standard.stringArray(forKey: "disabledGenres") ?? []).compactMap(Genre.init(rawValue:))) }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "disabledGenres") }
+        get { Set((UserDefaults.standard.stringArray(forKey: Household.key("disabledGenres")) ?? []).compactMap(Genre.init(rawValue:))) }
+        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: Household.key("disabledGenres")) }
     }
 
     /// The genres for Settings › Genres: every genre you have a channel in, plus any you turned
@@ -138,8 +139,8 @@ struct LibraryStore {
 
     /// Sources (service names, like "SoundCloud") turned off in Settings › Sources.
     static var disabledSources: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "disabledSources") ?? []) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: "disabledSources") }
+        get { Set(UserDefaults.standard.stringArray(forKey: Household.key("disabledSources")) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: Household.key("disabledSources")) }
     }
 
     /// The sources for Settings › Sources: every source you have at least one channel from, plus
@@ -369,8 +370,8 @@ struct LibraryStore {
 
     /// Audible books you removed, so playing one again in the Sonos app doesn't bring it back.
     static var removedAudibleBooks: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "removedAudibleBooks") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "removedAudibleBooks") }
+        get { Set(UserDefaults.standard.stringArray(forKey: Household.key("removedAudibleBooks")) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Household.key("removedAudibleBooks")) }
     }
 
     /// An Audible book seen playing should be added: it's a book, not here yet, and not one you removed.

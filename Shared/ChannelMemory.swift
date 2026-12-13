@@ -39,7 +39,8 @@ enum ChannelMemory {
         var service: String
     }
 
-    static let key = "startedChannels"
+    /// Per Sonos system (see Household).
+    static var key: String { Household.key("startedChannels") }
 
     /// Room (the group's leading speaker) → the Channel last started there.
     static var all: [String: Entry] {

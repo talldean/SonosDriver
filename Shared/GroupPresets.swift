@@ -17,7 +17,8 @@ struct GroupPreset: Codable, Identifiable, Equatable {
 
 /// Grouping presets, kept in the App Group store so the widget can name groups by preset.
 enum GroupPresets {
-    static let key = "groupPresets"
+    /// Per Sonos system (see Household).
+    static var key: String { Household.key("groupPresets") }
     static var defaults: UserDefaults { AppGroup.defaults }
 
     static var all: [GroupPreset] {
@@ -136,7 +137,7 @@ enum GroupPresets {
 
     // MARK: Max volume for newly grouped speakers
 
-    static let maxJoinVolumeKey = "maxJoinVolume"
+    static var maxJoinVolumeKey: String { Household.key("maxJoinVolume") }
     /// 0 means no limit.
     static let defaultMaxJoinVolume = 40
 
@@ -148,7 +149,7 @@ enum GroupPresets {
 
     // MARK: Max volume (system-wide)
 
-    static let maxVolumeKey = "maxVolume"
+    static var maxVolumeKey: String { Household.key("maxVolume") }
     /// 100 means no limit.
     static let defaultMaxVolume = 100
 

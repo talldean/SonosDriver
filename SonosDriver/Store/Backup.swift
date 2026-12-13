@@ -20,15 +20,16 @@ struct Backup: Codable {
     /// The weather log that goes with it (2.01).
     var weatherLog: [WeatherLogEntry]?
 
-    static let intSettingKeys = [GroupPresets.maxVolumeKey, GroupPresets.maxJoinVolumeKey]
+    /// Named plainly in the file; stored under the current Sonos system's names (see Household).
+    static let intSettingKeys = ["maxVolume", "maxJoinVolume"]
 
     static func current(_ library: LibraryStore) -> Backup {
         let defaults = UserDefaults.standard
         var settings: [String: Int] = [:]
-        for key in intSettingKeys { if let v = GroupPresets.defaults.object(forKey: key) as? Int { settings[key] = v } }
+        for key in intSettingKeys { if let v = GroupPresets.defaults.object(forKey: Household.key(key)) as? Int { settings[key] = v } }
         return Backup(listens: library.listens, presets: GroupPresets.all, settings: settings,
-                      disabledSources: defaults.stringArray(forKey: "disabledSources") ?? [],
-                      disabledGenres: defaults.stringArray(forKey: "disabledGenres") ?? [],
+                      disabledSources: defaults.stringArray(forKey: Household.key("disabledSources")) ?? [],
+                      disabledGenres: defaults.stringArray(forKey: Household.key("disabledGenres")) ?? [],
                       removedAudibleBooks: Array(LibraryStore.removedAudibleBooks))
     }
 
@@ -59,9 +60,10 @@ struct Backup: Codable {
         let added = library.merge(listens)
         for preset in presets { GroupPresets.save(name: preset.name, rooms: preset.rooms, volumes: preset.volumes) }
         let defaults = UserDefaults.standard
-        for (key, value) in settings where Self.intSettingKeys.contains(key) { GroupPresets.defaults.set(value, forKey: key) }
-        defaults.set(Array(Set((defaults.stringArray(forKey: "disabledSources") ?? []) + disabledSources)), forKey: "disabledSources")
-        defaults.set(Array(Set((defaults.stringArray(forKey: "disabledGenres") ?? []) + disabledGenres)), forKey: "disabledGenres")
+        for (key, value) in settings where Self.intSettingKeys.contains(key) { GroupPresets.defaults.set(value, forKey: Household.key(key)) }
+        let sourcesKey = Household.key("disabledSources"), genresKey = Household.key("disabledGenres")
+        defaults.set(Array(Set((defaults.stringArray(forKey: sourcesKey) ?? []) + disabledSources)), forKey: sourcesKey)
+        defaults.set(Array(Set((defaults.stringArray(forKey: genresKey) ?? []) + disabledGenres)), forKey: genresKey)
         LibraryStore.removedAudibleBooks.formUnion(removedAudibleBooks)
         return added
     }

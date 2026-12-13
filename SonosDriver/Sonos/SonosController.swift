@@ -160,6 +160,29 @@ struct SonosController {
         return np
     }
 
+    /// The ID of the Sonos system this speaker belongs to ("Sonos_abc…"), which every speaker in
+    /// it shares. Asked two ways, since older speakers answer only the second. nil if neither works.
+    static func householdID(via host: String) async -> String? {
+        if let id = try? await SOAPClient(host: host).call(.deviceProperties, "GetHouseholdID")["CurrentHouseholdID"],
+           !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return id.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let url = URL(string: "http://\(host):1400/status/zp") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 4)
+        request.httpMethod = "GET"
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let body = String(data: data, encoding: .utf8) else { return nil }
+        return householdID(inStatusPage: body)
+    }
+
+    /// Reads <HouseholdControlID>Sonos_abc…</HouseholdControlID> out of a speaker's /status/zp page.
+    static func householdID(inStatusPage body: String) -> String? {
+        guard let start = body.range(of: "<HouseholdControlID>"),
+              let end = body.range(of: "</HouseholdControlID>", range: start.upperBound..<body.endIndex) else { return nil }
+        let id = body[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.isEmpty ? nil : id
+    }
+
     // MARK: Sonos Favorites (one-time import source)
 
     static func sonosFavorites(via host: String) async throws -> [Listen] {

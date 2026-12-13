@@ -45,6 +45,8 @@ struct SettingsView: View {
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
         var parts = ["SonosDriver diagnostics", "Build: \(AppInfo.build)"]
+        parts.append("Sonos system: \(Household.current.isEmpty ? "not seen yet" : Household.current)"
+                     + (Household.known.count > 1 ? " (\(Household.isPrimary ? "first" : "another") of \(Household.known.count) this phone has met)" : ""))
         if !SonosController.lastSkippedFavorites.isEmpty {
             parts.append("Sonos Favorites import notes:\n" + SonosController.lastSkippedFavorites.joined(separator: "\n\n"))
         }
