@@ -1143,9 +1143,10 @@ final class AppModel: ObservableObject {
         return TuneIn.guideID(in: nowPlaying.sourceURI) == id
     }
 
-    private func stepFavorite(by step: Int, from surface: PlayLogEntry.Surface = .app) {
+    @discardableResult
+    func stepFavorite(by step: Int, from surface: PlayLogEntry.Surface = .app) -> Listen? {
         let favorites = favoritesToStep
-        guard !favorites.isEmpty else { return }
+        guard !favorites.isEmpty else { return nil }
         let current = currentIndex(in: favorites)
         let next: Int
         if let current {
@@ -1154,6 +1155,7 @@ final class AppModel: ObservableObject {
             next = step > 0 ? 0 : favorites.count - 1
         }
         play(favorites[next], keepContext: true, from: surface, replacing: .fastForward)
+        return favorites[next]
     }
 
     /// The volume slider. A drag sends many values; only the latest is sent, one request at a time

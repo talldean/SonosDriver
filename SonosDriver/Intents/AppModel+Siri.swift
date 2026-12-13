@@ -75,7 +75,38 @@ extension AppModel {
         guard await waitForPlay() else {
             return Messages.text(.siriCouldNotPlay, room: spokenPlace, channel: listen.title)
         }
+        if music.hasPrefix("genre:") {
+            return Messages.text(.siriPlayingGenre, room: spokenPlace, genre: String(music.dropFirst("genre:".count)))
+        }
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
+    }
+
+    /// "Skip to the next song": the next track in the room the app is on.
+    func siriNextTrack() async -> String {
+        guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
+        let room = group.coordinator.name
+        guard !nowPlaying.title.isEmpty else { return Messages.text(.siriNothingPlaying, room: room) }
+        do { try await SonosController.next(group) } catch { report(error) }
+        try? await Task.sleep(for: .milliseconds(400))
+        await refreshNowPlaying()
+        return Messages.text(.siriNextTrack, room: room)
+    }
+
+    /// "Skip to the next channel": the next favorite, as the player bar's Next Channel does.
+    func siriNextChannel() async -> String {
+        guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
+        let room = group.coordinator.name
+        guard let listen = stepFavorite(by: 1) else { return Messages.text(.siriNoFavorites) }
+        guard await waitForPlay() else { return Messages.text(.siriCouldNotPlay, room: room, channel: listen.title) }
+        return Messages.text(.siriPlaying, room: room, channel: listen.title)
+    }
+
+    /// The room the app is on, with what it's playing read fresh (Siri may have woken the app).
+    private func siriRoom() async -> SonosGroup? {
+        if connection != .connected || groups.isEmpty { await connect() }
+        guard connection == .connected, selectedGroup != nil else { return nil }
+        await refreshNowPlaying()
+        return selectedGroup
     }
 
     /// Takes the speaker out of its group, so it plays alone; the rest keep playing what they

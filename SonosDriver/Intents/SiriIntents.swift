@@ -4,7 +4,7 @@ import Foundation
 // Siri and Shortcuts (TODO 13, Dean, Dec 13): play a genre or a Channel, on a speaker or a
 // preset. "Hey Siri, play Jazz on Sonos Driver" asks where; the Shortcuts app offers the same
 // action with every choice (and a volume) for a morning routine. Apple lets each spoken phrase
-// carry one choice, so the other is asked for.
+// carry one choice, so the other is asked for. Next track and next Channel (3.00) need no choice.
 
 /// What to play: one of your genres, or one of your Channels.
 struct MusicChoice: AppEntity {
@@ -126,6 +126,33 @@ struct PlayOnSonosIntent: AppIntent {
     }
 }
 
+/// "Skip to the next song on Sonos Driver" (Dean, 3.00): the next track in the room the app is on.
+struct NextTrackIntent: AppIntent {
+    static var title: LocalizedStringResource = "Next Track on Sonos"
+    static var description = IntentDescription("Skips to the next track in the room Sonos Driver is on.")
+    static var openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await AppModel.shared.siriNextTrack()
+        return .result(dialog: "\(outcome)")
+    }
+}
+
+/// "Skip to the next channel on Sonos Driver" (Dean, 3.00): the next favorite Channel, as the
+/// player bar's Next Channel does. "Station" counts as a Channel here.
+struct NextChannelIntent: AppIntent {
+    static var title: LocalizedStringResource = "Next Channel on Sonos"
+    static var description = IntentDescription("Plays your next favorite Channel in the room Sonos Driver is on.")
+    static var openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await AppModel.shared.siriNextChannel()
+        return .result(dialog: "\(outcome)")
+    }
+}
+
 struct SonosDriverShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -140,6 +167,64 @@ struct SonosDriverShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Play on Sonos",
             systemImageName: "hifispeaker.2.fill"
+        )
+        AppShortcut(
+            intent: NextTrackIntent(),
+            phrases: [
+                "Next track on \(.applicationName)",
+                "Forward to the next track on \(.applicationName)",
+                "Forward to the next track in \(.applicationName)",
+                "Skip to the next track on \(.applicationName)",
+                "Skip to the next track in \(.applicationName)",
+                "Jump to the next track on \(.applicationName)",
+                "Jump to the next track in \(.applicationName)",
+                "Go to the next track on \(.applicationName)",
+                "Go to the next track in \(.applicationName)",
+                "Move to the next track on \(.applicationName)",
+                "Move to the next track in \(.applicationName)",
+                "Next song on \(.applicationName)",
+                "Forward to the next song on \(.applicationName)",
+                "Forward to the next song in \(.applicationName)",
+                "Skip to the next song on \(.applicationName)",
+                "Skip to the next song in \(.applicationName)",
+                "Jump to the next song on \(.applicationName)",
+                "Jump to the next song in \(.applicationName)",
+                "Go to the next song on \(.applicationName)",
+                "Go to the next song in \(.applicationName)",
+                "Move to the next song on \(.applicationName)",
+                "Move to the next song in \(.applicationName)",
+            ],
+            shortTitle: "Next Track",
+            systemImageName: "forward.fill"
+        )
+        AppShortcut(
+            intent: NextChannelIntent(),
+            phrases: [
+                "Next channel on \(.applicationName)",
+                "Forward to the next channel on \(.applicationName)",
+                "Forward to the next channel in \(.applicationName)",
+                "Skip to the next channel on \(.applicationName)",
+                "Skip to the next channel in \(.applicationName)",
+                "Jump to the next channel on \(.applicationName)",
+                "Jump to the next channel in \(.applicationName)",
+                "Go to the next channel on \(.applicationName)",
+                "Go to the next channel in \(.applicationName)",
+                "Move to the next channel on \(.applicationName)",
+                "Move to the next channel in \(.applicationName)",
+                "Next station on \(.applicationName)",
+                "Forward to the next station on \(.applicationName)",
+                "Forward to the next station in \(.applicationName)",
+                "Skip to the next station on \(.applicationName)",
+                "Skip to the next station in \(.applicationName)",
+                "Jump to the next station on \(.applicationName)",
+                "Jump to the next station in \(.applicationName)",
+                "Go to the next station on \(.applicationName)",
+                "Go to the next station in \(.applicationName)",
+                "Move to the next station on \(.applicationName)",
+                "Move to the next station in \(.applicationName)",
+            ],
+            shortTitle: "Next Channel",
+            systemImageName: "forward.end.fill"
         )
     }
 }
