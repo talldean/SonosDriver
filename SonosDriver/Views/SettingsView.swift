@@ -214,7 +214,7 @@ struct SettingsView: View {
                             .pickerStyle(.menu)
                         }
                     } header: {
-                        Text("Lock Screen")
+                        Text("Notifications")   // was "Lock Screen" until 2.62 (Dean)
                     } footer: {
                         Text("Every day, put the controller on the lock screen at this time, even if music isn't playing.  If you don't use the app for a day or more, this is skipped.")
                     }
