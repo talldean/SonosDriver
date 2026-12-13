@@ -43,6 +43,12 @@ struct HomeView: View {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
             }
+            // Top bar groups (Dean, 2.20): Speaker alone, then Sonos and Settings (ContentView),
+            // then Search and Add. The gap splits the trailing four into two groups; it needs
+            // iOS 26, and before that the four simply stay in one row.
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showChannelSearch = true } label: { Label("Search Channels", systemImage: "magnifyingglass") }
             }
