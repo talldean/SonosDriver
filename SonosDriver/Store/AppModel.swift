@@ -47,7 +47,57 @@ final class AppModel: ObservableObject {
     }
 
     /// What the app shows and steps through: the library minus sources turned off in Settings.
-    var visibleLibrary: LibraryStore { library.enabledOnly() }
+    /// Remembered until the library or either turned-off set changes (2.81): the player bar
+    /// and the poll ask on every redraw.
+    var visibleLibrary: LibraryStore {
+        let key = VisibleKey(library: libraryVersion, disabledSources: LibraryStore.disabledSources,
+                             disabledGenres: LibraryStore.disabledGenres)
+        if let memo = visibleMemo, memo.key == key { return memo.library }
+        let visible = library.enabledOnly(disabled: key.disabledSources, disabledGenres: key.disabledGenres)
+        visibleMemo = (key, visible)
+        return visible
+    }
+    private struct VisibleKey: Equatable {
+        var library: Int
+        var disabledSources: Set<String>
+        var disabledGenres: Set<Genre>
+    }
+    private var visibleMemo: (key: VisibleKey, library: LibraryStore)?
+
+    // MARK: Home screen sections (2.81)
+
+    /// What the home screen's sections depend on. The values themselves, apart from the library
+    /// (a version number): there is then no version anyone can forget to bump.
+    private struct HomeKey: Equatable {
+        var library: Int
+        var source: SourceFilter
+        var genre: Genre?
+        var disabledSources: Set<String>
+        var disabledGenres: Set<Genre>
+        var genreOrder: [Genre]
+        var sourceOrder: [SourceFilter]
+        var shuffleSeed: UInt64?
+        /// Suggested depends on the time of day; five minutes is fine-grained enough for it.
+        var timeSlot: Int
+    }
+    private var homeMemo: (key: HomeKey, sections: HomeSections)?
+    /// How many times the home screen's sections were worked out. For tests.
+    private(set) var homeSectionBuilds = 0
+
+    /// The home screen's sections for the picked source (the screen passes its own value) and
+    /// the genre filter. Worked out once per change, not once per redraw. Not published.
+    func homeSections(source: SourceFilter, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
+        let key = HomeKey(library: libraryVersion, source: source, genre: genreFilter,
+                          disabledSources: LibraryStore.disabledSources, disabledGenres: LibraryStore.disabledGenres,
+                          genreOrder: LibraryStore.genreOrder, sourceOrder: LibraryStore.sourceOrder,
+                          shuffleSeed: shuffleSeed, timeSlot: Int(now.timeIntervalSince1970 / 300))
+        if let memo = homeMemo, memo.key == key { return memo.sections }
+        homeSectionBuilds += 1
+        let sections = HomeSections.build(library: library, source: source, genre: genreFilter, shuffleSeed: shuffleSeed,
+                                          now: now, disabledSources: key.disabledSources, disabledGenres: key.disabledGenres)
+        homeMemo = (key, sections)
+        return sections
+    }
 
     func isSourceEnabled(_ service: String) -> Bool { !LibraryStore.disabledSources.contains(service) }
 
@@ -892,7 +942,7 @@ final class AppModel: ObservableObject {
     }
 
     /// The Source and genre filters at a moment in time.
-    struct PlayContext: Equatable {
+    struct PlayContext: Hashable {
         var source: SourceFilter
         var genre: Genre?
     }
@@ -909,9 +959,24 @@ final class AppModel: ObservableObject {
     }
 
     /// Favorites in home screen order for the given filters.
+    /// Remembered per set of filters until the library, a turned-off set or the genre order
+    /// changes (2.81): Next, Previous and "2 of 7" ask on every redraw.
     func favorites(in context: PlayContext) -> [Listen] {
-        visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        let key = FavoritesKey(library: libraryVersion, disabledSources: LibraryStore.disabledSources,
+                               disabledGenres: LibraryStore.disabledGenres, genreOrder: LibraryStore.genreOrder)
+        if favoritesMemo.key != key { favoritesMemo = (key, [:]) }
+        if let known = favoritesMemo.lists[context] { return known }
+        let list = visibleLibrary.filtered(by: context.source).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        favoritesMemo.lists[context] = list
+        return list
     }
+    private struct FavoritesKey: Equatable {
+        var library = -1
+        var disabledSources: Set<String> = []
+        var disabledGenres: Set<Genre> = []
+        var genreOrder: [Genre] = []
+    }
+    private var favoritesMemo: (key: FavoritesKey, lists: [PlayContext: [Listen]]) = (FavoritesKey(), [:])
 
     /// Favorites in the order shown on the home screen, honoring the current Source and genre filters.
     var favoritesInView: [Listen] { favorites(in: currentFilters) }

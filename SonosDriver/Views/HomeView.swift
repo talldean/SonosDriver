@@ -105,9 +105,10 @@ struct HomeView: View {
 
     /// All, plus each source you have channels from. A source whose last channel you removed
     /// drops out (and if it was selected, the picker goes back to All).
-    private var visibleSources: [SourceFilter] {
-        [.all] + model.visibleLibrary.sourcesWithChannels(in: LibraryStore.sourceOrder)
-    }
+    private var visibleSources: [SourceFilter] { sections.sources }
+
+    /// Everything listed below, worked out once per change (2.81), not once per redraw.
+    private var sections: HomeSections { model.homeSections(source: source, shuffleSeed: shuffleSeed) }
 
     /// Large-title-style room name. Tapping it opens Rooms, the same as the speaker button.
     private var roomHeader: some View {
@@ -201,9 +202,9 @@ struct HomeView: View {
     /// All / Jazz / Rock / … — only genres you have something in (for the current source).
     /// The scrolling Channels: filters, Suggested, New, Recent and Favorites.
     private var channels: some View {
-        let bySource = model.visibleLibrary.filtered(by: shownSource)
+        let sections = self.sections
+        let visibleSources = sections.sources
         let genre = model.genreFilter   // nil = All genres
-        let library = bySource.filtered(by: genre)
         return ScrollView {
             VStack(alignment: .leading, spacing: isLandscape ? 16 : 28) {
                 if !isLandscape {
@@ -212,7 +213,7 @@ struct HomeView: View {
                         .padding(.bottom, -14)   // sit as close to the Source picker as a large title would
                 }
 
-                if model.library.listens.isEmpty {
+                if sections.libraryIsEmpty {
                     emptyState
                 } else {
                     // Applies to every section below, in portrait and landscape (Dean, 1.84).
@@ -236,32 +237,32 @@ struct HomeView: View {
                         // Landscape: both filter rows end just before the player panel (Dean, 2.17).
                         .padding(.horizontal)
                         // The two filter rows sit a little closer together than the sections do (Dean, 1.89).
-                        .padding(.bottom, showsGenreChips(bySource.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
+                        .padding(.bottom, showsGenreChips(sections.genres, picked: genre) ? (isLandscape ? -6 : -12) : 0)
                         .padding(.vertical, -4)   // 4 points closer to what's above and below (Dean, 2.08)
                     }
 
                     // Genre chips, also applying to every section below.
                     // With one genre (or none) there's nothing to choose between, so no chips.
                     // They stay if a genre that's no longer listed is still picked, to get back to All.
-                    let genres = bySource.genres
+                    let genres = sections.genres
                     if showsGenreChips(genres, picked: genre) {
                         genreChips(genres)
                     }
 
-                    if library.listens.isEmpty {
+                    if sections.isEmpty {
                         Text(genre == nil ? "No \(shownSource.rawValue) channels yet."
                                           : "No \(genre!.rawValue) channels yet.")
                             .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                     } else {
-                        row("Suggested Listens", library.suggested(genre: genre))
-                        row("New Channels", library.newChannels())
-                        row("Recent Plays", library.recent)
-                        favoritesByGenre(library)
+                        row("Suggested Listens", sections.suggested)
+                        row("New Channels", sections.newChannels)
+                        row("Recent Plays", sections.recent)
+                        favoritesByGenre(sections.favorites)
                     }
                 }
 
                 // Sources or genres turned off in Settings: say so, and a tap goes there.
-                let hidden = model.library.hiddenCounts
+                let hidden = (sources: sections.hiddenSources, genres: sections.hiddenGenres)
                 if let note = LibraryStore.hiddenNote(sources: hidden.sources, genres: hidden.genres) {
                     Button(note) {
                         hiddenSettings = SettingsFocus(sources: hidden.sources > 0, genres: hidden.genres > 0)
@@ -302,7 +303,7 @@ struct HomeView: View {
     }
 
     /// Favorites: stations and playlists together, one sideways row per genre.
-    private func favoritesByGenre(_ library: LibraryStore) -> some View {
+    private func favoritesByGenre(_ rows: [HomeSections.Row]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 header("Favorites")
@@ -318,12 +319,12 @@ struct HomeView: View {
                 .accessibilityLabel(shuffleSeed == nil ? "Shuffle Favorites" : "Stop shuffling Favorites")
                 .padding(.trailing)
             }
-            let rows = shuffleSeed.map { library.favoritesByGenre(shuffledWith: $0) } ?? library.favoritesByGenre
             if rows.isEmpty {
                 Text("Long-press a channel and choose Add to Favorites, or use + to find TuneIn channels and add from Sonos Favorites.")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
             } else {
-                ForEach(rows, id: \.0) { genre, items in
+                ForEach(rows, id: \.genre) { favoriteRow in
+                    let genre = favoriteRow.genre, items = favoriteRow.items
                     VStack(alignment: .leading, spacing: 8) {
                         // With a single genre its name adds nothing, so it's left off.
                         if rows.count > 1 {
