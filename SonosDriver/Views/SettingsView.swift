@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.genres") private var genresOpen = false
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
     @AppStorage("settingsOpen.volume") private var volumeOpen = false
+    @AppStorage("settingsOpen.privacy") private var privacyOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @AppStorage(LockScreenWake.onKey) private var lockScreenWakeOn = false
@@ -232,20 +233,24 @@ struct SettingsView: View {
                     Text(Messages.text(.syncFooter))
                 }
 
-                // Clear and reload, near the bottom (Dean, 1.41).
+                // Clear and reload, near the bottom (Dean, 1.41). Folded under "Privacy and Data" (Dean, 2.56).
                 Section {
-                    Button("Clear Sonos Favorites and Reload") {
-                        confirmSonosReload = true
+                    if privacyOpen {
+                        Button("Clear Sonos Favorites and Reload") {
+                            confirmSonosReload = true
+                        }
+                        .disabled(reloading || model.connection != .connected)
+                        Button("Clear All Favorites and Reload") {
+                            confirmReload = true
+                        }
+                        .disabled(reloading || model.connection != .connected)
+                        Button("Clear All History and Logs") {
+                            confirmClearHistory = true
+                        }
+                        .disabled(reloading)
                     }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear All Favorites and Reload") {
-                        confirmReload = true
-                    }
-                    .disabled(reloading || model.connection != .connected)
-                    Button("Clear All History and Logs") {
-                        confirmClearHistory = true
-                    }
-                    .disabled(reloading)
+                } header: {
+                    foldHeader("Privacy and Data", isOpen: $privacyOpen)
                 }
 
                 // Report a Problem, just above Diagnostics (Dean, 1.53). Apple Mail if it's set up,
