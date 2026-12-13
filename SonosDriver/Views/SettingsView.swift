@@ -328,8 +328,6 @@ struct SettingsView: View {
                             Text(Household.current.isEmpty ? "Not seen yet" : Household.current)
                                 .font(.caption.monospaced()).textSelection(.enabled)
                         }
-                        // The listening log (1.95): on this phone only, a year at most.
-                        LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last report link").font(.caption).foregroundStyle(.secondary)
@@ -395,6 +393,8 @@ struct SettingsView: View {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
                         }
                         .accentRowButton()
+                        // The listening log's count (1.95), moved here with its exports in 2.70 (Dean).
+                        LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
                         // The two log exports, moved here from Diagnostics in 2.69 (Dean).
                         ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
                             Label("Export Listening Log", systemImage: "square.and.arrow.up")
