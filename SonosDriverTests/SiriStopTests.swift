@@ -60,15 +60,19 @@ final class SiriStopTests: PretendSonosTestCase {
         model.nowPlaying = NowPlaying()
     }
 
+    /// 3.06 rule (Dean may still change it): with the app's room quiet and several others
+    /// playing, stop pauses every one of them.
     @MainActor
-    func testWhenSeveralOtherRoomsArePlayingNothingIsPaused() async throws {
+    func testWhenSeveralOtherRoomsArePlayingTheyAreAllStopped() async throws {
         separateRooms()
         home.playingHosts = [den.host, office.host]
         let model = try await model()
         let said = await model.siriStop()
-        XCTAssertEqual(said, Messages.text(.siriNothingToStop, room: "Kitchen"))
-        XCTAssertEqual(model.selectedGroup?.coordinator.name, "Kitchen", "no single room to follow")
-        XCTAssertTrue(musicCommands.isEmpty, "the playing rooms were left alone")
+        XCTAssertEqual(said, Messages.text(.siriStoppedAll))
+        XCTAssertEqual(said, "Stopped the music everywhere.")
+        XCTAssertEqual(Set(PretendSonos.requests("Pause").map(\.host)), [den.host, office.host], "both playing rooms")
+        XCTAssertFalse(PretendSonos.requests.contains { $0.host == kitchen.host && ["Pause", "Stop"].contains($0.action) },
+                       "the quiet Kitchen is left alone")
         model.nowPlaying = NowPlaying()
     }
 
@@ -104,9 +108,21 @@ final class SiriStopTests: PretendSonosTestCase {
         model.nowPlaying = NowPlaying()
     }
 
+    /// A TV or line-in can't pause, so the app sends Stop instead.
     @MainActor
-    func testASpeakerThatRefuses() async throws {
+    func testASpeakerThatRefusesPauseIsStopped() async throws {
         home.refusePause = "701"
+        let model = try await model()
+        let said = await model.siriStop()
+        XCTAssertEqual(said, Messages.text(.siriStopped, room: "Kitchen"))
+        XCTAssertEqual(PretendSonos.requests("Stop").map(\.host), [kitchen.host])
+        model.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testASpeakerThatRefusesPauseAndStop() async throws {
+        home.refusePause = "701"
+        home.refuseStop = "701"
         let model = try await model()
         let said = await model.siriStop()
         XCTAssertEqual(said, Messages.text(.siriCouldNotStop, room: "Kitchen"))

@@ -257,6 +257,8 @@ final class PretendHome: @unchecked Sendable {
     var unreachable = false
     /// A UPnP error code the speakers answer to Pause.
     var refusePause: String?
+    /// A UPnP error code the speakers answer to Stop.
+    var refuseStop: String?
 
     init(players: [SonosPlayer], groups: [[String]]) {
         self.players = Dictionary(uniqueKeysWithValues: players.map { ($0.id, $0) })
@@ -306,6 +308,8 @@ final class PretendHome: @unchecked Sendable {
                 return .ok([])
             case "Pause" where refusePause != nil:
                 return .fault(refusePause!)
+            case "Stop" where refuseStop != nil:
+                return .fault(refuseStop!)
             case "Next" where refuseNext != nil:
                 return .fault(refuseNext!)
             case "SetAVTransportURI", "AddURIToQueue", "Play":

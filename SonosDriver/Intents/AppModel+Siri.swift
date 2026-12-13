@@ -113,6 +113,8 @@ extension AppModel {
         return Messages.text(.siriPlaying, room: room, channel: listen.title)
     }
 
+    private enum StopOutcome: Sendable { case stopped, unreachable, refused }
+
     /// "Stop Sonos Driver" (Dean, 3.05): pauses the room that's playing, found the same way as the
     /// skips. When that room is quiet but other rooms are playing, it pauses all of them (3.06,
     /// Principal's design): stop is the one command where acting wide is safe.
@@ -134,29 +136,27 @@ extension AppModel {
         let playing = Set(await playingRooms(groups))
         let targets = groups.filter { playing.contains($0.coordinator.name) }
         guard !targets.isEmpty else { return Messages.text(.siriNothingToStop, room: room) }
-        // Each room's outcome: nil when it stopped, else whether it didn't answer at all.
-        let outcomes = await withTaskGroup(of: (String, Bool?).self) { tasks -> [String: Bool?] in
-            for target in targets {
+        // Each room's outcome, in the order of `targets`.
+        let outcomes = await withTaskGroup(of: (Int, StopOutcome).self) { tasks -> [StopOutcome] in
+            for (i, target) in targets.enumerated() {
                 tasks.addTask {
                     do {
                         try await SonosController.pauseOrStop(target)
-                        return (target.coordinator.name, nil)
+                        return (i, .stopped)
                     } catch {
-                        return (target.coordinator.name, SonosProblems.isUnreachable(error))
+                        return (i, SonosProblems.isUnreachable(error) ? .unreachable : .refused)
                     }
                 }
             }
-            var all: [String: Bool?] = [:]
-            for await (name, failure) in tasks { all[name] = failure }
+            var all = [StopOutcome](repeating: .refused, count: targets.count)
+            for await (i, outcome) in tasks { all[i] = outcome }
             return all
         }
-        let stopped = targets.map(\.coordinator.name).filter { outcomes[$0] == .some(nil) }
-        for name in stopped { logStopped(room: name) }
-        let failed = targets.map(\.coordinator.name).filter { outcomes[$0] != .some(nil) }
-        guard let firstFailed = failed.first else { return Messages.text(.siriStoppedAll) }
-        let allUnreachable = stopped.isEmpty && failed.allSatisfy { outcomes[$0] == .some(.some(true)) }
-        if allUnreachable { return Messages.text(.siriNoSpeakers) }
-        return Messages.text(.siriCouldNotStop, room: firstFailed)
+        let names = targets.map(\.coordinator.name)
+        for (name, outcome) in zip(names, outcomes) where outcome == .stopped { logStopped(room: name) }
+        guard let firstFailed = outcomes.firstIndex(where: { $0 != .stopped }) else { return Messages.text(.siriStoppedAll) }
+        if outcomes.allSatisfy({ $0 == .unreachable }) { return Messages.text(.siriNoSpeakers) }
+        return Messages.text(.siriCouldNotStop, room: names[firstFailed])
     }
 
     /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,
