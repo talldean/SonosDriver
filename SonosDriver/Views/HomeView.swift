@@ -14,6 +14,15 @@ struct HomeView: View {
     /// Settings › Accessibility › Motion › Reduce Motion: no lift-and-tilt on shuffle (Dean, 2.17).
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// The home screen's size, to tell when an iPad is on its side.
+    @State private var viewSize: CGSize = .zero
+    /// iPad, wider than tall, with room for a side card (not a narrow Split View): the player
+    /// goes in a card at the bottom right (Dean, 2.26, a trial). Nothing else changes.
+    private var isPadLandscape: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && viewSize.width > viewSize.height && viewSize.width >= 900
+    }
+    /// The player sits in a card on the right: iPhone landscape (at the top) and iPad landscape (at the bottom).
+    private var playerOnSide: Bool { isLandscape || isPadLandscape }
     @State private var toast: String?
     @AppStorage("sourceFilter") private var source = SourceFilter.all
     /// Favorites shuffle: nil = normal order; a seed = shuffled (a new seed each time it's turned on).
@@ -29,16 +38,18 @@ struct HomeView: View {
         // on the right, over the Channels (Dean liked it floating, 1.36).
         channels
             .safeAreaInset(edge: .bottom) {
-                if !isLandscape { NowPlayingBar() }
+                if !playerOnSide { NowPlayingBar() }
             }
             .safeAreaInset(edge: .trailing, spacing: 0) {
-                if isLandscape {
+                if playerOnSide {
                     NowPlayingBar()
                         .frame(width: Self.landscapePanelWidth)
-                        // At the top, level with the filter rows beside it (Dean, 2.17).
-                        .frame(maxHeight: .infinity, alignment: .top)
+                        // iPhone: at the top, level with the filter rows beside it (Dean, 2.17).
+                        // iPad: pinned to the bottom right; it doesn't move up (Dean, 2.26).
+                        .frame(maxHeight: .infinity, alignment: isPadLandscape ? .bottom : .top)
                 }
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
         .toolbar {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
