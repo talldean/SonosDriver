@@ -208,6 +208,7 @@ struct AlarmEditView: View {
                             .lineLimit(1)
                             .fixedSize()   // "100%" never wraps or clips
                             .frame(minWidth: 38, alignment: .trailing)
+                            .offset(y: -1)   // Dean: sat a touch low next to the + and the slider
                     }
                 }
 

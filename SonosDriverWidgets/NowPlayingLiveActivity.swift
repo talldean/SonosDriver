@@ -168,6 +168,7 @@ private struct VolumeRow: View {
                 .lineLimit(1)
                 .fixedSize()   // "100%" never wraps or clips
                 .frame(minWidth: 36, alignment: .trailing)
+                .offset(y: -1)   // Dean: sat a touch low next to the + and the slider
             SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)

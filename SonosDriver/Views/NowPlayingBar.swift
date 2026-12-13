@@ -156,6 +156,7 @@ struct NowPlayingBar: View {
                     .lineLimit(1)
                     .fixedSize()   // "100%" never wraps or clips
                     .frame(minWidth: 38, alignment: .trailing)
+                    .offset(y: -1)   // Dean: sat a touch low next to the + and the slider
             }
         }
         // Two text sizes up for the roomy card (never smaller than the phone's own setting).
