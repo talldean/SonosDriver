@@ -5,6 +5,9 @@ struct NowPlayingBar: View {
     @State private var dragVolume: Double?
     @State private var volumeAtTouch: Double?
     @State private var showSpeakerVolumes = false
+    /// The iPad's landscape card: larger text, buttons and cover to go with its extra width (2.28).
+    var roomy = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// iPad (regular width): the title gets a larger font, since there's room (Dean, 1.39).
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var isWide: Bool { UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular }
@@ -32,7 +35,7 @@ struct NowPlayingBar: View {
                 // Row 1: what's playing, full width so the title has room.
                 HStack(spacing: 12) {
                     ArtworkView(url: np.albumArtURL, title: np.title)
-                        .frame(width: 52, height: 52)
+                        .frame(width: roomy ? 68 : 52, height: roomy ? 68 : 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(np.title.isEmpty ? "Nothing playing" : np.title)
                             .font(isWide ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
@@ -151,7 +154,10 @@ struct NowPlayingBar: View {
                     .frame(width: 28, alignment: .trailing)
             }
         }
-        .padding(14)
+        // Two text sizes up for the roomy card (never smaller than the phone's own setting).
+        // Here, inside the sheet below, so the sheet keeps the normal size.
+        .dynamicTypeSize(roomy ? max(typeSize, .xxLarge) : typeSize)
+        .padding(roomy ? 18 : 14)
         .sheet(isPresented: $showSpeakerVolumes) { SpeakerVolumesView() }
         // Arriving from the moon on the widget or the Lock Screen: the same choices as the menu.
         .confirmationDialog("How long until sleep?", isPresented: $model.showSleepOptions, titleVisibility: .visible) {

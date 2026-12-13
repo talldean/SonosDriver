@@ -31,6 +31,8 @@ struct HomeView: View {
     @State private var shuffling = false
     /// The floating controls panel's width in landscape.
     static let landscapePanelWidth: CGFloat = 340
+    /// The iPad's card is a third larger (Dean, 2.28).
+    static let padPanelWidth: CGFloat = 452
 
     var body: some View {
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
@@ -41,12 +43,20 @@ struct HomeView: View {
                 if !playerOnSide { NowPlayingBar() }
             }
             .safeAreaInset(edge: .trailing, spacing: 0) {
-                if playerOnSide {
+                if isLandscape {
                     NowPlayingBar()
                         .frame(width: Self.landscapePanelWidth)
-                        // iPhone: at the top, level with the filter rows beside it (Dean, 2.17).
-                        // iPad: pinned to the bottom right; it doesn't move up (Dean, 2.26).
-                        .frame(maxHeight: .infinity, alignment: isPadLandscape ? .bottom : .top)
+                        // At the top, level with the filter rows beside it (Dean, 2.17).
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+            // iPad on its side: the card floats over the bottom right corner and doesn't move up
+            // (Dean, 2.26). It floats instead of taking a column, so the Channels and their
+            // scroll bar keep the full width of the screen (2.28).
+            .overlay(alignment: .bottomTrailing) {
+                if isPadLandscape {
+                    NowPlayingBar(roomy: true)
+                        .frame(width: Self.padPanelWidth)
                 }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
