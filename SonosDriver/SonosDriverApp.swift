@@ -10,6 +10,7 @@ struct SonosDriverApp: App {
     init() {
         // Lock Screen / Dynamic Island buttons run here, in the app.
         PlaybackActionHandler.perform = { action in await AppModel.shared.handle(action) }
+        PlaybackActionHandler.playChannel = { uri in await AppModel.shared.playSuggestion(uri: uri) }
     }
 
     var body: some Scene {
@@ -32,6 +33,7 @@ struct SonosDriverApp: App {
                         if model.connection == .connected { model.startPolling() }
                     case .background:
                         model.stopPolling()
+                        model.syncWidgetSuggestions()
                         Self.scheduleBackgroundRefresh()
                     default:
                         break

@@ -617,6 +617,23 @@ struct LibraryStore {
         return Array((scored + extras).prefix(8))
     }
 
+    /// Suggestions for the Large and Extra Large widgets (Dean, 2.29). Call it on the visible
+    /// library, so nothing from a source or genre hidden in Settings is ever suggested.
+    /// With a Source or genre filter set in the app, the first half follow the filter and the
+    /// rest go wider (you may have forgotten the filter is on). With no filter they're simply
+    /// the top suggestions.
+    func widgetSuggestions(source: SourceFilter, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
+        let wide = suggested(now: now)
+        guard source != .all || genre != nil else { return Array(wide.prefix(count)) }
+        let narrow = filtered(by: source).filtered(by: genre).suggested(now: now, genre: genre)
+        var picks = Array(narrow.prefix((count + 1) / 2))
+        // The wider half; then, if that still leaves gaps, more from inside the filter.
+        for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {
+            picks.append(listen)
+        }
+        return picks
+    }
+
     /// Genres you actually have something in, in a stable order, for the Suggested chips.
     /// The order genres appear in everywhere (chips, Favorites rows, the genre menu). The app
     /// recomputes it on launch and when it comes to the foreground, so it doesn't shift while

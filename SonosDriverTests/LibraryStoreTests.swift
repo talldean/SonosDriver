@@ -383,6 +383,55 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(store.suggested(genre: .jazz).map(\.title), ["A"])
     }
 
+    // MARK: Widget suggestions (2.29)
+
+    private func jazzAndRock() -> [Listen] {
+        (1...4).map { Fixture.playlist("j\($0)", "J\($0)", genre: .jazz) } + (1...4).map { Fixture.playlist("r\($0)", "R\($0)", genre: .rock) }
+    }
+
+    func testWidgetSuggestionsWithNoFilterAreTheTopSuggestions() {
+        let picks = store(jazzAndRock()).widgetSuggestions(source: .all, genre: nil, count: 4)
+        XCTAssertEqual(picks.map(\.title), ["J1", "J2", "J3", "J4"])
+    }
+
+    func testFirstHalfOfWidgetSuggestionsFollowsTheGenreFilterAndTheRestGoWider() {
+        let picks = store(jazzAndRock()).widgetSuggestions(source: .all, genre: .rock, count: 4)
+        XCTAssertEqual(picks.map(\.title), ["R1", "R2", "J1", "J2"])
+    }
+
+    func testFirstHalfOfWidgetSuggestionsFollowsTheSourceFilter() {
+        let library = store(jazzAndRock() + [Fixture.station("s24861", "KEXP", genre: .rock), Fixture.station("s1111", "WBGO", genre: .jazz)])
+        let picks = library.widgetSuggestions(source: .tuneIn, genre: nil, count: 4)
+        XCTAssertEqual(picks.map(\.title), ["KEXP", "WBGO", "J1", "J2"])
+    }
+
+    func testWidgetSuggestionsFillUpWhenTheFilterHasFew() {
+        let library = store(jazzAndRock() + [Fixture.playlist("p1", "Pop One", genre: .pop)])
+        let picks = library.widgetSuggestions(source: .all, genre: .pop, count: 4)
+        XCTAssertEqual(picks.map(\.title), ["Pop One", "J1", "J2", "J3"])
+    }
+
+    func testWidgetSuggestionsNeverComeFromAHiddenGenreOrSource() {
+        let library = store(jazzAndRock() + [Fixture.station("s24861", "KEXP", genre: .rock)])
+        let visible = library.enabledOnly(disabled: ["TuneIn"], disabledGenres: [.jazz])
+        let picks = visible.widgetSuggestions(source: .all, genre: nil, count: 4)
+        XCTAssertEqual(picks.map(\.title), ["R1", "R2", "R3", "R4"])
+        // Even with the filter left on a genre that has since been hidden.
+        XCTAssertEqual(visible.widgetSuggestions(source: .all, genre: .jazz, count: 4).map(\.title), ["R1", "R2", "R3", "R4"])
+    }
+
+    func testWidgetSuggestionsAreSavedForTheWidgetOnlyWhenTheyChange() {
+        let suite = "LibraryStoreTests.widgetSuggestions"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let list = [WidgetSuggestion(uri: "x-sonosapi-stream:s1?sid=254", title: "KEXP", service: "TuneIn", art: URL(string: "https://example.com/a.png"))]
+        XCTAssertTrue(WidgetSuggestions.save(list, to: defaults))
+        XCTAssertFalse(WidgetSuggestions.save(list, to: defaults), "the same list again isn't a change")
+        XCTAssertEqual(WidgetSuggestions.load(from: defaults), list)
+        XCTAssertTrue(WidgetSuggestions.save([], to: defaults))
+        XCTAssertTrue(WidgetSuggestions.load(from: defaults).isEmpty)
+    }
+
     // MARK: Filters and favorites
 
     func testSourceFilter() {

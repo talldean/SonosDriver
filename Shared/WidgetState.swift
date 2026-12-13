@@ -15,6 +15,14 @@ struct WidgetRoom: Codable, Identifiable, Equatable {
     var id: String { host }
 }
 
+/// A suggested Channel as the widget draws it: the app's suggestion plus its downloaded cover.
+struct WidgetSuggestionTile: Identifiable {
+    var uri: String
+    var title: String
+    var image: UIImage?
+    var id: String { uri }
+}
+
 struct WidgetNowPlaying {
     var host = ""            // the group coordinator the buttons talk to
     var room = ""
@@ -30,6 +38,7 @@ struct WidgetNowPlaying {
     var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
     var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
     var others: [WidgetRoom] = []   // the other rooms; filled only for the Large and Extra Large widgets
+    var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; shown instead of the rooms
 
     var isRepeating: Bool { PlayMode.repeats(playMode) }
     var isShuffling: Bool { PlayMode.shuffles(playMode) }
@@ -97,6 +106,12 @@ enum WidgetCache {
         var canSkipForward: Bool?   // 1.98; missing in what older builds saved
         var sleepEndsAt: Date?      // 2.10
         var others: [WidgetRoom]?   // 2.27
+        var suggestions: [StoredTile]?   // 2.29
+    }
+
+    private struct StoredTile: Codable {
+        var uri, title: String
+        var art: Data?
     }
 
     /// The widget extension's own UserDefaults; tests swap in a scratch suite.
@@ -108,7 +123,10 @@ enum WidgetCache {
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
                             artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
                             canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt,
-                            others: np.others.isEmpty ? nil : np.others)
+                            others: np.others.isEmpty ? nil : np.others,
+                            suggestions: np.suggestions.isEmpty ? nil : np.suggestions.map {
+                                StoredTile(uri: $0.uri, title: $0.title, art: $0.image?.jpegData(compressionQuality: 0.8))
+                            })
         defaults.set(try? JSONEncoder().encode(stored), forKey: "widgetCache." + np.host)
     }
 
@@ -122,6 +140,9 @@ enum WidgetCache {
         np.canSkipForward = s.canSkipForward ?? s.isQueue
         np.sleepEndsAt = s.sleepEndsAt
         np.others = s.others ?? []
+        np.suggestions = (s.suggestions ?? []).map {
+            WidgetSuggestionTile(uri: $0.uri, title: $0.title, image: $0.art.flatMap(UIImage.init(data:)))
+        }
         return (np, s.heldUntil)
     }
 

@@ -58,6 +58,34 @@ enum PlaybackActionHandler {
     static func run(_ action: PlaybackAction) async {
         await perform?(action)
     }
+
+    /// Plays one of the app's Channels by its link: a suggestion tapped on a widget (2.29).
+    static var playChannel: (@MainActor (String) async -> Void)?
+
+    static func play(_ uri: String) async {
+        await playChannel?(uri)
+    }
+}
+
+/// A suggested Channel on the Large or Extra Large widget. Runs in the app, like the Next and
+/// Previous Channel buttons, because only the app has the library.
+struct PlayChannelIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Play a Suggested Channel"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Channel")
+    var uri: String
+
+    init() {}
+
+    init(uri: String) {
+        self.uri = uri
+    }
+
+    func perform() async throws -> some IntentResult {
+        await PlaybackActionHandler.play(uri)
+        return .result()
+    }
 }
 
 /// Every button on the Live Activity runs this intent with its action.

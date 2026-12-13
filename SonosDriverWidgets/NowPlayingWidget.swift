@@ -59,7 +59,13 @@ enum WidgetSonos {
         defaults.set(choices.filter(\.isPlaying).map(\.id), forKey: "widgetLastPlaying")
         var np = await nowPlaying(host: chosen.host, room: chosen.coord, artSide: big ? 360 : 120)
         np.room = chosen.name
-        if big {
+        // Suggestions from the app, when the two can share (App Groups); they take the rooms' place.
+        let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.count)) : []
+        for pick in picks {
+            np.suggestions.append(WidgetSuggestionTile(uri: pick.uri, title: pick.title,
+                                                       image: await artwork(pick.art?.absoluteString, host: chosen.host, side: 160)))
+        }
+        if big, picks.isEmpty {
             // Up to four other rooms, playing ones first: name, what's on, and whether it's playing.
             let rest = groups.indices.filter { $0 != index }.sorted { playing[$0] && !playing[$1] }.prefix(4)
             for i in rest {
@@ -257,7 +263,7 @@ private struct NowPlayingWidgetView: View {
                 }
                 controls
             }
-            if !state.others.isEmpty { otherRooms(upTo: 3) }
+            if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 3) }
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
@@ -281,7 +287,7 @@ private struct NowPlayingWidgetView: View {
                     volumeRow
                     controls
                 }
-                if !state.others.isEmpty { otherRooms(upTo: 4) }
+                if !state.suggestions.isEmpty { suggestionsRow } else if !state.others.isEmpty { otherRooms(upTo: 4) }
                 Spacer(minLength: 0)
             }
         }
@@ -316,6 +322,38 @@ private struct NowPlayingWidgetView: View {
                 SleepIndicator(endsAt: state.sleepEndsAt, showsTime: false)
             } else if state.isQueue, !state.host.isEmpty {
                 repeatButton
+            }
+        }
+    }
+
+    /// Four Channels the app suggests; a tap plays one in the app's current room (Dean, 2.29).
+    private var suggestionsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Suggested Listens")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.55))
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(state.suggestions) { tile in
+                    Button(intent: PlayChannelIntent(uri: tile.uri)) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Group {
+                                if let image = tile.image {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                } else {
+                                    Color.white.opacity(0.15)
+                                        .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
+                                }
+                            }
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text(tile.title)
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }

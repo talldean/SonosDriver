@@ -501,6 +501,30 @@ final class AppModel: ObservableObject {
         LibraryStore.genreOrder = Genre.ranked(by: library.playsByGenre)
         LibraryStore.sourceOrder = SourceFilter.ranked(by: library.playsBySource)
         objectWillChange.send()
+        syncWidgetSuggestions()
+    }
+
+    // MARK: Widget suggestions
+
+    /// Leaves the current suggestions where the Large and Extra Large widgets look for them
+    /// (2.29): on launch, when the app comes forward or goes to the background, and when the
+    /// genre or Source filter changes. Artists and shut-down services are left out, since a
+    /// tap on those can't play.
+    func syncWidgetSuggestions() {
+        guard !AppInfo.isRunningTests else { return }
+        let filters = currentFilters
+        let picks = visibleLibrary.widgetSuggestions(source: filters.source, genre: filters.genre, count: WidgetSuggestions.count + 2)
+            .filter { !$0.isArtist && !$0.isDiscontinued }
+            .prefix(WidgetSuggestions.count)
+            .map { WidgetSuggestion(uri: $0.uri, title: $0.title, service: $0.service, art: $0.artURL) }
+        if WidgetSuggestions.save(Array(picks)) { WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget") }
+    }
+
+    /// A suggestion tapped on a widget: plays it in the room the app is on.
+    func playSuggestion(uri: String) async {
+        if connection != .connected || selectedGroup == nil { await connect() }
+        guard let listen = library.listen(uri) else { return }
+        play(listen, from: .widget)
     }
 
     // MARK: Pictures for channels saved without one
@@ -718,7 +742,9 @@ final class AppModel: ObservableObject {
 
     /// Genre chosen with the home screen chips (nil = All). Lives here so the
     /// now-playing bar's favorite buttons can follow the same filter.
-    @Published var genreFilter: Genre?
+    @Published var genreFilter: Genre? {
+        didSet { syncWidgetSuggestions() }   // the widgets' first half follows the filters
+    }
 
     /// The Source and genre filters at a moment in time.
     struct PlayContext: Equatable {
