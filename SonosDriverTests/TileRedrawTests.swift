@@ -15,6 +15,7 @@ final class TileRedrawTests: SandboxedTestCase {
         let channels = (0..<20).map { Fixture.playlist("tile\($0)", "Tile \($0)", genre: .jazz, favorite: true) }
         for channel in channels { model.library.upsert(channel) }
 
+        let atStart = ListenTile.drawCount
         let host = UIHostingController(rootView: ContentView().environmentObject(model))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
@@ -26,7 +27,6 @@ final class TileRedrawTests: SandboxedTestCase {
             model.nowPlaying = NowPlaying()
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
-        let atStart = ListenTile.drawCount
         host.view.layoutIfNeeded()
         settle()
         let firstShow = ListenTile.drawCount - atStart
