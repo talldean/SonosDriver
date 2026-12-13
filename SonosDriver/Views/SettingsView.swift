@@ -37,11 +37,6 @@ struct SettingsView: View {
     @AppStorage(GroupPresets.maxJoinVolumeKey, store: AppGroup.defaults) private var maxJoinVolume = GroupPresets.defaultMaxJoinVolume
     @AppStorage(GroupPresets.maxVolumeKey, store: AppGroup.defaults) private var maxVolume = GroupPresets.defaultMaxVolume
     @ObservedObject private var sync = ICloudSync.shared
-    @State private var exportingBackup = false
-    @State private var backupDocument: BackupDocument?
-    @State private var backupName = ""
-    @State private var importingBackup = false
-    @State private var backupResult: String?
 
     /// Everything in the Diagnostics section as plain text, to paste into a chat.
     private var diagnosticsText: String {
@@ -199,37 +194,10 @@ struct SettingsView: View {
                     if sync.isOn && !sync.status.isEmpty {
                         Text(sync.status).font(.footnote).foregroundStyle(.secondary)
                     }
-                    // A one-off copy you keep yourself, as before; secondary to sync.
-                    Button("Back Up to Files", systemImage: "square.and.arrow.up.on.square") {
-                        if let backup = model.makeBackup() {
-                            backupDocument = backup.0
-                            backupName = backup.1
-                            exportingBackup = true
-                        }
-                    }
-                    .accentRowButton()
-                    Button("Restore From Backup", systemImage: "square.and.arrow.down.on.square") {
-                        importingBackup = true
-                    }
-                    .accentRowButton()
-                    if let backupResult {
-                        Text(backupResult).font(.footnote).foregroundStyle(.secondary)
-                    }
                 } header: {
-                    Text("iCloud and Backup")
+                    Text("iCloud")
                 } footer: {
                     Text(Messages.text(.syncFooter))
-                }
-                .fileExporter(isPresented: $exportingBackup, document: backupDocument,
-                              contentType: .json, defaultFilename: backupName) { result in
-                    if case .success = result { backupResult = "Backup saved." }
-                    if case .failure(let error) = result { backupResult = "Couldn't save: \(error.localizedDescription)" }
-                }
-                .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
-                    switch result {
-                    case .success(let url): backupResult = model.restoreBackup(from: url)
-                    case .failure(let error): backupResult = "Couldn't open: \(error.localizedDescription)"
-                    }
                 }
 
                 // Clear and reload, near the bottom (Dean, 1.41).

@@ -158,8 +158,6 @@ Sync and backup via iCloud
 [sync.footer]
 Keeps your Channels, genres, play history, listening log, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Each Sonos system has its own file. Turning it on adds to what's here; turning it off keeps everything on this device.
 
-Back Up to Files saves a one-off copy you keep yourself. Restoring adds to what's here; nothing is deleted.
-
 [sync.lastSynced]
 Last synced {time} from {device}
 
@@ -171,6 +169,10 @@ iCloud Drive isn't available. Turn it on in the Settings app under your name ›
 
 [sync.failed]
 Couldn't sync: {error}
+
+# iCloud has no room left. Shown under the switch until there's space again.
+[sync.full]
+Your iCloud storage is full, so changes aren't reaching your other devices. Everything is still saved on this device, and it will catch up by itself once there's space.
 
 # ---- Buttons -----------------------------------------------------------------
 

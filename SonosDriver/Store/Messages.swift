@@ -24,7 +24,7 @@ enum Messages {
         case openSonosApp = "button.openSonosApp", cancel = "button.cancel", ok = "button.ok"
         case notNow = "button.notNow", remove = "button.remove", keep = "button.keep"
         case syncToggle = "sync.toggle", syncFooter = "sync.footer", syncLastSynced = "sync.lastSynced"
-        case syncDownloading = "sync.downloading", syncUnavailable = "sync.unavailable", syncFailed = "sync.failed"
+        case syncDownloading = "sync.downloading", syncUnavailable = "sync.unavailable", syncFailed = "sync.failed", syncFull = "sync.full"
         case reportProblem = "button.reportProblem", reportSubject = "report.subject", reportBody = "report.body"
         case reportNoMailTitle = "report.noMail.title", reportNoMailBody = "report.noMail.body"
     }

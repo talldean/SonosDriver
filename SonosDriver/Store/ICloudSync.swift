@@ -19,7 +19,8 @@ final class ICloudSync: ObservableObject {
 
     static let enabledKey = "iCloudSyncOn"
 
-    @Published var isOn: Bool = UserDefaults.standard.bool(forKey: ICloudSync.enabledKey) {
+    /// On unless you turn it off (Dean, 2.33): backing up shouldn't need setting up.
+    @Published var isOn: Bool = UserDefaults.standard.object(forKey: ICloudSync.enabledKey) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(isOn, forKey: Self.enabledKey)
             if isOn { startWatching(); requestSync() } else { stopWatching(); status = "" }
@@ -103,21 +104,24 @@ final class ICloudSync: ObservableObject {
             status = Messages.text(.syncDownloading)
         case .failed(let message):
             status = Messages.text(.syncFailed, error: message)
-        case .synced(let merged, let wrote):
+        case .synced(let merged, let wrote, let iCloudFull):
             let dataChanged = merged.library != mine.library
                 || merged.playLog != mine.playLog || merged.weatherLog != mine.weatherLog
             let settingsChanged = SyncedSettings.apply(merged.settings)
             if dataChanged || settingsChanged { apply(merged, settingsChanged) }
             if wrote { lastWrite = merged.savedAt }
-            status = Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
+            status = iCloudFull ? Messages.text(.syncFull)
+                : Messages.text(.syncLastSynced, time: Self.time(merged.savedAt), device: merged.savedBy)
         }
     }
 
     enum Outcome {
         case unavailable, downloading
         case failed(String)
-        /// The merged data; wrote is true when this device saved it back to iCloud.
-        case synced(SyncFile, wrote: Bool)
+        /// The merged data; wrote is true when this device saved it back to iCloud. iCloudFull
+        /// is true when iCloud has refused to upload the file for lack of space: it's saved on
+        /// this device, but other devices won't see it until there's room.
+        case synced(SyncFile, wrote: Bool, iCloudFull: Bool)
     }
 
     /// Reads iCloud's copy, merges ours in, and writes the result back if it differs.
@@ -150,13 +154,13 @@ final class ICloudSync: ObservableObject {
 
             let merged = remote.map { SyncFile.merge(mine, $0) } ?? mine
             if let remote, merged.sameContent(as: remote) {
-                return .synced(remote, wrote: false)
+                return .synced(remote, wrote: false, iCloudFull: isOverQuota(file))
             }
             var out = merged
             out.savedAt = Date()
             out.savedBy = mine.savedBy
             try write(out, to: file)
-            return .synced(out, wrote: true)
+            return .synced(out, wrote: true, iCloudFull: isOverQuota(file))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -166,6 +170,13 @@ final class ICloudSync: ObservableObject {
 
     // iCloud Drive › Sonos Driver is the app's iCloud folder; Info.plist NSUbiquitousContainers
     // names it "Sonos Driver" in the Files app. No container when iCloud Drive is off or not entitled.
+
+    /// True when iCloud says it couldn't upload the file because the account is out of space.
+    /// iCloud reports this a little after a save, so it shows from the next sync on.
+    nonisolated private static func isOverQuota(_ file: URL) -> Bool {
+        guard let error = try? file.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey]).ubiquitousItemUploadingError else { return false }
+        return error.domain == NSCocoaErrorDomain && error.code == NSUbiquitousFileNotUploadedDueToQuotaError
+    }
 
     nonisolated private static func isCloudOnly(_ file: URL) -> Bool {
         guard let values = try? file.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
