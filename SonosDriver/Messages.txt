@@ -219,3 +219,17 @@ Remove From SonosDriver
 
 [button.keep]
 Keep It
+
+# ---- Siri and Shortcuts: what Siri says back ------------------------------------------------------
+
+[siri.playing]
+Playing {channel} on {room}.
+
+[siri.noSpeakers]
+I couldn't find your Sonos speakers. Check that you're on your home Wi‑Fi.
+
+[siri.notFound]
+I couldn't find that in your Channels.
+
+[siri.speakerGone]
+I couldn't find {room}.

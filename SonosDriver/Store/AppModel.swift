@@ -43,6 +43,7 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(for: .seconds(2))   // a burst of changes is sent once
             guard !Task.isCancelled else { return }
             self?.syncWidgetSuggestions()
+            self?.updateSiriNames()   // and Siri hears new genres and favorites (2.99)
         }
     }
 
@@ -307,6 +308,7 @@ final class AppModel: ObservableObject {
         }
         groups = found
         lastKnownHost = host
+        if !AppInfo.isRunningTests { updateSiriNames() }   // speaker names for Siri (2.99)
         if selectedRoomName.isEmpty || selectedGroup?.members.contains(where: { $0.name == selectedRoomName }) != true {
             selectedRoomName = found.first?.coordinator.name ?? ""
         }
@@ -1805,7 +1807,10 @@ final class AppModel: ObservableObject {
     var selectedGroupName: String? { selectedGroup.map(name(of:)) }
 
     @Published var presets: [GroupPreset] = GroupPresets.all {
-        didSet { ICloudSync.shared.requestSync() }
+        didSet {
+            ICloudSync.shared.requestSync()
+            if !AppInfo.isRunningTests { updateSiriNames() }   // Siri hears preset names too (2.99)
+        }
     }
 
     /// Saves the selected group's rooms as a preset, with each room's volume right now.
@@ -1843,42 +1848,45 @@ final class AppModel: ObservableObject {
     /// Each room goes back to the volume saved with the preset (never above Max volume); a
     /// preset saved without volumes leaves them alone, apart from the usual joining cap.
     func applyPreset(_ preset: GroupPreset) {
+        Task { await applyPresetNow(preset) }
+    }
+
+    /// The same, finishing once the speakers are regrouped (Siri waits on it before playing, 2.99).
+    func applyPresetNow(_ preset: GroupPreset) async {
         noteOwnRegroup()
-        Task {
-            await refreshGroups()
-            let players = allPlayers
-            func player(_ name: String) -> SonosPlayer? { players.first { $0.name == name } }
-            let current = groups.map { group in [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name } }
-            let playing = nowPlaying.isPlaying ? groups.firstIndex { $0.id == selectedGroup?.id } : nil
-            guard let plan = GroupPresets.plan(rooms: preset.rooms, groups: current, playing: playing) else { return }
-            // Volumes first, so a loud speaker is already turned down when it joins.
-            for p in players {
-                if let volume = preset.volume(for: p.name) { try? await SonosController.setPlayerVolume(p, volume) }
-            }
-            do {
-                for step in plan.steps {
-                    switch step {
-                    case .join(let room, let leader):
-                        guard let p = player(room), let l = player(leader) else { continue }
-                        try await SonosController.join(p, to: l)
-                        if preset.volume(for: room) == nil { await capJoinVolume(p) }
-                    case .handOff(let from, let to):
-                        guard let f = player(from), let t = player(to) else { continue }
-                        try? await Task.sleep(for: .milliseconds(600))   // let a just-joined leader settle
-                        try await SonosController.handOff(from: f, to: t)
-                        try? await Task.sleep(for: .milliseconds(800))
-                    case .ungroup(let room):
-                        guard let p = player(room) else { continue }
-                        try await SonosController.ungroup(p)
-                        try? await Task.sleep(for: .milliseconds(300))
-                    }
-                }
-                selectedRoomName = plan.leader
-                try? await Task.sleep(for: .milliseconds(800))
-                await refreshGroups()
-                await refreshNowPlaying()
-            } catch { report(error) }
+        await refreshGroups()
+        let players = allPlayers
+        func player(_ name: String) -> SonosPlayer? { players.first { $0.name == name } }
+        let current = groups.map { group in [group.coordinator.name] + group.members.map(\.name).filter { $0 != group.coordinator.name } }
+        let playing = nowPlaying.isPlaying ? groups.firstIndex { $0.id == selectedGroup?.id } : nil
+        guard let plan = GroupPresets.plan(rooms: preset.rooms, groups: current, playing: playing) else { return }
+        // Volumes first, so a loud speaker is already turned down when it joins.
+        for p in players {
+            if let volume = preset.volume(for: p.name) { try? await SonosController.setPlayerVolume(p, volume) }
         }
+        do {
+            for step in plan.steps {
+                switch step {
+                case .join(let room, let leader):
+                    guard let p = player(room), let l = player(leader) else { continue }
+                    try await SonosController.join(p, to: l)
+                    if preset.volume(for: room) == nil { await capJoinVolume(p) }
+                case .handOff(let from, let to):
+                    guard let f = player(from), let t = player(to) else { continue }
+                    try? await Task.sleep(for: .milliseconds(600))   // let a just-joined leader settle
+                    try await SonosController.handOff(from: f, to: t)
+                    try? await Task.sleep(for: .milliseconds(800))
+                case .ungroup(let room):
+                    guard let p = player(room) else { continue }
+                    try await SonosController.ungroup(p)
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
+            selectedRoomName = plan.leader
+            try? await Task.sleep(for: .milliseconds(800))
+            await refreshGroups()
+            await refreshNowPlaying()
+        } catch { report(error) }
     }
 
     /// Takes `old`, a group's primary speaker, out of its group and makes `heir` the primary, so
@@ -1978,7 +1986,7 @@ final class AppModel: ObservableObject {
 
     /// A control that failed after a tap: the banner if the speakers didn't answer, otherwise a
     /// plain‑English alert. The technical details go to Diagnostics.
-    private func report(_ error: Error) {
+    func report(_ error: Error) {
         if Self.isCancellation(error) { return }   // replaced by a newer tap; nothing went wrong
         lastErrorDetail = SonosProblems.detail(error)
         if SonosProblems.isUnreachable(error), let group = selectedGroup {
