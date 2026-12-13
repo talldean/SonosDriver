@@ -60,12 +60,23 @@ enum WidgetSonos {
         var np = await nowPlaying(host: chosen.host, room: chosen.coord, artSide: big ? 360 : 120)
         np.room = chosen.name
         // Suggestions from the app, when the two can share (App Groups); they take the rooms' place.
-        let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.count)) : []
-        for pick in picks {
-            np.suggestions.append(WidgetSuggestionTile(uri: pick.uri, title: pick.title,
-                                                       image: await artwork(pick.art?.absoluteString, host: chosen.host, side: 160)))
+        // Every big widget loads the wide widget's full set (2.44): they share one saved copy per
+        // speaker, so a shorter list from one would blank the other's grid after a button press.
+        let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.wideCount)) : []
+        let covers = await withTaskGroup(of: (Int, UIImage?).self) { group -> [Int: UIImage] in
+            for (index, pick) in picks.enumerated() {
+                group.addTask { (index, await artwork(pick.art?.absoluteString, host: chosen.host, side: 140)) }
+            }
+            var found: [Int: UIImage] = [:]
+            for await (index, image) in group { found[index] = image }
+            return found
         }
-        if big, picks.isEmpty {
+        for (index, pick) in picks.enumerated() {
+            np.suggestions.append(WidgetSuggestionTile(uri: pick.uri, title: pick.title, image: covers[index]))
+        }
+        // The other rooms stand in where there aren't suggestions to show (none at all, or too
+        // few for the wide widget's right side).
+        if big, picks.count <= WidgetSuggestions.count {
             // Up to four other rooms, playing ones first: name, what's on, and whether it's playing.
             let rest = groups.indices.filter { $0 != index }.sorted { playing[$0] && !playing[$1] }.prefix(4)
             for i in rest {
@@ -218,28 +229,112 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
 
 struct NowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "NowPlayingWidget", intent: NowPlayingWidgetConfiguration.self,
+        AppIntentConfiguration(kind: WidgetKinds.nowPlaying, intent: NowPlayingWidgetConfiguration.self,
                                provider: NowPlayingProvider()) { entry in
             NowPlayingWidgetView(state: entry.state)
                 .containerBackground(for: .widget) { Color.black.opacity(0.85) }
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
         }
         .configurationDisplayName("Now Playing")
-        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume. The larger sizes add your other rooms.")
+        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume. The larger sizes add Suggested Listens or your other rooms.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+    }
+}
+
+/// A second Extra Large widget (Dean, 2.44): the Large widget's layout on the left half, and
+/// more suggestions on the right.
+struct NowPlayingWideWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: WidgetKinds.nowPlayingWide, intent: NowPlayingWidgetConfiguration.self,
+                               provider: NowPlayingProvider()) { entry in
+            NowPlayingWidgetView(state: entry.state, wide: true)
+                .containerBackground(for: .widget) { Color.black.opacity(0.85) }
+                .widgetURL(NowPlayingLiveActivity.openAppURL)
+        }
+        .configurationDisplayName("Now Playing and Suggestions")
+        .description("What's playing on Sonos with its controls, beside a larger set of Suggested Listens to start with a tap.")
+        .supportedFamilies([.systemExtraLarge])
     }
 }
 
 private struct NowPlayingWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let state: WidgetNowPlaying
+    /// The second Extra Large widget (2.44).
+    var wide = false
 
     var body: some View {
-        switch family {
-        case .systemLarge: large
-        case .systemExtraLarge: extraLarge
-        default: compact
+        if wide {
+            wideLayout
+        } else {
+            switch family {
+            case .systemLarge: large
+            case .systemExtraLarge: extraLarge
+            default: compact
+            }
         }
+    }
+
+    // MARK: Extra Large with more suggestions (2.44)
+
+    private var wideLayout: some View {
+        HStack(alignment: .top, spacing: 18) {
+            large.frame(maxWidth: .infinity, alignment: .leading)
+            moreSuggestions.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// The right half: the suggestions after the first row's four, in rows of four. The other
+    /// rooms stand in until the app has handed over enough.
+    @ViewBuilder
+    private var moreSuggestions: some View {
+        let more = Array(state.suggestions.dropFirst(WidgetSuggestions.count).prefix(WidgetSuggestions.moreCount))
+        if more.isEmpty {
+            if !state.others.isEmpty { otherRooms(upTo: 4) }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("More Suggested Listens")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(0..<4, id: \.self) { column in
+                            let index = row * 4 + column
+                            if index < more.count {
+                                suggestionTile(more[index])
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity)   // keeps the columns lined up
+                            }
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+        }
+    }
+
+    /// A suggested Channel: its cover with the name under it. A tap plays it in the app's current room.
+    private func suggestionTile(_ tile: WidgetSuggestionTile) -> some View {
+        Button(intent: PlayChannelIntent(uri: tile.uri)) {
+            VStack(alignment: .leading, spacing: 3) {
+                Group {
+                    if let image = tile.image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Color.white.opacity(0.15)
+                            .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
+                    }
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                Text(tile.title)
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Large and Extra Large (2.27)
@@ -333,26 +428,8 @@ private struct NowPlayingWidgetView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.55))
             HStack(alignment: .top, spacing: 10) {
-                ForEach(state.suggestions) { tile in
-                    Button(intent: PlayChannelIntent(uri: tile.uri)) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Group {
-                                if let image = tile.image {
-                                    Image(uiImage: image).resizable().scaledToFill()
-                                } else {
-                                    Color.white.opacity(0.15)
-                                        .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.7)))
-                                }
-                            }
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(tile.title)
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
+                ForEach(Array(state.suggestions.prefix(WidgetSuggestions.count))) { tile in
+                    suggestionTile(tile)
                 }
             }
         }

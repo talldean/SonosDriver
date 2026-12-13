@@ -6,5 +6,6 @@ struct SonosDriverWidgetsBundle: WidgetBundle {
     var body: some Widget {
         NowPlayingLiveActivity()
         NowPlayingWidget()
+        NowPlayingWideWidget()
     }
 }

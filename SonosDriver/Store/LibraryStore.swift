@@ -605,7 +605,9 @@ struct LibraryStore {
 
     /// What you tend to play at this time of day and day of week, weighted toward recent habits.
     /// Leaves out the first three items in Recent, so nothing shows up twice on screen.
-    func suggested(now: Date = Date(), genre: Genre? = nil) -> [Listen] {
+    /// - limit: how many at most. fill: top up with favorites until there are that many (the wide
+    ///   widget wants a full grid); otherwise the top-up only happens when history gives fewer than four.
+    func suggested(now: Date = Date(), genre: Genre? = nil, limit: Int = 8, fill: Bool = false) -> [Listen] {
         let cal = Calendar.current
         let nowMinutes = Double(cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now))
         let isWeekend = cal.isDateInWeekend(now)
@@ -632,13 +634,13 @@ struct LibraryStore {
             .map { ($0, score($0)) }
             .filter { $0.1 > 0.05 }
             .sorted { $0.1 > $1.1 }
-            .prefix(8)
+            .prefix(limit)
             .map(\.0)
         // Not enough history: top up with favorites (then anything) in this genre.
-        if scored.count >= 4 { return scored }
+        if scored.count >= (fill ? limit : 4) { return scored }
         let extras = pool.sorted { ($0.isFavorite ? 0 : 1, $0.title) < ($1.isFavorite ? 0 : 1, $1.title) }
             .filter { l in !inRecent.contains(l.uri) && !scored.contains { $0.uri == l.uri } }
-        return Array((scored + extras).prefix(8))
+        return Array((scored + extras).prefix(limit))
     }
 
     /// Suggestions for the Large and Extra Large widgets (Dean, 2.29). Call it on the visible
@@ -647,9 +649,11 @@ struct LibraryStore {
     /// rest go wider (you may have forgotten the filter is on). With no filter they're simply
     /// the top suggestions.
     func widgetSuggestions(source: SourceFilter, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
-        let wide = suggested(now: now)
+        // More than the usual eight (the wide widget, 2.44): ask for that many and fill the list.
+        let limit = max(8, count), fill = count > 8
+        let wide = suggested(now: now, limit: limit, fill: fill)
         guard source != .all || genre != nil else { return Array(wide.prefix(count)) }
-        let narrow = filtered(by: source).filtered(by: genre).suggested(now: now, genre: genre)
+        let narrow = filtered(by: source).filtered(by: genre).suggested(now: now, genre: genre, limit: limit, fill: fill)
         var picks = Array(narrow.prefix((count + 1) / 2))
         // The wider half; then, if that still leaves gaps, more from inside the filter.
         for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {

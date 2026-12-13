@@ -14,8 +14,12 @@ struct WidgetSuggestion: Codable, Identifiable, Equatable {
 }
 
 enum WidgetSuggestions {
-    /// How many the widgets show: one row of four.
+    /// How many the Large and Extra Large widgets show: one row of four.
     static let count = 4
+    /// The wide Extra Large widget (2.44) shows that row plus three more rows of four.
+    static let moreCount = 12
+    /// How many the app hands over, enough for the widest widget.
+    static let wideCount = count + moreCount
 
     /// Each Sonos system has its own list (see Household).
     static var key: String { Household.key("widgetSuggestions") }

@@ -411,6 +411,27 @@ final class LibraryStoreTests: SandboxedTestCase {
         XCTAssertEqual(picks.map(\.title), ["Pop One", "J1", "J2", "J3"])
     }
 
+    func testTheWideWidgetGetsSixteenWithTheFirstHalfFollowingTheFilter() {
+        // 2.44: the second Extra Large widget shows 16. Same rule: the first half follow the filter.
+        let listens = (1...12).map { Fixture.playlist("j\($0)", "J\($0)", genre: .jazz) }
+            + (1...12).map { Fixture.playlist("r\($0)", "R\($0)", genre: .rock) }
+        let picks = store(listens).widgetSuggestions(source: .all, genre: .rock, count: WidgetSuggestions.wideCount)
+        XCTAssertEqual(picks.count, 16)
+        XCTAssertEqual(Set(picks.map(\.uri)).count, 16, "no Channel twice")
+        XCTAssertTrue(picks.prefix(8).allSatisfy { $0.title.hasPrefix("R") }, "the first half is Rock")
+        XCTAssertTrue(picks.suffix(8).contains { $0.title.hasPrefix("J") }, "the rest go wider")
+    }
+
+    func testTheWideWidgetGetsWhatThereIsWhenTheLibraryIsSmall() {
+        let picks = store(jazzAndRock()).widgetSuggestions(source: .all, genre: nil, count: WidgetSuggestions.wideCount)
+        XCTAssertEqual(picks.count, 8)
+    }
+
+    func testTheHomeScreenStillSuggestsEightAtMost() {
+        let listens = (1...12).map { Fixture.playlist("j\($0)", "J\($0)", genre: .jazz) }
+        XCTAssertEqual(store(listens).suggested().count, 8)
+    }
+
     func testWidgetSuggestionsNeverComeFromAHiddenGenreOrSource() {
         let library = store(jazzAndRock() + [Fixture.station("s24861", "KEXP", genre: .rock)])
         let visible = library.enabledOnly(disabled: ["TuneIn"], disabledGenres: [.jazz])

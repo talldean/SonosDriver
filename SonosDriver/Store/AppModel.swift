@@ -520,11 +520,11 @@ final class AppModel: ObservableObject {
     func syncWidgetSuggestions() {
         guard !AppInfo.isRunningTests else { return }
         let filters = currentFilters
-        let picks = visibleLibrary.widgetSuggestions(source: filters.source, genre: filters.genre, count: WidgetSuggestions.count + 2)
+        let picks = visibleLibrary.widgetSuggestions(source: filters.source, genre: filters.genre, count: WidgetSuggestions.wideCount + 2)
             .filter { !$0.isArtist && !$0.isDiscontinued }
-            .prefix(WidgetSuggestions.count)
+            .prefix(WidgetSuggestions.wideCount)
             .map { WidgetSuggestion(uri: $0.uri, title: $0.title, service: $0.service, art: $0.artURL) }
-        if WidgetSuggestions.save(Array(picks)) { WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget") }
+        if WidgetSuggestions.save(Array(picks)) { WidgetKinds.reloadNowPlaying() }
     }
 
     /// A suggestion tapped on a widget: plays it in the room the app is on.
@@ -579,7 +579,7 @@ final class AppModel: ObservableObject {
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
         if widgetKey != lastWidgetKey {
             lastWidgetKey = widgetKey
-            WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget")
+            WidgetKinds.reloadNowPlaying()
         }
         guard !np.title.isEmpty || np.isPlaying else { return }
         let state = NowPlayingAttributes.ContentState(
@@ -1033,7 +1033,7 @@ final class AppModel: ObservableObject {
         didSet {
             // The widget and the Lock Screen show the timer too (2.10).
             guard sleepEndsAt != oldValue, !AppInfo.isRunningTests else { return }
-            WidgetCenter.shared.reloadTimelines(ofKind: "NowPlayingWidget")
+            WidgetKinds.reloadNowPlaying()
             Task { await syncLiveActivity() }
         }
     }
