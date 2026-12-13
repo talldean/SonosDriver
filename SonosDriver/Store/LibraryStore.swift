@@ -231,11 +231,15 @@ struct LibraryStore {
     }
 
     /// A URI without the account-specific parts of its query: "x-rincon-cpcontainer:1004004cABC|284".
+    /// Remembered by link (LinkCache).
     static func identity(of uri: String) -> String {
+        if let known = LinkCache.identity(for: uri) { return known }
         var base = uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? uri
         // "track%3a123" and "track%3A123" and "track:123" are the same thing.
         base = base.removingPercentEncoding ?? base
-        return base + "|" + (queryValue("sid", in: uri) ?? "")
+        let identity = base + "|" + (queryValue("sid", in: uri) ?? "")
+        LinkCache.setIdentity(identity, for: uri)
+        return identity
     }
 
     /// Adds or updates a listen. Keeps history and favorite flag if it already exists.

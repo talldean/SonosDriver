@@ -189,6 +189,56 @@ struct Listen: Codable, Identifiable, Hashable {
     }
 }
 
+/// Remembers what was worked out from a link: its TuneIn guide ID and its identity. Both come
+/// from the link's text alone, so an answer never goes stale. Finding the playing Channel asks
+/// for them for every Channel in the library, on every poll and every redraw (2.74).
+enum LinkCache {
+    private static let lock = NSLock()
+    private static var guideIDs: [String: String?] = [:]
+    private static var identities: [String: String] = [:]
+    private static var computed = 0
+    /// Far more links than a library holds; past this it starts over rather than grow without end.
+    private static let limit = 5000
+
+    /// nil: not worked out yet. Otherwise the ID found, which may itself be nil (not a TuneIn link).
+    static func guideID(for uri: String) -> String?? {
+        lock.lock(); defer { lock.unlock() }
+        return guideIDs[uri]
+    }
+
+    static func setGuideID(_ id: String?, for uri: String) {
+        lock.lock(); defer { lock.unlock() }
+        if guideIDs.count >= limit { guideIDs.removeAll() }
+        guideIDs.updateValue(id, forKey: uri)
+        computed += 1
+    }
+
+    static func identity(for uri: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return identities[uri]
+    }
+
+    static func setIdentity(_ identity: String, for uri: String) {
+        lock.lock(); defer { lock.unlock() }
+        if identities.count >= limit { identities.removeAll() }
+        identities[uri] = identity
+    }
+
+    /// How many guide IDs have been worked out rather than remembered. For tests.
+    static var guideIDComputations: Int {
+        lock.lock(); defer { lock.unlock() }
+        return computed
+    }
+
+    /// For tests.
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        guideIDs.removeAll()
+        identities.removeAll()
+        computed = 0
+    }
+}
+
 enum TuneIn {
     /// Builds a playable TuneIn station from its guide ID (e.g. "s24861").
     /// Uses classic TuneIn (sid 254), which plays anonymously. Tested on Dean's speakers:
@@ -209,9 +259,13 @@ enum TuneIn {
 
     /// The TuneIn guide ID in a station URI, e.g. "s24861". The speaker rewrites station URIs
     /// (to a Sonos Radio form), so we compare stations by this ID rather than by the whole URI.
+    /// Remembered by link (LinkCache): the app asks this for every Channel on every poll.
     static func guideID(in uri: String) -> String? {
-        guard let r = uri.range(of: #"(?<=stream:|%3a|:)s\d{3,}"#, options: .regularExpression) else { return nil }
-        return String(uri[r])
+        if let known = LinkCache.guideID(for: uri) { return known }
+        var id: String?
+        if let r = uri.range(of: #"(?<=stream:|%3a|:)s\d{3,}"#, options: .regularExpression) { id = String(uri[r]) }
+        LinkCache.setGuideID(id, for: uri)
+        return id
     }
 
     /// Your TuneIn Pro account on Sonos ("TuneIn (New)", service 333). Playing through it avoids

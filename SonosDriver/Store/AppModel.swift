@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     @Published var nowPlaying = NowPlaying()
     @Published var library = LibraryStore() {
         didSet {
+            libraryVersion &+= 1              // the playing Channel is worked out afresh (2.74)
             ICloudSync.shared.requestSync()   // any Channel, genre or play change
             scheduleWidgetSync()              // and the widgets' suggestions follow the library (2.53)
         }
@@ -678,7 +679,8 @@ final class AppModel: ObservableObject {
     /// app is in the foreground (iOS only allows starting one from there).
     func syncLiveActivity() async {
         let np = nowPlaying
-        await syncLockScreenWake()
+        let subtitle = nowPlayingSubtitle   // worked out once for both uses below
+        await syncLockScreenWake(subtitle: subtitle)
         if Self.isHeld(liveActivityHeldUntil, now: Date()) { return }   // a just-pressed button is still showing
         // The Home Screen widget reads the speakers itself; nudge it when what's playing changes.
         let widgetKey = [np.title, np.artist, np.sourceURI, np.playMode, np.isPlaying ? "1" : "0"].joined(separator: "|")
@@ -689,7 +691,7 @@ final class AppModel: ObservableObject {
         guard !np.title.isEmpty || np.isPlaying else { return }
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Nothing playing" : np.title,
-            source: nowPlayingSubtitle,
+            source: subtitle,
             room: selectedGroupName ?? "",
             isPlaying: np.isPlaying,
             canSkipTracks: canSkipTracks,
@@ -708,12 +710,12 @@ final class AppModel: ObservableObject {
 
     /// Lock Screen Turn-On Time (2.36): keeps the next turn-on scheduled. The controller comes up
     /// paused, showing the last thing known here; pressing a button brings it up to date.
-    func syncLockScreenWake() async {
+    func syncLockScreenWake(subtitle: String? = nil) async {
         guard !AppInfo.isRunningTests else { return }
         let np = nowPlaying
         let state = NowPlayingAttributes.ContentState(
             title: np.title.isEmpty ? "Sonos Driver" : np.title,
-            source: nowPlayingSubtitle,
+            source: subtitle ?? nowPlayingSubtitle,
             room: selectedGroupName ?? "",
             isPlaying: false,
             canSkipTracks: canSkipTracks,
@@ -915,9 +917,9 @@ final class AppModel: ObservableObject {
     /// match to any channel (a rewritten URI, a queue), falls back to the channel the app
     /// last started, so stepping carries on from there instead of jumping to the start.
     private func currentIndex(in favorites: [Listen]) -> Int? {
-        if let index = favorites.firstIndex(where: isCurrent) { return index }
-        let recognized = library.listens.contains(where: isCurrent)
-        guard !recognized, let last = lastStartedListen else { return nil }
+        // Favorites come from the library, so when no Channel in it is playing, none of them is.
+        if currentLibraryChannel != nil { return favorites.firstIndex(where: isCurrent) }
+        guard let last = lastStartedListen else { return nil }
         return favorites.firstIndex { $0.uri == last.uri }
     }
 
@@ -943,7 +945,7 @@ final class AppModel: ObservableObject {
     /// this room (remembered across restarts and room switches).
     var nowPlayingChannel: String? {
         guard !nowPlaying.isStation, !nowPlaying.sourceURI.isEmpty else { return nil }
-        if let listen = library.listens.first(where: isCurrent), listen.kind != .station { return listen.title }
+        if let listen = currentLibraryChannel, listen.kind != .station { return listen.title }
         guard nowPlaying.isQueue, let room = selectedGroup?.coordinator.name else { return nil }
         return ChannelMemory.channel(inRoom: room, trackURI: nowPlaying.trackURI)
     }
@@ -951,7 +953,7 @@ final class AppModel: ObservableObject {
     /// The music service playing now, such as "YouTube Music" or "TuneIn Radio". Empty when unknown.
     var nowPlayingSource: String {
         guard !nowPlaying.sourceURI.isEmpty else { return "" }
-        var service = library.listens.first(where: isCurrent)?.service
+        var service = currentLibraryChannel?.service
             ?? Listen.service(uri: nowPlaying.sourceURI, metadata: "", hint: "")
         // A playlist plays from the queue, which names no service (for example after the app
         // restarts, when it no longer knows what it started). The current track still does.
@@ -1009,6 +1011,33 @@ final class AppModel: ObservableObject {
 
     func nextFavorite() { stepFavorite(by: 1) }
     func previousFavorite() { stepFavorite(by: -1) }
+
+    /// What decides which Channel is playing. While none of it changes, the answer can't either.
+    private struct CurrentKey: Equatable {
+        var source: String
+        var started: String?
+        var library: Int
+        var aliases: Int
+    }
+    private var libraryVersion = 0
+    private var aliasesVersion = 0
+    private var currentMemo: (key: CurrentKey, channel: Listen?)?
+    /// How many times the library was searched for the playing Channel. For tests.
+    private(set) var currentChannelSearches = 0
+
+    /// The first Channel in the library that is what the room is playing, or nil. Worked out once
+    /// per change (2.74): the screens, the Lock Screen and Next/Previous all ask this on every
+    /// redraw and every poll, and each ask used to walk the whole library. Not published, so
+    /// remembering the answer while a screen draws is safe.
+    private var currentLibraryChannel: Listen? {
+        let key = CurrentKey(source: nowPlaying.sourceURI, started: lastStartedListen?.uri,
+                             library: libraryVersion, aliases: aliasesVersion)
+        if let memo = currentMemo, memo.key == key { return memo.channel }
+        currentChannelSearches += 1
+        let channel = library.listens.first(where: isCurrent)
+        currentMemo = (key, channel)
+        return channel
+    }
 
     /// Whether this is what the room is playing. Stations compare by TuneIn ID because the
     /// speaker rewrites station URIs after they start.
@@ -1394,7 +1423,10 @@ final class AppModel: ObservableObject {
     private var pendingBind: (listen: Listen, previousURI: String)?
     private var lastStartedListen: Listen?
     private var sourceAliases: [String: String] = UserDefaults.standard.dictionary(forKey: Household.key("sourceAliases")) as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(sourceAliases, forKey: Household.key("sourceAliases")) }
+        didSet {
+            aliasesVersion &+= 1
+            UserDefaults.standard.set(sourceAliases, forKey: Household.key("sourceAliases"))
+        }
     }
 
     private func bindPendingSource(_ np: NowPlaying) {
