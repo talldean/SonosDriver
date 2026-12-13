@@ -27,8 +27,10 @@ final class TileRedrawTests: SandboxedTestCase {
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
         host.view.layoutIfNeeded()
+        let atStart = ListenTile.drawCount
         settle()
-        XCTAssertGreaterThan(ListenTile.drawCount, 0, "the home screen shows tiles")
+        let firstShow = ListenTile.drawCount - atStart
+        XCTAssertGreaterThan(firstShow, 0, "the home screen shows tiles")
 
         let before = ListenTile.drawCount
         model.nowPlaying.title = "A Song"
@@ -43,6 +45,8 @@ final class TileRedrawTests: SandboxedTestCase {
         model.library.toggleFavorite(channels[3])
         settle()
         let redrawn = ListenTile.drawCount - afterRooms
+        // The three numbers, for Principal (2.83): find "TILE COUNTS" in the test log.
+        print("TILE COUNTS first show: \(firstShow), after playing and rooms changed: \(afterRooms - before), after one unfavorite: \(redrawn)")
         XCTAssertLessThan(redrawn, 10, "unfavoriting one Channel redrew \(redrawn) tiles")
     }
 }
