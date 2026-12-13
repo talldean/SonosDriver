@@ -32,6 +32,7 @@ struct SettingsView: View {
     @State private var confirmReload = false
     @State private var confirmSonosReload = false
     @State private var confirmClearHistory = false
+    @State private var confirmResetApp = false
     @State private var reloading = false
     @State private var reloadResult: String?
 
@@ -346,6 +347,14 @@ struct SettingsView: View {
                 } header: {
                     foldHeader("Diagnostics", isOpen: $diagnosticsOpen)
                 }
+
+                #if DEBUG   // developer builds only, like Preview Error Screens (Dean, 2.37)
+                Section {
+                    Button("Reset App", role: .destructive) { confirmResetApp = true }
+                } footer: {
+                    Text("Developer builds only.")
+                }
+                #endif
             }
             .task {
                 // Came from the home screen's "hidden" line: open those sections and show them.
@@ -382,6 +391,12 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This clears Recent and all play counts.\n\nThat data is used to put things you listen to more closer to the top, so Suggestions may get worse, and Genres will return to a default order.\n\nIt also erases the listening log and the weather log.\n\nThis applies to every Sonos system this phone has used.\n\nYour favorite channels and their genres will be kept.")
+        }
+        .alert("Reset App?", isPresented: $confirmResetApp) {
+            Button("Reset App", role: .destructive) { Task { await AppReset.resetAndClose() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This erases everything Sonos Driver has saved on this device, as if it had just been installed: favorite channels, history, logs, presets and every setting.\n\nYour iCloud copy isn't touched. If iCloud is available, the app reads it again the next time it opens.\n\nThe app will close. Open it again to start fresh.")
         }
         .alert("Favorites", isPresented: Binding(
             get: { reloadResult != nil },
