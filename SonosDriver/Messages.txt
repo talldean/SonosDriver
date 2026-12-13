@@ -156,7 +156,7 @@ No mail app on this iPhone could open the report. Set up an email account, then 
 Sync and backup via iCloud
 
 [sync.footer]
-Keeps your Channels, genres, play history, listening log, presets and settings in iCloud Drive › Sonos Driver, and in step on your other iPhones and iPads. Each Sonos system has its own file. Turning it on adds to what's here; turning it off keeps everything on this device.
+Keeps all of your settings and suggestions in iCloud, so that favorites, genres, history and presets stay the same across multiple devices.
 
 [sync.lastSynced]
 Last synced {time} from {device}
