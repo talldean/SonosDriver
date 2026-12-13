@@ -268,20 +268,33 @@ enum TuneIn {
         return id
     }
 
-    /// Your TuneIn Pro account on Sonos ("TuneIn (New)", service 333). Playing through it avoids
-    /// TuneIn's ads. Values come from your speakers (Dec 7 test) and are re-learned from any
-    /// TuneIn (New) favorite you import.
-    static var proAccountSerial: String {
-        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) ?? "26" }
+    /// This Sonos system's TuneIn account ("TuneIn (New)", service 333), learned from any
+    /// TuneIn (New) favorite it imports. Playing through it avoids TuneIn's ads. Nil when the
+    /// system has shown no such account (2.76): then stations play through free TuneIn and
+    /// nothing is said about reauthorizing.
+    static var proAccountSerial: String? {
+        get { UserDefaults.standard.string(forKey: Household.key("tuneInProSN")) }
         set { UserDefaults.standard.set(newValue, forKey: Household.key("tuneInProSN")) }
+    }
+
+    /// Before 2.76 every system was assumed to have the account seen on the first system this
+    /// app ran on (serial 26, Dec 7 test). An install from before then keeps that for its first
+    /// system, once, so it doesn't lose ad-free TuneIn; a new install assumes nothing.
+    static func keepEarlierProAccount(hadLibrary: Bool) {
+        let decided = "tuneInProDecided"
+        guard !UserDefaults.standard.bool(forKey: decided) else { return }
+        UserDefaults.standard.set(true, forKey: decided)
+        if hadLibrary, UserDefaults.standard.string(forKey: "tuneInProSN") == nil {
+            UserDefaults.standard.set("26", forKey: "tuneInProSN")
+        }
     }
 
     /// The same station, addressed through your TuneIn Pro account instead of anonymous TuneIn.
     static func proVersion(of listen: Listen) -> Listen? {
-        guard listen.kind == .station, let id = guideID(in: listen.uri),
+        guard listen.kind == .station, let id = guideID(in: listen.uri), let serial = proAccountSerial,
               listen.uri.hasPrefix("x-sonosapi-stream:") else { return nil }
         var pro = listen
-        pro.uri = "x-sonosapi-stream:\(id)?sid=333&flags=8224&sn=\(proAccountSerial)"
+        pro.uri = "x-sonosapi-stream:\(id)?sid=333&flags=8224&sn=\(serial)"
         pro.metadata = listen.metadata.replacingOccurrences(
             of: #"SA_RINCON\d+_[^<]*"#, with: "SA_RINCON85255_X_#Svc85255-0-Token", options: .regularExpression)
         return pro

@@ -38,6 +38,10 @@ struct LibraryStore {
     private(set) static var writeCount = 0
 
     init() {
+        // Only the first system's library says whether this install is from before 2.76.
+        if !AppInfo.isRunningTests, Household.isPrimary {
+            TuneIn.keepEarlierProAccount(hadLibrary: FileManager.default.fileExists(atPath: Self.fileURL.path))
+        }
         if let data = try? Data(contentsOf: Self.fileURL),
            let decoded = try? JSONDecoder().decode([Listen].self, from: data) {
             listens = decoded

@@ -328,6 +328,9 @@ struct SonosController {
                     lastTuneInRoute = "Anonymous TuneIn (Pro refused: \(error.localizedDescription))"
                     tuneInProRefused = true
                 }
+            } else if TuneIn.guideID(in: listen.uri) != nil {
+                lastTuneInRoute = "Anonymous TuneIn (no TuneIn account seen on this system)"
+                tuneInProRefused = false
             }
             // Stations play directly.
             try await client.call(.avTransport, "SetAVTransportURI", [
