@@ -915,6 +915,58 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Alarms
+
+    /// The system's alarms as last read (the Alarms screen reads them each time it opens).
+    @Published private(set) var alarms: [SonosAlarm] = []
+
+    /// Any speaker can list and change the system's alarms.
+    private var alarmHost: String? { selectedGroup?.coordinator.host ?? allPlayers.first?.host }
+
+    func refreshAlarms() async throws {
+        guard let host = alarmHost else { throw SonosError.noSpeakers }
+        alarms = try await SonosController.alarms(via: host)
+    }
+
+    func saveAlarm(_ alarm: SonosAlarm) async throws {
+        guard let host = alarmHost else { throw SonosError.noSpeakers }
+        try await SonosController.save(alarm, via: host)
+        try await refreshAlarms()
+    }
+
+    func deleteAlarm(_ alarm: SonosAlarm) async throws {
+        guard let host = alarmHost else { throw SonosError.noSpeakers }
+        try await SonosController.delete(alarm, via: host)
+        try await refreshAlarms()
+    }
+
+    /// A fresh alarm: 7:00 every day in the room on screen, at a gentle volume, playing what's
+    /// on now if that's one of your Channels (else Sonos's chime, until one is picked).
+    func newAlarm() -> SonosAlarm {
+        var alarm = SonosAlarm()
+        alarm.roomUUID = selectedGroup?.coordinator.id ?? allPlayers.first?.id ?? ""
+        alarm.volume = GroupPresets.limited(20)
+        if let listen = currentLibraryListen(for: nowPlaying.sourceURI) ?? lastStartedListen, !listen.playsDirectly {
+            alarm.programURI = listen.uri
+            alarm.programMetaData = listen.metadata
+        }
+        return alarm
+    }
+
+    /// What an alarm plays, in words: your Channel's name, else what the Sonos app saved with it.
+    func channelTitle(of alarm: SonosAlarm) -> String {
+        if alarm.isChime { return "Sonos Chime" }
+        if let listen = library.listen(alarm.programURI) { return listen.title }
+        let title = DIDLParser.parse(alarm.programMetaData).first?.title ?? ""
+        return title.isEmpty ? "Music from Sonos" : title
+    }
+
+    /// Where an alarm plays: "Bedroom", or "Bedroom + grouped" when it takes its group along.
+    func speakersText(of alarm: SonosAlarm) -> String {
+        let room = groups.flatMap(\.members).first { $0.id == alarm.roomUUID }?.name ?? "Unknown speaker"
+        return alarm.includeLinkedZones ? room + " + grouped" : room
+    }
+
     // MARK: Sleep timer
 
     /// When the room's sleep timer runs out; nil when none is set. The timer is the speaker's

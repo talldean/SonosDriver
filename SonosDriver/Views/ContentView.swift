@@ -4,6 +4,7 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @State private var showRooms = false
     @State private var showSettings = false
+    @State private var showAlarms = false
 
     var body: some View {
         NavigationStack {
@@ -52,7 +53,7 @@ struct ContentView: View {
             .navigationTitle(model.connection == .connected ? "" : "Sonos")
             .navigationBarTitleDisplayMode(model.connection == .connected ? .inline : .large)
             .toolbar {
-                // Three groups (Dean, 2.21): Speaker and Sonos on the left, then Settings alone,
+                // Three groups (Dean, 2.22): Speaker and Sonos on the left, then Alarms and Settings,
                 // then Search and Add (those two, and the gap before them, come from HomeView).
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showRooms = true } label: {
@@ -62,7 +63,11 @@ struct ContentView: View {
                     Button { model.openSonosApp() } label: { SonosAppGlyph() }
                         .accessibilityLabel("Open Sonos App")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showAlarms = true } label: {
+                        Label("Alarms", systemImage: "alarm")
+                    }
+                    .disabled(model.connection != .connected)
                     Button { showSettings = true } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
@@ -71,6 +76,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showRooms) { RoomsView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showAlarms) { AlarmsView() }
         .alert(Messages.text(.tuneInTitle), isPresented: $model.showTuneInReauthorize) {
             Button(Messages.text(.openSonosApp)) { model.openSonosApp() }
             Button(Messages.text(.notNow), role: .cancel) {}

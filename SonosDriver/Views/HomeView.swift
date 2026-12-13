@@ -43,9 +43,9 @@ struct HomeView: View {
             if isLandscape {
                 ToolbarItem(placement: .principal) { compactRoomButton }
             }
-            // Top bar groups (Dean, 2.21): Speaker and Sonos on the left, Settings alone (both in
-            // ContentView), then Search and Add. The gap sets Settings apart from these two; it
-            // needs iOS 26, and before that the three simply stay in one row.
+            // Top bar groups (Dean, 2.22): Speaker and Sonos on the left, Alarms and Settings (both
+            // in ContentView), then Search and Add. The gap sets those apart from these two; it
+            // needs iOS 26, and before that the four simply stay in one row.
             if #available(iOS 26.0, *) {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
