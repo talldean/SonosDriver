@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage("settingsOpen.diagnostics") private var diagnosticsOpen = false
     @AppStorage("settingsOpen.volume") private var volumeOpen = false
     @AppStorage("settingsOpen.privacy") private var privacyOpen = false
+    @AppStorage("settingsOpen.iCloud") private var iCloudOpen = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system
     @AppStorage(LockScreenWake.onKey) private var lockScreenWakeOn = false
@@ -222,15 +223,20 @@ struct SettingsView: View {
                     .onChange(of: lockScreenWakeMinutes) { Task { await model.syncLockScreenWake() } }
                 }
 
+                // Foldable (Dean, 2.57). The footer folds away with the rows.
                 Section {
-                    Toggle(Messages.text(.syncToggle), isOn: $sync.isOn)
-                    if sync.isOn && !sync.status.isEmpty {
-                        Text(sync.status).font(.footnote).foregroundStyle(.secondary)
+                    if iCloudOpen {
+                        Toggle(Messages.text(.syncToggle), isOn: $sync.isOn)
+                        if sync.isOn && !sync.status.isEmpty {
+                            Text(sync.status).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 } header: {
-                    Text("iCloud")
+                    foldHeader("iCloud", isOpen: $iCloudOpen)
                 } footer: {
-                    Text(Messages.text(.syncFooter))
+                    if iCloudOpen {
+                        Text(Messages.text(.syncFooter))
+                    }
                 }
 
                 // Clear and reload, near the bottom (Dean, 1.41). Folded under "Privacy and Data" (Dean, 2.56).
