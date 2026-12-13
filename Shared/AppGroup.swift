@@ -1,8 +1,9 @@
 import Foundation
 
-/// Storage the app and the widget share. With a paid developer team both targets carry the
-/// App Group entitlement, so this suite is one store they both read. Without the entitlement
-/// (free Personal Team) iOS still hands back a working suite, just private to each process.
+/// Storage the app and the widget share. Since 2.30 both targets carry the App Group
+/// entitlement (Config/*.entitlements, paid developer team), so this suite is one store they
+/// both read. Before that iOS handed each of them a private suite of the same name; the app's
+/// is carried over once (see adoptPrivateCopy).
 enum AppGroup {
     static let id = "group.com.talldean.SonosDriver"
 
@@ -20,9 +21,33 @@ enum AppGroup {
             return UserDefaults(suiteName: scratch) ?? .standard
         }
         let group = UserDefaults(suiteName: id) ?? .standard
+        adoptPrivateCopy(into: group)   // first, so these win over the older values below
         migrate(from: .standard, to: group)
         return group
     }()
+
+    /// Where iOS kept this suite while it was private to the app: a file named after the group
+    /// in the app's own Preferences folder. The widget never had one worth keeping.
+    static var privateCopyURL: URL? {
+        FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Preferences/\(id).plist")
+    }
+
+    static let adoptedKey = "appGroup.adoptedPrivateCopy"
+
+    /// The first launch with the entitlement finds the shared store empty. This copies in what
+    /// the app had saved privately (presets with their volumes, the volume caps, which Sonos
+    /// system is which), once, and never over something already there. The old file is only
+    /// read, never changed, so it stays as a fallback. Does nothing in the widget (no such
+    /// file) and nothing while the store is still the private one (everything is there already).
+    static func adoptPrivateCopy(into group: UserDefaults, from file: URL? = privateCopyURL) {
+        guard !group.bool(forKey: adoptedKey), let file,
+              let old = NSDictionary(contentsOf: file) as? [String: Any], !old.isEmpty else { return }
+        for (key, value) in old where group.object(forKey: key) == nil {
+            group.set(value, forKey: key)
+        }
+        group.set(true, forKey: adoptedKey)
+    }
 
     /// Copies each shared key that the group store doesn't have yet. Never overwrites.
     static func migrate(from old: UserDefaults, to group: UserDefaults) {
