@@ -153,6 +153,19 @@ struct NextChannelIntent: AppIntent {
     }
 }
 
+/// "Stop Sonos Driver" (Dean, 3.05): pauses the room that's playing (the same room the skips use).
+struct StopMusicIntent: AppIntent {
+    static var title: LocalizedStringResource = "Stop Sonos"
+    static var description = IntentDescription("Pauses the music in the room that's playing.")
+    static var openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await AppModel.shared.siriStop()
+        return .result(dialog: "\(outcome)")
+    }
+}
+
 struct SonosDriverShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -164,6 +177,15 @@ struct SonosDriverShortcuts: AppShortcutsProvider {
                 "Play music on \(\.$place) with \(.applicationName)",
                 "Play \(.applicationName) on \(\.$place)",
                 "Play \(.applicationName)",
+                // Dean typed "using Sonos Driver, play jazz on the bedroom speaker" (3.04).
+                "Play \(\.$music) using \(.applicationName)",
+                "Use \(.applicationName) to play \(\.$music)",
+                "Using \(.applicationName) play \(\.$music)",
+                "Play music in \(\.$place) with \(.applicationName)",
+                "Play music on \(\.$place) using \(.applicationName)",
+                "Use \(.applicationName) to play music on \(\.$place)",
+                "Using \(.applicationName) play music on \(\.$place)",
+                "Play \(.applicationName) in \(\.$place)",
             ],
             shortTitle: "Play on Sonos",
             systemImageName: "hifispeaker.2.fill"
@@ -225,6 +247,37 @@ struct SonosDriverShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Next Channel",
             systemImageName: "forward.end.fill"
+        )
+        AppShortcut(
+            intent: StopMusicIntent(),
+            phrases: [
+                "Stop \(.applicationName)",
+                "Stop the music on \(.applicationName)",
+                "Stop the music in \(.applicationName)",
+                "Stop the music with \(.applicationName)",
+                "Stop the speakers on \(.applicationName)",
+                "Stop the speakers in \(.applicationName)",
+                "Stop the speakers with \(.applicationName)",
+                "Stop Sonos with \(.applicationName)",
+                "Pause \(.applicationName)",
+                "Pause the music on \(.applicationName)",
+                "Pause the music in \(.applicationName)",
+                "Pause the music with \(.applicationName)",
+                "Pause the speakers on \(.applicationName)",
+                "Pause the speakers in \(.applicationName)",
+                "Pause the speakers with \(.applicationName)",
+                "Pause Sonos with \(.applicationName)",
+                "Turn off \(.applicationName)",
+                "Turn off the music on \(.applicationName)",
+                "Turn off the music in \(.applicationName)",
+                "Turn off the music with \(.applicationName)",
+                "Turn off the speakers on \(.applicationName)",
+                "Turn off the speakers in \(.applicationName)",
+                "Turn off the speakers with \(.applicationName)",
+                "Turn off Sonos with \(.applicationName)",
+            ],
+            shortTitle: "Stop Sonos",
+            systemImageName: "pause.fill"
         )
     }
 }
