@@ -80,7 +80,7 @@ private struct TitleBlock: View {
     }
 }
 
-/// Top right: shuffle and repeat (playlists only), and refresh from the speakers now.
+/// Top right: shuffle and repeat (playlists only). Nothing else, so it is empty for stations.
 private struct TopRightButtons: View {
     let state: NowPlayingAttributes.ContentState
 
@@ -104,14 +104,8 @@ private struct TopRightButtons: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button(intent: PlaybackIntent(.refresh)) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 36)
-            }
-            .buttonStyle(.plain)
-            // No open-app icon here (Dean, 2.64; same as the widgets). Tapping the controller
-            // anywhere outside a button still opens the app.
+            // No open-app icon (2.64) and no refresh icon (2.66) here, same as the widgets (Dean).
+            // Tapping the controller anywhere outside a button still opens the app.
         }
     }
 }
