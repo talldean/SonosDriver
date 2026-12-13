@@ -231,8 +231,8 @@ private struct NowPlayingWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
-                    // Shuffle is medium only; the small widget has no room for it.
-                    if state.isQueue, !state.host.isEmpty, family != .systemSmall { shuffleButton }
+                    // Shuffle and repeat on both sizes (small got shuffle in 2.19, to match medium).
+                    if state.isQueue, !state.host.isEmpty { shuffleButton }
                     // While a sleep timer runs, an orange moon takes repeat's place (Dean, 2.14):
                     // nobody changes repeat once they've said they're going to sleep. Stations
                     // have no repeat button, so the moon sits alone in the same corner.
