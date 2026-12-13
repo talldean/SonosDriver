@@ -202,10 +202,12 @@ struct AlarmEditView: View {
                         Image(systemName: "speaker.fill").foregroundStyle(.secondary)
                         Slider(value: Binding(get: { Double(alarm.volume) }, set: { alarm.volume = Int($0.rounded()) }),
                                in: 0...Double(GroupPresets.maxVolume))
-                        Text("\(alarm.volume)")
+                        Text("\(alarm.volume)%")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .frame(width: 28, alignment: .trailing)
+                            .lineLimit(1)
+                            .fixedSize()   // "100%" never wraps or clips
+                            .frame(minWidth: 38, alignment: .trailing)
                     }
                 }
 

@@ -150,10 +150,12 @@ struct NowPlayingBar: View {
                     }
                 )
                 .tint(np.isMuted ? Color.mutedRed : Color.accentColor)
-                Text("\(Int((dragVolume ?? Double(np.volume)).rounded()))")
+                Text("\(Int((dragVolume ?? Double(np.volume)).rounded()))%")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, alignment: .trailing)
+                    .lineLimit(1)
+                    .fixedSize()   // "100%" never wraps or clips
+                    .frame(minWidth: 38, alignment: .trailing)
             }
         }
         // Two text sizes up for the roomy card (never smaller than the phone's own setting).

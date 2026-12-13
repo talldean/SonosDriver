@@ -529,9 +529,11 @@ private struct NowPlayingWidgetView: View {
             Button(intent: WidgetControlIntent(.volumeUp, host: state.host)) {
                 Image(systemName: "plus").frame(width: 22, height: 22)
             }
-            Text("\(state.volume)")
+            Text("\(state.volume)%")
                 .font(.caption.monospacedDigit())
-                .frame(width: 24, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()   // "100%" never wraps or clips
+                .frame(minWidth: 34, alignment: .trailing)
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))

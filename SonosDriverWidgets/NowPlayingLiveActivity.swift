@@ -163,9 +163,11 @@ private struct VolumeRow: View {
             Button(intent: PlaybackIntent(.volumeUp)) {
                 Image(systemName: "plus").frame(width: 24, height: 24)
             }
-            Text("\(state.volume)")
+            Text("\(state.volume)%")
                 .font(.caption.monospacedDigit())
-                .frame(width: 26, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()   // "100%" never wraps or clips
+                .frame(minWidth: 36, alignment: .trailing)
             SleepIndicator(endsAt: state.sleepEndsAt)
         }
         .buttonStyle(.plain)
