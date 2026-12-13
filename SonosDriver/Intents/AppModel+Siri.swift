@@ -38,7 +38,7 @@ extension AppModel {
 
         guard let listen = siriListen(for: music) else { return Messages.text(.siriNotFound) }
 
-        guard let where_ = SpeakerChoice.parts(place) else { return Messages.text(.siriSpeakerGone, room: place) }
+        guard let where_ = SpeakerChoice.parts(place) else { return Messages.text(.siriNotFound) }
         let target: SonosGroup
         let spokenPlace: String
         if where_.kind == "preset" {

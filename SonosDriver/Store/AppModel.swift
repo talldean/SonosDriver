@@ -1430,8 +1430,7 @@ final class AppModel: ObservableObject {
         nowPlaying.station = ""
         nowPlaying.albumArtURL = listen.artURL
         nowPlaying.state = .transitioning
-        playTask?.cancel()   // a second tap replaces the first, so their retries don't mix
-        playAttempt?.cancel()
+        playTask?.cancel()   // a second tap replaces the first, so their retries don't mix (its handler cancels its attempt)
         playGeneration += 1
         let generation = playGeneration
         // The speaker's part on its own, so Siri can wait for just that (2.99), not for the
