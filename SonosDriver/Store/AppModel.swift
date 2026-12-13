@@ -352,7 +352,17 @@ final class AppModel: ObservableObject {
 
     private func followTheMusic(_ found: [SonosGroup]) async {
         guard found.count > 1 else { startRoomNote = "One group only"; return }
-        let playing = await withTaskGroup(of: String?.self) { tasks -> [String] in
+        let playing = await playingRooms(found)
+        let current = selectedGroup?.coordinator.name
+        let room = Self.startRoom(playing: playing, current: current)
+        startRoomNote = "Playing: \(playing.isEmpty ? "none" : playing.sorted().joined(separator: ", ")). Was on \(current ?? "none"). "
+            + (room.map { "Switched to \($0)." } ?? "Stayed.")
+        if let room { selectRoom(named: room) }
+    }
+
+    /// The leaders of the groups that are really playing, asked all at once.
+    func playingRooms(_ found: [SonosGroup]) async -> [String] {
+        await withTaskGroup(of: String?.self) { tasks -> [String] in
             for group in found {
                 let host = group.coordinator.host, name = group.coordinator.name
                 tasks.addTask {
@@ -367,11 +377,6 @@ final class AppModel: ObservableObject {
             for await name in tasks { if let name { names.append(name) } }
             return names
         }
-        let current = selectedGroup?.coordinator.name
-        let room = Self.startRoom(playing: playing, current: current)
-        startRoomNote = "Playing: \(playing.isEmpty ? "none" : playing.sorted().joined(separator: ", ")). Was on \(current ?? "none"). "
-            + (room.map { "Switched to \($0)." } ?? "Stayed.")
-        if let room { selectRoom(named: room) }
     }
 
     /// Whether a group counts as playing music for the start-up pick.

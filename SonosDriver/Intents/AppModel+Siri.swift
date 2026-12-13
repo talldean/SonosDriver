@@ -81,17 +81,19 @@ extension AppModel {
         return Messages.text(.siriPlaying, room: spokenPlace, channel: listen.title)
     }
 
-    /// "Skip to the next song": the next track in the room the app is on. When there's no next
-    /// track to go to (a radio station, nothing playing, or the speaker refuses), it goes to the
-    /// next Channel instead (Dean, 3.00).
+    /// "Skip to the next song": the next track in the room that's playing. When there's no next
+    /// track to go to (a station that doesn't allow skips, a single track, nothing playing, or the
+    /// speaker refuses), it goes to the next Channel instead (Dean, 3.01). Pandora skips a song.
     func siriNextTrack() async -> String {
         guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
         let room = group.coordinator.name
-        guard !nowPlaying.title.isEmpty, !nowPlaying.isStation else { return await siriNextChannel() }
+        guard !nowPlaying.title.isEmpty, canSkipForward else { return await nextChannel(on: group) }
         do {
             try await SonosController.next(group)
         } catch {
-            return await siriNextChannel()
+            // A speaker that didn't answer can't play a Channel either.
+            if SonosProblems.isUnreachable(error) { return Messages.text(.siriNoSpeakers) }
+            return await nextChannel(on: group)
         }
         try? await Task.sleep(for: .milliseconds(400))
         await refreshNowPlaying()
@@ -101,16 +103,29 @@ extension AppModel {
     /// "Skip to the next channel": the next favorite, as the player bar's Next Channel does.
     func siriNextChannel() async -> String {
         guard let group = await siriRoom() else { return Messages.text(.siriNoSpeakers) }
+        return await nextChannel(on: group)
+    }
+
+    private func nextChannel(on group: SonosGroup) async -> String {
         let room = group.coordinator.name
         guard let listen = stepFavorite(by: 1) else { return Messages.text(.siriNoFavorites) }
         guard await waitForPlay() else { return Messages.text(.siriCouldNotPlay, room: room, channel: listen.title) }
         return Messages.text(.siriPlaying, room: room, channel: listen.title)
     }
 
-    /// The room the app is on, with what it's playing read fresh (Siri may have woken the app).
+    /// The room to act on, with what it's playing read fresh (Siri may have woken the app unseen,
+    /// which skips the start-up look for the music). Siri has no room of its own, so the app's own
+    /// rule applies: if the selected room isn't playing and exactly one group is, use that one and
+    /// select it. With none or several playing, the selected room stays.
     private func siriRoom() async -> SonosGroup? {
         if connection != .connected || groups.isEmpty { await connect() }
         guard connection == .connected, selectedGroup != nil else { return nil }
+        if groups.count > 1 {
+            let playing = await playingRooms(groups)
+            if let only = Self.startRoom(playing: playing, current: selectedGroup?.coordinator.name) {
+                selectRoom(named: only)
+            }
+        }
         await refreshNowPlaying()
         return selectedGroup
     }
