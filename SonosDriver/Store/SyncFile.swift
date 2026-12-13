@@ -58,6 +58,21 @@ struct SyncFile: Codable, Equatable {
                         weatherLog: mergeLogs(a.weatherLog ?? [], b.weatherLog ?? [], cleared: library.logsCleared))
     }
 
+    /// This device's data merged with iCloud's copy (nil: there's no file yet).
+    ///
+    /// On a device's first sync with a system (a new install, or after Reset App), what's in
+    /// iCloud is trusted over what's here: a Channel both have keeps iCloud's genre and
+    /// favorite, even though this device only just added its own copy (say, from Sonos
+    /// Favorites). Channels only this device has are still added, and plays are still joined.
+    /// The same rule as for settings (SyncedSettings.local).
+    static func merge(mine: SyncFile, remote: SyncFile?, firstSync: Bool) -> SyncFile {
+        guard let remote else { return mine }
+        guard firstSync else { return merge(mine, remote) }
+        var newcomer = mine
+        newcomer.library.modified = [:]      // counts as oldest
+        return merge(remote, newcomer)       // iCloud's copy also wins a tie, and its order leads
+    }
+
     // MARK: Logs
 
     /// Both devices' listening logs together: finished lines only (a line still playing is
@@ -136,6 +151,9 @@ enum SyncedSettings {
     /// change. Per Sonos system, like the settings themselves.
     static var lastSyncedKey: String { Household.key("iCloudSyncLastSettings") }
 
+    /// True until this device has synced the system in use once (also after Reset App).
+    static var isFirstSync: Bool { UserDefaults.standard.data(forKey: lastSyncedKey) == nil }
+
     /// A setting's value as data, with lists that are really sets put in order (so the same
     /// set always compares equal).
     static func encode(_ object: Any?) -> Data? {
@@ -155,7 +173,7 @@ enum SyncedSettings {
     /// takes the settings your other devices already share (presets are combined instead).
     static func local(now: Date = Date()) -> [String: SyncedSetting] {
         let last = lastSynced
-        let firstTime = UserDefaults.standard.data(forKey: lastSyncedKey) == nil
+        let firstTime = isFirstSync
         var result: [String: SyncedSetting] = [:]
         for (name, key, store) in keys {
             let value = encode(store.object(forKey: key))

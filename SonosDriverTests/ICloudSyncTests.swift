@@ -215,6 +215,57 @@ final class SyncLogTests: XCTestCase {
     }
 }
 
+/// A device's first sync with a system: a new install, or the next launch after Reset App.
+final class SyncFirstTimeTests: XCTestCase {
+    private let day = Fixture.date(2026, 12, 1, 9)
+    private func t(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+
+    private func file(_ listens: [Listen], modified: [String: Date] = [:], removed: [String: Date] = [:], by device: String) -> SyncFile {
+        SyncFile(savedAt: t(10), savedBy: device,
+                 library: SyncSnapshot(listens: listens, modified: modified, removed: removed), settings: [:],
+                 household: "Sonos_home", playLog: [], weatherLog: [])
+    }
+
+    func testAResetDeviceTakesEverythingBackFromICloud() {
+        let jazz = Fixture.playlist("jm", "Jazz Mix", genre: .jazz, favorite: true, plays: [t(1)])
+        let kexp = Fixture.station("s24861", "KEXP", favorite: true)
+        let cloud = file([jazz, kexp], modified: [jazz.id: t(1), kexp.id: t(2)], by: "iPad")
+        let merged = SyncFile.merge(mine: file([], by: "iPhone"), remote: cloud, firstSync: true)
+        XCTAssertEqual(merged.library.listens, [jazz, kexp])
+    }
+
+    func testAFreshCopyOfAChannelDoesntUndoWhatICloudKnows() {
+        let cloudJazz = Fixture.playlist("jm", "Jazz Mix", genre: .jazz, favorite: true, plays: [t(1)])
+        // The reset device just imported the same playlist again from Sonos Favorites: no genre yet, dated now.
+        let fresh = Fixture.playlist("jm", "Jazz Mix", favorite: true)
+        let onlyHere = Fixture.station("s24861", "KEXP")
+        let mine = file([fresh, onlyHere], modified: [fresh.id: t(9), onlyHere.id: t(9)], by: "iPhone")
+        let cloud = file([cloudJazz], modified: [cloudJazz.id: t(1)], by: "iPad")
+
+        let merged = SyncFile.merge(mine: mine, remote: cloud, firstSync: true)
+        XCTAssertEqual(merged.library.listens.first { $0.id == fresh.id }?.genre, .jazz)
+        XCTAssertEqual(merged.library.listens.first { $0.id == fresh.id }?.plays, [t(1)])
+        XCTAssertEqual(merged.library.listens.map(\.title), ["Jazz Mix", "KEXP"], "a Channel only this device has is added")
+
+        // After the first sync the usual rule is back: the newer change wins.
+        let later = SyncFile.merge(mine: mine, remote: cloud, firstSync: false)
+        XCTAssertNil(later.library.listens.first { $0.id == fresh.id }?.genre)
+    }
+
+    func testAChannelRemovedElsewhereStaysRemovedOnAFirstSync() {
+        let jazz = Fixture.playlist("jm", "Jazz Mix")
+        let mine = file([jazz], modified: [jazz.id: Date()], by: "iPhone")
+        let cloud = file([], removed: [jazz.id: Date().addingTimeInterval(-3600)], by: "iPad")
+        XCTAssertTrue(SyncFile.merge(mine: mine, remote: cloud, firstSync: true).library.listens.isEmpty)
+    }
+
+    func testWithNoFileYetTheFirstDeviceKeepsItsOwnDates() {
+        let jazz = Fixture.playlist("jm", "Jazz Mix")
+        let mine = file([jazz], modified: [jazz.id: t(1)], by: "iPhone")
+        XCTAssertEqual(SyncFile.merge(mine: mine, remote: nil, firstSync: true), mine)
+    }
+}
+
 /// The "iCloud Storage Is Full" popup comes up once a day while iCloud stays full.
 final class SyncFullWarningTests: XCTestCase {
     func testWarnsAtOnceThenOnceADay() {

@@ -105,7 +105,10 @@ final class ICloudSync: ObservableObject {
                             library: here.library, settings: SyncedSettings.local(), household: household,
                             playLog: SyncFile.mergeLogs(here.playLog, [], cleared: cleared),
                             weatherLog: SyncFile.mergeLogs(here.weatherLog, [], cleared: cleared))
-        let outcome = await Task.detached(priority: .utility) { Self.exchange(mine, household: household) }.value
+        let firstSync = SyncedSettings.isFirstSync
+        let outcome = await Task.detached(priority: .utility) {
+            Self.exchange(mine, household: household, firstSync: firstSync)
+        }.value
 
         // The app moved to another Sonos system while iCloud was busy: this answer belongs to
         // the old one. Drop it and sync the new system instead.
@@ -141,7 +144,7 @@ final class ICloudSync: ObservableObject {
 
     /// Reads iCloud's copy, merges ours in, and writes the result back if it differs.
     /// Runs on a background thread.
-    nonisolated static func exchange(_ mine: SyncFile, household: String) -> Outcome {
+    nonisolated static func exchange(_ mine: SyncFile, household: String, firstSync: Bool) -> Outcome {
         guard let folder = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
             .appendingPathComponent("Documents") else { return .unavailable }
         let file = folder.appendingPathComponent(SyncFile.fileName(for: household))
@@ -167,7 +170,7 @@ final class ICloudSync: ObservableObject {
             }
             try? NSFileVersion.removeOtherVersionsOfItem(at: file)
 
-            let merged = remote.map { SyncFile.merge(mine, $0) } ?? mine
+            let merged = SyncFile.merge(mine: mine, remote: remote, firstSync: firstSync)
             if let remote, merged.sameContent(as: remote) {
                 return .synced(remote, wrote: false, iCloudFull: isOverQuota(file))
             }
