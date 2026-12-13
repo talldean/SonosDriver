@@ -330,14 +330,6 @@ struct SettingsView: View {
                         }
                         // The listening log (1.95): on this phone only, a year at most.
                         LabeledContent("Listening Log", value: "\(model.playLog.entries.count) plays")
-                        ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
-                            Label("Export Listening Log", systemImage: "square.and.arrow.up")
-                        }
-                        .accentRowButton()
-                        ShareLink(item: WeatherLogFile(log: model.weatherLog), preview: SharePreview("Sonos Driver Weather Log")) {
-                            Label("Export Weather Log", systemImage: "cloud.sun")
-                        }
-                        .accentRowButton()
                         if !lastReportLink.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Last report link").font(.caption).foregroundStyle(.secondary)
@@ -401,6 +393,15 @@ struct SettingsView: View {
                             }
                         } label: {
                             Label("Preview Error Screens", systemImage: "exclamationmark.bubble")
+                        }
+                        .accentRowButton()
+                        // The two log exports, moved here from Diagnostics in 2.69 (Dean).
+                        ShareLink(item: PlayLogFile(log: model.playLog), preview: SharePreview("Sonos Driver Listening Log")) {
+                            Label("Export Listening Log", systemImage: "square.and.arrow.up")
+                        }
+                        .accentRowButton()
+                        ShareLink(item: WeatherLogFile(log: model.weatherLog), preview: SharePreview("Sonos Driver Weather Log")) {
+                            Label("Export Weather Log", systemImage: "cloud.sun")
                         }
                         .accentRowButton()
                         Button("Reset App", role: .destructive) { confirmResetApp = true }
