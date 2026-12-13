@@ -224,10 +224,50 @@ final class AppModel: ObservableObject {
         if selectedRoomName.isEmpty || selectedGroup?.members.contains(where: { $0.name == selectedRoomName }) != true {
             selectedRoomName = found.first?.coordinator.name ?? ""
         }
+        await followTheMusicAtStart(found)
         connection = .connected
         startPolling()
         Task { await lookUpStationsOnTuneIn() }
         return true
+    }
+
+    // MARK: Start on the room that's playing (Dean, 2.49)
+
+    /// Done once per launch, the first time the speakers answer.
+    private var choseStartRoom = false
+
+    /// When the app starts and exactly one group or speaker is playing, the app starts on it.
+    /// With several playing, or none, it stays on the room you used last: there's no telling
+    /// which one you mean. Only when the app is opened on screen; a Lock Screen or widget
+    /// button can also launch it (unseen), and those must keep acting on their own room.
+    private func followTheMusicAtStart(_ found: [SonosGroup]) async {
+        guard !choseStartRoom, !AppInfo.isRunningTests, UIApplication.shared.applicationState != .background else { return }
+        choseStartRoom = true
+        guard found.count > 1 else { return }
+        let playing = await withTaskGroup(of: String?.self) { tasks -> [String] in
+            for group in found {
+                let host = group.coordinator.host, name = group.coordinator.name
+                tasks.addTask {
+                    // PLAYING only: TRANSITIONING can be a stream that's stuck.
+                    let state = (try? await SOAPClient(host: host).call(.avTransport, "GetTransportInfo", [("InstanceID", "0")]))?["CurrentTransportState"]
+                    return state == "PLAYING" ? name : nil
+                }
+            }
+            var names: [String] = []
+            for await name in tasks { if let name { names.append(name) } }
+            return names
+        }
+        if let room = Self.startRoom(playing: playing, current: selectedGroup?.coordinator.name), room != selectedRoomName {
+            selectedRoomName = room
+        }
+    }
+
+    /// The room to switch to at launch: the only one playing, unless the app is on it already.
+    /// - playing: the leading speaker of every group that's playing.
+    /// - current: the leading speaker of the group the app is on.
+    static func startRoom(playing: [String], current: String?) -> String? {
+        guard playing.count == 1, let only = playing.first, only != current else { return nil }
+        return only
     }
 
     /// The app has just found itself on a different Sonos system (a home, then a cabin): load that
