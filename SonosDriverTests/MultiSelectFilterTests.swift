@@ -310,6 +310,7 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
         }
         UserDefaults.standard.set("All", forKey: "sourceFilter")
         UserDefaults.standard.set("All", forKey: "kindFilter")
+        try? FileManager.default.removeItem(at: SandboxedState.libraryURL)   // the first model saved its library
         withModel(everything) { model in
             XCTAssertEqual(model.favoritesInView.count, everything.count, "an older All is still All")
         }
@@ -386,7 +387,10 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
 
     @MainActor
     func testHomeSuggestionsFollowTheCombinedPick() {
-        withModel(everything) { model in
+        // Suggested leaves out the top three Recent Channels, and Jazz Mix and Classical Mix are
+        // both recent, so two more without plays give Suggested something to offer.
+        let more = [playlist("pl73", "Jazz Essentials", .jazz), playlist("pl74", "Piano Classics", .classical)]
+        withModel(everything + more) { model in
             model.genreFilters = [.jazz, .classical]
             let shown = model.homeSections(sources: [.youTubeMusic], kinds: [.playlists], shuffleSeed: nil, now: now)
             XCTAssertFalse(shown.suggested.isEmpty)
@@ -398,7 +402,10 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
     }
 
     func testWidgetSuggestionsStartInsideTheCombinedPick() {
-        let library = store(everything)
+        // Jazz Radio and Kind of Blue are recent, which Suggested leaves out, so two more jazz
+        // stations without plays fill the half inside the pick.
+        let more = [station("s7004", "Jazz FM", .jazz), station("s7005", "Smooth Jazz", .jazz)]
+        let library = store(everything + more)
         let kinds: Set<KindFilter> = [.stations, .albums], genres: Set<Genre> = [.jazz]
         let picks = library.widgetSuggestions(sources: [], kinds: kinds, genres: genres, count: 4, now: now)
         XCTAssertGreaterThanOrEqual(picks.count, 2)
