@@ -68,6 +68,44 @@ final class MixcloudSourceTests: SandboxedTestCase {
         XCTAssertEqual(SourceFilter(rawValue: "Mixcloud"), .mixcloud)
     }
 
+    // MARK: sid 181 and cloudcasts (build 477)
+
+    /// A Mixcloud mix as Sonos saves it: an HLS-static cloudcast link on service 181,
+    /// described only by its artist.
+    private func cloudcast(_ title: String = "Sunday Selections") -> Listen {
+        var listen = Listen(title: title, uri: "x-sonosapi-hls-static:cloudcast%3a%2fsomeone%2fsunday-selections%2f?sid=181&flags=0&sn=7",
+                            metadata: "", artURL: nil, serviceHint: "By Someone")
+        listen.isFavorite = true
+        listen.genre = .electronic
+        return listen
+    }
+
+    func testServiceNumber181IsMixcloudEvenWhenSonosNamesOnlyTheArtist() {
+        XCTAssertEqual(cloudcast().service, "Mixcloud")
+        let container = Listen(title: "Someone's Shows", uri: "x-rincon-cpcontainer:shows123?sid=181&flags=8300&sn=7",
+                               metadata: "", artURL: nil, serviceHint: "By Someone")
+        XCTAssertEqual(container.service, "Mixcloud", "any sid=181 link, not only cloudcasts")
+    }
+
+    func testACloudcastIsASingleTrackUnderAlbums() {
+        let mix = cloudcast()
+        XCTAssertTrue(mix.isSingleTrack)
+        XCTAssertTrue(mix.isSong)
+        XCTAssertNotEqual(mix.kind, .station)
+        XCTAssertEqual(mix.kindFilter, .albums)
+    }
+
+    func testCloudcastsShowUnderAlbumsInTheKindRow() {
+        let library = store([Fixture.station("s1", "Jazz Radio", favorite: true), cloudcast()])
+        let shown = HomeSections.build(library: library, sources: [], kinds: [.albums], genres: [], shuffleSeed: nil,
+                                       now: Fixture.date(2026, 12, 14, 9), disabledSources: [], disabledGenres: [])
+        XCTAssertEqual(shown.kinds, [.all, .stations, .albums])
+        XCTAssertEqual(shown.favorites.flatMap(\.items).map(\.title), ["Sunday Selections"])
+        let mixcloudOnly = HomeSections.build(library: library, sources: [.mixcloud], kinds: [], genres: [], shuffleSeed: nil,
+                                              now: Fixture.date(2026, 12, 14, 9), disabledSources: [], disabledGenres: [])
+        XCTAssertEqual(mixcloudOnly.kinds, [.all, .albums], "so the Kind row hides for Mixcloud alone")
+    }
+
     // MARK: The Source row
 
     private func store(_ listens: [Listen]) -> LibraryStore {
