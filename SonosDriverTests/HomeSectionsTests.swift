@@ -43,7 +43,7 @@ final class HomeSectionsTests: SandboxedTestCase {
         var old = HomeSections()
         old.libraryIsEmpty = library.listens.isEmpty
         old.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
-        old.kinds = [.all] + bySource.kindsWithChannels   // the Kind chips (TODO 18), with no kind picked
+        old.kinds = [.all] + shown.kindsWithChannels   // the Kind chips follow Genre and Source (Dean, Dec 14), with no kind picked
         old.genres = bySource.genres
         old.isEmpty = shown.listens.isEmpty
         if !old.isEmpty {

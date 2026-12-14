@@ -14,9 +14,9 @@ struct HomeSections: Equatable {
     var libraryIsEmpty = true
     /// The Source chips: All first, then each source with Channels.
     var sources: [SourceFilter] = [.all]
-    /// The Kind chips (TODO 18): All, then each kind with Channels in the picked source.
+    /// The Kind chips: All, then each kind with Channels left after the Genre and Source picks.
     var kinds: [KindFilter] = [.all]
-    /// The genre chips for the picked source.
+    /// The genre chips for the picked sources (Kind picks don't narrow them).
     var genres: [Genre] = []
     /// Nothing matches the picked source and genre.
     var isEmpty = true
@@ -42,13 +42,16 @@ struct HomeSections: Equatable {
                       now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
         var sections = HomeSections()
         let visible = library.enabledOnly(disabled: disabledSources, disabledGenres: disabledGenres)
+        // Each row narrows the rows below it, top to bottom (Dean, Dec 14): Genre, then Source,
+        // then Kind. The Genre pills list genres in the picked sources, and the Kind pills list
+        // kinds left after the genre and source picks.
         let bySource = visible.filtered(by: sources)
-        let byKind = bySource.filtered(by: kinds)
-        let shown = byKind.filtered(by: genres)
+        let byGenre = bySource.filtered(by: genres)
+        let shown = byGenre.filtered(by: kinds)
         sections.libraryIsEmpty = library.listens.isEmpty
         sections.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
-        sections.kinds = [.all] + bySource.kindsWithChannels
-        sections.genres = byKind.genres
+        sections.kinds = [.all] + byGenre.kindsWithChannels
+        sections.genres = bySource.genres
         sections.isEmpty = shown.listens.isEmpty
         if !sections.isEmpty {
             sections.suggested = shown.suggested(now: now, genres: genres)
