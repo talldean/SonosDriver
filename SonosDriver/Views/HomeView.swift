@@ -256,14 +256,15 @@ struct HomeView: View {
                     if showsSources || showsKinds || showsGenres {
                         VStack(alignment: .leading, spacing: 8) {
                             header("Filters")
+                            // Genre, then Source, then Kind (Dean, Dec 14).
+                            if showsGenres {
+                                pillRow(sections.genres, title: \.rawValue, picked: genres) { model.genreFilters = $0 }
+                            }
                             if showsSources {
                                 pillRow(Array(visibleSources.dropFirst()), title: \.rawValue, picked: sources) { setSources($0) }
                             }
                             if showsKinds {
                                 pillRow(Array(sections.kinds.dropFirst()), title: \.rawValue, picked: kinds) { setKinds($0) }
-                            }
-                            if showsGenres {
-                                pillRow(sections.genres, title: \.rawValue, picked: genres) { model.genreFilters = $0 }
                             }
                         }
                     }
