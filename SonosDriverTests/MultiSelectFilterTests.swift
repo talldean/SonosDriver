@@ -118,7 +118,8 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
         try? FileManager.default.removeItem(at: SandboxedState.libraryURL)
         var store = LibraryStore()
         XCTAssertTrue(store.listens.isEmpty, "starts empty")
-        for listen in listens { store.upsert(listen) }
+        // merge, not upsert: upsert rebuilds a new TuneIn station and drops its play history.
+        store.merge(listens)
         return store
     }
 
