@@ -224,6 +224,14 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
                              "Jazz Mix and Kind of Blue are two kinds, so the row shows")
     }
 
+    func testTheSourceRowAlwaysListsEveryVisibleSource() {
+        let library = store(everything)
+        let every = sections(library).sources
+        XCTAssertEqual(Set(every), [.all, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(sections(library, genres: [.classical]).sources, every, "a genre pick")
+        XCTAssertEqual(sections(library, kinds: [.albums]).sources, every, "a kind pick (TuneIn has no albums)")
+    }
+
     func testAKindPickDropsWhenAGenrePickTakesItAway() {
         // Albums picked, then Classical picked above it: no classical albums, so Albums drops
         // and the Kind row is back to All.
