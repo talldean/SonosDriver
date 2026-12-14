@@ -42,9 +42,9 @@ final class HomeSectionsTests: SandboxedTestCase {
         let shown = bySource.filtered(by: genre)
         var old = HomeSections()
         old.libraryIsEmpty = library.listens.isEmpty
-        old.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
+        old.sources = [.all] + visible.filtered(by: genre).sourcesWithChannels(in: LibraryStore.sourceOrder)   // Genre narrows Source (Dec 14)
         old.kinds = [.all] + shown.kindsWithChannels   // the Kind chips follow Genre and Source (Dean, Dec 14), with no kind picked
-        old.genres = bySource.genres
+        old.genres = visible.genres   // the top row: every genre (Dec 14)
         old.isEmpty = shown.listens.isEmpty
         if !old.isEmpty {
             old.suggested = shown.suggested(now: now, genre: genre)

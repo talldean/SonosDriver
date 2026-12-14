@@ -10,9 +10,11 @@
 #   NO_PULL=1 ./deploy.sh       # skip git pull (deploy local edits)
 #
 # Needs Xcode 15+ (for `xcrun devicectl`), the iPhone paired with this Mac,
-# Developer Mode on, and the phone unlocked when the app launches. If it's locked, the
-# Mac plays the Hero ding every 30 seconds and keeps trying for 10 minutes
-# (WAIT_LIMIT=seconds to change that). Glass sound = running; Basso = gave up or failed.
+# Developer Mode on, and the phone unlocked when the app launches. If it's locked, it
+# plays the Hero ding once and tries again every 30 seconds, silently, for 10 minutes
+# (WAIT_LIMIT=seconds to change that). Sounds (Dean, Dec 14): Hero once on the first lock,
+# Glass once the app is running, Basso once if it failed or gave up. Nothing else.
+#   NO_DING=1 ./deploy.sh --sim   # no Glass at the end, for a run that another deploy follows
 
 set -euo pipefail
 
@@ -34,6 +36,7 @@ now()   { date '+%H:%M:%S'; }
 step()  { printf '\n\033[1m==> [%s] %s\033[0m\n' "$(now)" "$*"; }
 die()   { red "Error: $*"; exit 1; }
 # Plays a macOS system sound. Never fails the script.
+ding()  { [[ -n "${NO_DING:-}" ]] || beep Glass; }
 beep()  { command -v afplay >/dev/null 2>&1 && afplay "/System/Library/Sounds/$1.aiff" >/dev/null 2>&1 || true; }
 
 command -v xcodebuild >/dev/null || die "xcodebuild not found. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app"
@@ -66,7 +69,7 @@ if [[ "${1:-}" == "--list" ]]; then
   exit 0
 fi
 
-# From here on: Basso if anything fails, Glass once the app is running on the phone.
+# From here on: Basso once if anything fails, Glass once the app is running (ding).
 trap 'rc=$?; if [[ $rc -ne 0 ]]; then beep Basso; fi' EXIT
 
 # ---- 1. Pull ------------------------------------------------------------------
@@ -119,7 +122,7 @@ if [[ "${1:-}" == "--sim" ]]; then
   xcrun simctl install "$SIM_NAME" "$SIM_APP" || die "Couldn't install in the $SIM_NAME simulator."
   xcrun simctl terminate "$SIM_NAME" "$BUNDLE_ID" >/dev/null 2>&1 || true
   xcrun simctl launch "$SIM_NAME" "$BUNDLE_ID" >/dev/null || die "Couldn't launch in the $SIM_NAME simulator."
-  beep Glass
+  ding
   green ""
   green "Done. The $SIM_NAME simulator is running SonosDriver build: ${BUILD_STRING:-unknown}"
   exit 0
@@ -182,12 +185,13 @@ fi
 green "Built. [$(now)]"
 
 # ---- 4. Install & launch -------------------------------------------------------
-# A locked phone is the usual reason these fail. Rather than give up (or sit silently), play
-# the Hero ding, wait, and try again for up to WAIT_LIMIT seconds (Dean, Dec 12).
+# A locked phone is the usual reason these fail. Rather than give up, wait and try again for
+# up to WAIT_LIMIT seconds (Dean, Dec 12). Hero plays on the first failed try only, so Dean
+# knows to unlock the phone; every later retry is silent (Dean, Dec 14).
+NAGGED=""
+nag_once() { [[ -n "$NAGGED" ]] || { beep Hero; NAGGED=1; }; }
 WAIT_LIMIT="${WAIT_LIMIT:-600}"
 RETRY_EVERY=30
-# Hero: a ding used nowhere else here, so it only ever means "go unlock the phone".
-nag() { beep Hero; }
 # Runs one step until it works. $1 = what it's called, $2 = seconds to wait between tries.
 # Each step is retried on its own: once the install is in, only the launch is tried again.
 STARTED=$SECONDS
@@ -200,7 +204,7 @@ keep_trying() {
       die "Couldn't finish \"$what\" on $NAME after $((waited / 60)) min. Unlock the phone and run this again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
     fi
     red "[$(now)] $what: try $try failed. Unlock $NAME. Trying again in ${pause}s (giving up at $((WAIT_LIMIT / 60)) min)."
-    nag
+    nag_once
     sleep "$pause"
     try=$((try + 1))
   done
@@ -210,11 +214,10 @@ keep_trying() {
 step "Installing and launching on $NAME"
 keep_trying "install" "$RETRY_EVERY" \
   xcrun devicectl device install app --device "$DEVICE_ID" --timeout 120 "$APP"
-# A locked phone makes the launch hang until its timeout, so that's kept short (15s): the
-# first ding comes about 15 seconds in, then one every 30 seconds or so.
+# A locked phone makes the launch hang until its timeout, so that's kept short (15s).
 keep_trying "launch" 15 \
   xcrun devicectl device process launch --device "$DEVICE_ID" --timeout 15 --terminate-existing "$BUNDLE_ID"
-beep Glass
+ding
 
 green ""
 green "Done. $NAME is running SonosDriver build: ${BUILD_STRING:-unknown}"

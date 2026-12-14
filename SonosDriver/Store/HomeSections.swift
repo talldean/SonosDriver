@@ -14,9 +14,9 @@ struct HomeSections: Equatable {
     var libraryIsEmpty = true
     /// The Source chips: All first, then each source with Channels.
     var sources: [SourceFilter] = [.all]
-    /// The Kind chips: All, then each kind with Channels left after the Genre and Source picks.
+    /// The Kind pills: All, then each kind with Channels left after the Genre and Source picks.
     var kinds: [KindFilter] = [.all]
-    /// The genre chips for the picked sources (Kind picks don't narrow them).
+    /// The Genre pills: every visible genre (the top row; nothing narrows it).
     var genres: [Genre] = []
     /// Nothing matches the picked source and genre.
     var isEmpty = true
@@ -42,16 +42,17 @@ struct HomeSections: Equatable {
                       now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
         var sections = HomeSections()
         let visible = library.enabledOnly(disabled: disabledSources, disabledGenres: disabledGenres)
-        // Dean, Dec 14 ("Follow Genre and Source"): the Source picks narrow the Genre pills, and
-        // the Source and Genre picks together narrow the Kind pills. Kind picks narrow neither.
-        // The Source pills always list every visible source.
-        let bySource = visible.filtered(by: sources)
-        let byGenre = bySource.filtered(by: genres)
-        let shown = byGenre.filtered(by: kinds)
+        // Strictly top to bottom (Dec 14): Genre, then Source, then Kind. The Genre pills list
+        // every visible genre; the Genre picks narrow the Source pills; the Genre and Source picks
+        // together narrow the Kind pills. A pick only ever narrows the rows below it, so a Genre
+        // pick is never dropped by a tap lower down.
+        let byGenre = visible.filtered(by: genres)
+        let bySource = byGenre.filtered(by: sources)
+        let shown = bySource.filtered(by: kinds)
         sections.libraryIsEmpty = library.listens.isEmpty
-        sections.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
-        sections.kinds = [.all] + byGenre.kindsWithChannels
-        sections.genres = bySource.genres
+        sections.genres = visible.genres
+        sections.sources = [.all] + byGenre.sourcesWithChannels(in: LibraryStore.sourceOrder)
+        sections.kinds = [.all] + bySource.kindsWithChannels
         sections.isEmpty = shown.listens.isEmpty
         if !sections.isEmpty {
             sections.suggested = shown.suggested(now: now, genres: genres)
