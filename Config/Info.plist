@@ -47,6 +47,8 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>ReportProblemAddress</key>
+	<string>$(REPORT_PROBLEM_ADDRESS)</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_sonos._tcp</string>

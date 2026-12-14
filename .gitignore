@@ -17,3 +17,8 @@ build/
 
 # macOS
 .DS_Store
+
+# Private settings and keys never go in git (Dec 14). They live in ~/.sonosdriver and ~/.appstoreconnect.
+private.env
+*.env
+*.p8

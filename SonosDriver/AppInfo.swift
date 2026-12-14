@@ -11,7 +11,7 @@ enum AppInfo {
     static let version = "3.1"
 
     /// What this change is, updated with every app change as "Mon D · short label".
-    static let change = "Dec 14 · filter rows narrow top to bottom"
+    static let change = "Dec 14 · report address out of the repo"
 
     /// The build number: how many commits main has, set by deploy.sh and testflight.sh, so it goes
     /// up by one with every change and never resets. A plain Xcode build shows 1.

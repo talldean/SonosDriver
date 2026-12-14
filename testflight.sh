@@ -85,6 +85,9 @@ if [[ -n "${ASC_KEY_ID:-}" ]]; then
 else
   echo "Signing with the account signed in to Xcode (no API key file at $ASC_ENV)"
 fi
+source "$ROOT/Config/private-settings.sh"
+# Testers use Report a Problem, so an upload without the address is refused.
+[[ -n "$REPORT_PROBLEM_ADDRESS" ]] || die "Put REPORT_PROBLEM_ADDRESS=... in $PRIVATE_FILE first (Report a Problem needs it)."
 mkdir -p "$OUT"
 
 # ---- 2. Archive ---------------------------------------------------------------
@@ -98,6 +101,7 @@ if ! xcodebuild \
       -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} \
       MARKETING_VERSION="$VERSION" \
       CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+      "${PRIVATE_SETTINGS[@]}" \
       archive >"$LOG" 2>&1; then
   if grep -qiE "No Account|No profiles for|requires a development team|provisioning profile|code ?sign" "$LOG"; then
     red "Signing failed. Check Xcode > Settings > Accounts is signed in, then open the project once"

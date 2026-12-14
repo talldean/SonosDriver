@@ -3,9 +3,15 @@ import SwiftUI
 
 /// "Report a Problem": an email with the diagnostics attached. The person only types what went wrong.
 enum ProblemReport {
-    /// Where reports go. Kept here only, never in visible text. (Apple's own email screen
-    /// does show it in the To line; hiding it there would need a relay service.)
-    static let destination = "REMOVED"
+    /// Where reports go. Never in visible text. (Apple's own email screen does show it in the To
+    /// line; hiding it there would need a relay service.) Not in the repo either (Dec 14): the Mac
+    /// build fills it in from ~/.sonosdriver/private.env through Info.plist (Config/private-settings.sh).
+    /// Empty when built without that file: the email then opens with no To address.
+    static let destination: String = {
+        let value = (Bundle.main.object(forInfoDictionaryKey: "ReportProblemAddress") as? String ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        return value.contains("@") ? value : ""
+    }()
 
     /// The technical details sent along: build, device, speakers and rooms, plus the Diagnostics text.
     @MainActor
@@ -68,7 +74,7 @@ struct ReportProblemMail: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
         let mail = MFMailComposeViewController()
         mail.mailComposeDelegate = context.coordinator
-        mail.setToRecipients([ProblemReport.destination])
+        mail.setToRecipients(ProblemReport.destination.isEmpty ? [] : [ProblemReport.destination])
         mail.setSubject(Messages.text(.reportSubject))
         mail.setMessageBody(Messages.text(.reportBody), isHTML: false)
         if let data = details.data(using: .utf8) {
