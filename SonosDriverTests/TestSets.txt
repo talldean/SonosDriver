@@ -40,6 +40,8 @@ SonosDriver/Sonos/SonosModels.swift : DisplayNameTests
 SonosDriver/Sonos/PlayRecovery.swift : PlayRecoveryTests
 SonosDriver/Sonos/SonosAlarms.swift : SonosAlarmTests SpeakerCommandTests
 SonosDriver/Views/ : ScreenSmokeTests TileRedrawTests RedrawAndSpeedTests MultiSelectFilterTests
+SonosDriver/Views/ReportProblemView.swift : ReportProblemTests MessagesTests
+Config/ : ReportProblemTests
 Shared/AppGroup.swift : AppGroupTests
 Shared/ChannelMemory.swift : AppModelTests WhatsPlayingTextTests ListenTests OtherSystemsTests
 Shared/GeneratedArtwork.swift : DisplayNameTests WidgetSampleTests
