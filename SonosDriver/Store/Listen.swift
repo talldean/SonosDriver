@@ -244,6 +244,7 @@ struct Listen: Codable, Identifiable, Hashable {
         if text.contains("soma") { return "SomaFM" }
         if text.contains("soundcloud") { return "SoundCloud" }
         if text.contains("audible") { return "Audible" }
+        if text.contains("mixcloud") { return "Mixcloud" }
         if text.contains("sonos radio") { return "Sonos Radio" }
         // Not just "amazon": plenty of artwork links from other services sit on amazonaws.com.
         if text.contains("amazon music") { return "Amazon Music" }
