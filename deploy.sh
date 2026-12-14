@@ -11,9 +11,9 @@
 #
 # Needs Xcode 15+ (for `xcrun devicectl`), the iPhone paired with this Mac,
 # Developer Mode on, and the phone unlocked when the app launches. If it's locked, it
-# quietly tries again every 30 seconds for 10 minutes (WAIT_LIMIT=seconds to change that).
-# Sounds (Dean, Dec 14: one ding per deploy, at the end): Glass once the app is running,
-# Basso once if it failed or gave up. Nothing in between.
+# plays the Hero ding once and tries again every 30 seconds, silently, for 10 minutes
+# (WAIT_LIMIT=seconds to change that). Sounds (Dean, Dec 14): Hero once on the first lock,
+# Glass once the app is running, Basso once if it failed or gave up. Nothing else.
 #   NO_DING=1 ./deploy.sh --sim   # no Glass at the end, for a run that another deploy follows
 
 set -euo pipefail
@@ -186,8 +186,10 @@ green "Built. [$(now)]"
 
 # ---- 4. Install & launch -------------------------------------------------------
 # A locked phone is the usual reason these fail. Rather than give up, wait and try again for
-# up to WAIT_LIMIT seconds (Dean, Dec 12). The retries are silent (Dean, Dec 14): the only
-# sound is the one at the end.
+# up to WAIT_LIMIT seconds (Dean, Dec 12). Hero plays on the first failed try only, so Dean
+# knows to unlock the phone; every later retry is silent (Dean, Dec 14).
+NAGGED=""
+nag_once() { [[ -n "$NAGGED" ]] || { beep Hero; NAGGED=1; }; }
 WAIT_LIMIT="${WAIT_LIMIT:-600}"
 RETRY_EVERY=30
 # Runs one step until it works. $1 = what it's called, $2 = seconds to wait between tries.
@@ -202,6 +204,7 @@ keep_trying() {
       die "Couldn't finish \"$what\" on $NAME after $((waited / 60)) min. Unlock the phone and run this again. If it says the developer isn't trusted: Settings > General > VPN & Device Management > trust your developer profile."
     fi
     red "[$(now)] $what: try $try failed. Unlock $NAME. Trying again in ${pause}s (giving up at $((WAIT_LIMIT / 60)) min)."
+    nag_once
     sleep "$pause"
     try=$((try + 1))
   done
