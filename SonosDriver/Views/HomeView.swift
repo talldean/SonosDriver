@@ -47,6 +47,7 @@ struct HomeView: View {
     static let padPanelWidth: CGFloat = 452
 
     var body: some View {
+        let sections = self.sections   // worked out once here for the modifiers below
         // Attached to the scroll view itself so the last row can scroll fully above the bar.
         // Portrait: the controls sit along the bottom. Landscape (iPhone): they float in a panel
         // on the right, over the Channels (Dean liked it floating, 1.36).
@@ -102,16 +103,16 @@ struct HomeView: View {
         }
         // A picked pill that's no longer listed (its last Channel went, or another row now rules
         // it out) is dropped; an empty row is back to All (Dean, Dec 14).
-        .onChange(of: visibleSources, initial: true) { _, shown in
-            let kept = sources.intersection(shown)
+        .onChange(of: sections.sources, initial: true) { _, shown in
+            let kept = FilterPick.keep(picked: sources, shown: Array(shown.dropFirst()))
             if kept != sources { setSources(kept) }
         }
         .onChange(of: sections.kinds, initial: true) { _, shown in
-            let kept = kinds.intersection(shown)
+            let kept = FilterPick.keep(picked: kinds, shown: Array(shown.dropFirst()))
             if kept != kinds { setKinds(kept) }
         }
         .onChange(of: sections.genres) { _, shown in
-            let kept = model.genreFilters.intersection(shown)
+            let kept = FilterPick.keep(picked: model.genreFilters, shown: shown)
             if kept != model.genreFilters { model.genreFilters = kept }
         }
         .overlay(alignment: .top) {
@@ -128,9 +129,6 @@ struct HomeView: View {
         .animation(.default, value: toast)
     }
 
-    /// All, plus each source you have channels from. A source whose last channel you removed
-    /// drops out (and if it was selected, the picker goes back to All).
-    private var visibleSources: [SourceFilter] { sections.sources }
 
     /// Everything listed below, worked out once per change (2.81), not once per redraw.
     private var sections: HomeSections { model.homeSections(sources: sources, kinds: kinds, shuffleSeed: shuffleSeed) }
