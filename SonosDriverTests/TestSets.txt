@@ -14,12 +14,13 @@ SESSION.md : -
 TODO.md : -
 CLAUDE.md : -
 SonosDriver/Intents/ : SiriTests SiriPlayTests SiriSkipTests SiriStopTests KindFilterTests
-SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests KindFilterTests
-SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests KindFilterTests
+SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests KindFilterTests MultiSelectFilterTests
+SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests KindFilterTests MultiSelectFilterTests
 SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests OtherSystemsTests FavoritesImportNotesTests KindFilterTests
 SonosDriver/Store/Genre.swift : GenreTests GenreGuessCacheTests
 SonosDriver/Store/ArtistGenres.swift : GenreTests GenreGuessCacheTests
-SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests KindFilterTests
+SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests KindFilterTests MultiSelectFilterTests
+SonosDriver/Store/FilterPick.swift : MultiSelectFilterTests KindFilterTests
 SonosDriver/Store/ICloudSync.swift : ICloudSyncTests SyncSettlesBehaviorTests
 SonosDriver/Store/SyncFile.swift : ICloudSyncTests SyncSettlesBehaviorTests
 SonosDriver/Store/SyncLedger.swift : ICloudSyncTests SyncSettlesBehaviorTests
@@ -38,7 +39,7 @@ SonosDriver/Sonos/SonosProblems.swift : ErrorStateTests SpeakerErrorCodeTests
 SonosDriver/Sonos/SonosModels.swift : DisplayNameTests
 SonosDriver/Sonos/PlayRecovery.swift : PlayRecoveryTests
 SonosDriver/Sonos/SonosAlarms.swift : SonosAlarmTests SpeakerCommandTests
-SonosDriver/Views/ : ScreenSmokeTests TileRedrawTests RedrawAndSpeedTests
+SonosDriver/Views/ : ScreenSmokeTests TileRedrawTests RedrawAndSpeedTests MultiSelectFilterTests
 Shared/AppGroup.swift : AppGroupTests
 Shared/ChannelMemory.swift : AppModelTests WhatsPlayingTextTests ListenTests OtherSystemsTests
 Shared/GeneratedArtwork.swift : DisplayNameTests WidgetSampleTests
