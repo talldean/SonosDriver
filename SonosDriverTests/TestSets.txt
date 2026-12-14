@@ -13,11 +13,11 @@ README.md : -
 CLAUDE.md : -
 SonosDriver/Intents/ : SiriTests SiriPlayTests SiriSkipTests SiriStopTests KindFilterTests
 SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests KindFilterTests MultiSelectFilterTests
-SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests KindFilterTests MultiSelectFilterTests TuneInUpsertTests
-SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests OtherSystemsTests FavoritesImportNotesTests KindFilterTests TuneInUpsertTests
+SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests KindFilterTests MultiSelectFilterTests TuneInUpsertTests MixcloudSourceTests
+SonosDriver/Store/Listen.swift : ListenTests TuneInAccountTests TuneInPresenceTests OtherSystemsTests FavoritesImportNotesTests KindFilterTests TuneInUpsertTests MixcloudSourceTests
 SonosDriver/Store/Genre.swift : GenreTests GenreGuessCacheTests
 SonosDriver/Store/ArtistGenres.swift : GenreTests GenreGuessCacheTests
-SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests KindFilterTests MultiSelectFilterTests
+SonosDriver/Store/HomeSections.swift : HomeSectionsTests RedrawAndSpeedTests KindFilterTests MultiSelectFilterTests MixcloudSourceTests
 SonosDriver/Store/FilterPick.swift : MultiSelectFilterTests KindFilterTests
 SonosDriver/Store/ICloudSync.swift : ICloudSyncTests SyncSettlesBehaviorTests
 SonosDriver/Store/SyncFile.swift : ICloudSyncTests SyncSettlesBehaviorTests
