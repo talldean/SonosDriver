@@ -6,6 +6,7 @@ enum SourceFilter: String, CaseIterable, Identifiable {
     case all = "All"
     case amazonMusic = "Amazon Music"
     case audible = "Audible"
+    case mixcloud = "Mixcloud"
     case pandora = "Pandora"
     case sonosRadio = "Sonos Radio"
     case soundCloud = "SoundCloud"
