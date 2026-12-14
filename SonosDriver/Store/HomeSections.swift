@@ -42,9 +42,9 @@ struct HomeSections: Equatable {
                       now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
         var sections = HomeSections()
         let visible = library.enabledOnly(disabled: disabledSources, disabledGenres: disabledGenres)
-        // Each row narrows the rows below it, top to bottom (Dean, Dec 14): Genre, then Source,
-        // then Kind. The Genre pills list genres in the picked sources, and the Kind pills list
-        // kinds left after the genre and source picks.
+        // Dean, Dec 14 ("Follow Genre and Source"): the Source picks narrow the Genre pills, and
+        // the Source and Genre picks together narrow the Kind pills. Kind picks narrow neither.
+        // The Source pills always list every visible source.
         let bySource = visible.filtered(by: sources)
         let byGenre = bySource.filtered(by: genres)
         let shown = byGenre.filtered(by: kinds)
