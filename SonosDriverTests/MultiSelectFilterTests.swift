@@ -197,12 +197,32 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
         XCTAssertEqual(Set(sections(library, kinds: [.stations, .albums]).genres), every)
     }
 
-    func testTheGenreRowListsGenresInThePickedSources() {
+    func testTheGenreRowListsEveryGenreWhateverElseIsPicked() {
+        // Build 467: Genre is the top row, so nothing below it shrinks it.
         let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock),
                              playlist("pl7102", "Classical Mix", .classical)])
-        XCTAssertEqual(sections(library, sources: [.tuneIn]).genres, [.jazz])
-        XCTAssertEqual(Set(sections(library, sources: [.youTubeMusic]).genres), [.rock, .classical])
-        XCTAssertEqual(Set(sections(library, sources: [.tuneIn, .youTubeMusic]).genres), [.jazz, .rock, .classical])
+        let every: Set<Genre> = [.jazz, .rock, .classical]
+        XCTAssertEqual(Set(sections(library).genres), every)
+        XCTAssertEqual(Set(sections(library, sources: [.tuneIn]).genres), every, "TuneIn is only jazz")
+        XCTAssertEqual(Set(sections(library, sources: [.youTubeMusic]).genres), every)
+        XCTAssertEqual(Set(sections(library, sources: [.tuneIn], kinds: [.stations]).genres), every)
+    }
+
+    func testTheSourceRowListsOnlySourcesWithChannelsInThePickedGenres() {
+        let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock),
+                             playlist("pl7102", "Jazz Mix", .jazz)])
+        XCTAssertEqual(Set(sections(library).sources), [.all, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(Set(sections(library, genres: [.jazz]).sources), [.all, .tuneIn, .youTubeMusic])
+        XCTAssertEqual(sections(library, genres: [.rock]).sources, [.all, .youTubeMusic], "no rock on TuneIn")
+        XCTAssertEqual(Set(sections(library, genres: [.rock, .jazz]).sources), [.all, .tuneIn, .youTubeMusic])
+    }
+
+    func testTheSourceRowHidesWhenOneSourceIsLeft() {
+        let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock)])
+        let oneSource = sections(library, genres: [.rock])
+        XCTAssertEqual(oneSource.sources, [.all, .youTubeMusic])
+        XCTAssertLessThanOrEqual(oneSource.sources.count, 2, "so the row hides")
+        XCTAssertGreaterThan(sections(library).sources.count, 2, "two sources, so the row shows")
     }
 
     func testTheKindRowListsKindsLeftAfterGenreAndSource() {
@@ -224,12 +244,13 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
                              "Jazz Mix and Kind of Blue are two kinds, so the row shows")
     }
 
-    func testTheSourceRowAlwaysListsEveryVisibleSource() {
+    func testAKindPickDoesntChangeTheSourceRow() {
         let library = store(everything)
         let every = sections(library).sources
         XCTAssertEqual(Set(every), [.all, .tuneIn, .youTubeMusic])
-        XCTAssertEqual(sections(library, genres: [.classical]).sources, every, "a genre pick")
-        XCTAssertEqual(sections(library, kinds: [.albums]).sources, every, "a kind pick (TuneIn has no albums)")
+        XCTAssertEqual(sections(library, kinds: [.albums]).sources, every, "TuneIn has no albums, but Kind is below Source")
+        XCTAssertEqual(Set(sections(library, genres: [.classical]).sources), [.all, .tuneIn, .youTubeMusic],
+                       "classical is on both")
     }
 
     func testAKindPickDropsWhenAGenrePickTakesItAway() {
@@ -244,39 +265,28 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
         XCTAssertEqual(favorites(sections(library, kinds: [], genres: [.classical])), ["Classical Radio", "Classical Mix"])
     }
 
-    func testAGenrePickDropsWhenASourcePickTakesItAway() {
+    func testASourcePickDropsWhenAGenrePickTakesItAway() {
+        // TuneIn picked, then Rock picked above it: no rock on TuneIn, so TuneIn drops and the
+        // Source row is back to All. The Rock pick stays.
         let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock)])
         let after = sections(library, sources: [.tuneIn], genres: [.rock])
-        XCTAssertFalse(after.genres.contains(.rock))
-        XCTAssertEqual(FilterPick.keep(picked: [Genre.rock], shown: after.genres), [], "back to All")
+        XCTAssertFalse(after.sources.contains(.tuneIn))
+        XCTAssertEqual(FilterPick.keep(picked: [SourceFilter.tuneIn], shown: Array(after.sources.dropFirst())), [])
+        XCTAssertTrue(after.genres.contains(.rock), "a Genre pick is never dropped")
+        XCTAssertEqual(FilterPick.keep(picked: [Genre.rock], shown: after.genres), [.rock])
+        XCTAssertEqual(favorites(sections(library, sources: [], genres: [.rock])), ["Rock Mix"])
     }
 
-    func testAPickedPillThatLeavesTheRowShowsNothingFromIt() {
-        // Albums is picked, then the Source row narrows to TuneIn: the Albums pill leaves the
-        // row, and once it's dropped the Kind row is back to All, which shows TuneIn's stations.
+    func testAGenrePickIsNeverDroppedByALowerRow() {
         let library = store(everything)
-        let narrowed = sections(library, sources: [.tuneIn], kinds: [.albums])
-        XCTAssertFalse(narrowed.kinds.contains(.albums), "the Albums pill is gone")
-        let kept = FilterPick.keep(picked: [KindFilter.albums], shown: Array(narrowed.kinds.dropFirst()))
-        XCTAssertEqual(kept, [], "the row goes back to All")
-        XCTAssertEqual(favorites(sections(library, sources: [.tuneIn], kinds: kept)),
-                       ["Jazz Radio", "Rock Radio", "Classical Radio"])
-    }
-
-    func testKeepDropsPillsThatLeftTheRow() {
-        let shown: [KindFilter] = [.stations, .playlists, .albums]
-        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations, .albums], shown: [KindFilter.stations, .playlists]), [.stations])
-        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.albums], shown: [KindFilter.stations, .playlists]), [], "empty is All")
-        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations], shown: shown), [.stations], "nothing left, nothing changes")
-        XCTAssertEqual(FilterPick.keep(picked: Set<KindFilter>(), shown: shown), [], "All stays All")
-    }
-
-    func testPicksThatNowCoverTheWholeRowShowAll() {
-        // Stations and Playlists picked; Albums was the only other pill, and it disappears.
-        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations, .playlists], shown: [.stations, .playlists]), [])
-        XCTAssertEqual(FilterPick.keep(picked: [Genre.jazz, .rock, .classical], shown: [.jazz, .rock]), [],
-                       "a pick that left and picks that cover the rest")
-        XCTAssertEqual(FilterPick.keep(picked: [SourceFilter.tuneIn], shown: [.tuneIn]), [], "a row of one")
+        // Tapping a Source or a Kind never removes a Genre pill or drops a Genre pick (build 467).
+        let lower: [(Set<SourceFilter>, Set<KindFilter>)] = [([.tuneIn], []), ([], [.albums]), ([.youTubeMusic], [.albums]), ([.tuneIn], [.albums])]
+        for (sources, kinds) in lower {
+            let shown = sections(library, sources: sources, kinds: kinds, genres: [.classical])
+            XCTAssertTrue(shown.genres.contains(.classical), "\(sources) \(kinds)")
+            XCTAssertEqual(Set(shown.genres), [.jazz, .rock, .classical], "no Genre pill goes away")
+            XCTAssertEqual(FilterPick.keep(picked: [Genre.classical], shown: shown.genres), [.classical])
+        }
     }
 
     @MainActor
