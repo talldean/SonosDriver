@@ -206,9 +206,9 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
 
     func testKeepDropsPillsThatLeftTheRow() {
         let shown: [KindFilter] = [.stations, .playlists, .albums]
-        XCTAssertEqual(FilterPick.keep(picked: [.stations, .albums], shown: [.stations, .playlists]), [.stations])
-        XCTAssertEqual(FilterPick.keep(picked: [.albums], shown: [.stations, .playlists]), [], "empty is All")
-        XCTAssertEqual(FilterPick.keep(picked: [.stations], shown: shown), [.stations], "nothing left, nothing changes")
+        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations, .albums], shown: [KindFilter.stations, .playlists]), [.stations])
+        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.albums], shown: [KindFilter.stations, .playlists]), [], "empty is All")
+        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations], shown: shown), [.stations], "nothing left, nothing changes")
         XCTAssertEqual(FilterPick.keep(picked: Set<KindFilter>(), shown: shown), [], "All stays All")
     }
 
@@ -325,6 +325,7 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
 
     // MARK: Next, Previous and Suggestions follow the combined pick (rule 8)
 
+    @MainActor
     private func nowPlaying(_ model: AppModel) -> Listen? { model.library.listen(model.nowPlaying.sourceURI) }
 
     @MainActor
