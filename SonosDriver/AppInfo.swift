@@ -8,10 +8,10 @@ enum AppInfo {
 
     /// The version people see. It changes only on a stable release (Dean, Dec 13): a normal stable
     /// bumps the minor (3.1 → 3.2), a major stable bumps the major (3.x → 4.0). Tagged v3.1, etc.
-    static let version = "3.1"
+    static let version = "3.2"
 
     /// What this change is, updated with every app change as "Mon D · short label".
-    static let change = "Dec 14 · Mixcloud by service id"
+    static let change = "Dec 14 · stable 3.2"
 
     /// The build number: how many commits main has, set by deploy.sh and testflight.sh, so it goes
     /// up by one with every change and never resets. A plain Xcode build shows 1.
