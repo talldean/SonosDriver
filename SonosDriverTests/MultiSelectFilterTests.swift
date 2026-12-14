@@ -1,0 +1,412 @@
+#if canImport(UIKit)
+import XCTest
+@testable import SonosDriver
+
+/// The Source, Kind and Genre rows pick several pills at once (Dean, Dec 14, build 448).
+/// Written from what the rows should do, not from how they were built.
+final class MultiSelectFilterTests: PretendSonosTestCase {
+    private var savedGenreOrder: [Genre] = []
+    private var savedSourceOrder: [SourceFilter] = []
+    private var savedKind: Any?
+
+    override func setUp() {
+        super.setUp()
+        savedGenreOrder = LibraryStore.genreOrder
+        savedSourceOrder = LibraryStore.sourceOrder
+        savedKind = UserDefaults.standard.object(forKey: "kindFilter")
+        UserDefaults.standard.removeObject(forKey: "kindFilter")
+    }
+
+    override func tearDown() {
+        LibraryStore.genreOrder = savedGenreOrder
+        LibraryStore.sourceOrder = savedSourceOrder
+        if let savedKind { UserDefaults.standard.set(savedKind, forKey: "kindFilter") }
+        else { UserDefaults.standard.removeObject(forKey: "kindFilter") }
+        super.tearDown()
+    }
+
+    // MARK: Tapping pills (rules 1–4). An empty pick means All is lit.
+
+    private let row: [KindFilter] = [.stations, .playlists, .albums]
+
+    func testTappingAllWhenOffTurnsEverythingElseOff() {
+        XCTAssertEqual(FilterPick.tap(nil, picked: [KindFilter.stations, .albums], shown: row), [])
+    }
+
+    func testTappingAllWhenOnDoesNothing() {
+        XCTAssertEqual(FilterPick.tap(nil, picked: Set<KindFilter>(), shown: row), [])
+    }
+
+    func testTappingAPillWhileAllIsOnPicksJustThatPill() {
+        XCTAssertEqual(FilterPick.tap(KindFilter.playlists, picked: [], shown: row), [.playlists])
+    }
+
+    func testTappingAnotherPillAddsIt() {
+        XCTAssertEqual(FilterPick.tap(KindFilter.albums, picked: [.stations], shown: row), [.stations, .albums])
+    }
+
+    func testTappingALitPillTurnsItOff() {
+        XCTAssertEqual(FilterPick.tap(KindFilter.stations, picked: [.stations, .albums], shown: row), [.albums])
+    }
+
+    func testTurningOffTheLastLitPillBringsAllBack() {
+        XCTAssertEqual(FilterPick.tap(KindFilter.stations, picked: [.stations], shown: row), [])
+    }
+
+    func testPickingEveryPillCollapsesToAll() {
+        XCTAssertEqual(FilterPick.tap(KindFilter.albums, picked: [.stations, .playlists], shown: row), [])
+        let genres: [Genre] = [.jazz, .rock]
+        XCTAssertEqual(FilterPick.tap(Genre.rock, picked: [.jazz], shown: genres), [])
+        let sources: [SourceFilter] = [.tuneIn, .youTubeMusic, .spotify]
+        XCTAssertEqual(FilterPick.tap(SourceFilter.spotify, picked: [.tuneIn, .youTubeMusic], shown: sources), [])
+    }
+
+    func testTheSameRulesInTheGenreAndSourceRows() {
+        let genres: [Genre] = [.jazz, .rock, .classical]
+        XCTAssertEqual(FilterPick.tap(Genre.jazz, picked: [], shown: genres), [.jazz])
+        XCTAssertEqual(FilterPick.tap(Genre.rock, picked: [.jazz], shown: genres), [.jazz, .rock])
+        XCTAssertEqual(FilterPick.tap(Genre.jazz, picked: [.jazz], shown: genres), [])
+        XCTAssertEqual(FilterPick.tap(nil, picked: [Genre.jazz], shown: genres), [])
+        let sources: [SourceFilter] = [.tuneIn, .youTubeMusic, .spotify]
+        XCTAssertEqual(FilterPick.tap(SourceFilter.tuneIn, picked: [], shown: sources), [.tuneIn])
+        XCTAssertEqual(FilterPick.tap(SourceFilter.tuneIn, picked: [.tuneIn, .spotify], shown: sources), [.spotify])
+    }
+
+    // MARK: Channels for the tests
+
+    private let now = Fixture.date(2026, 12, 13, 9)
+    private let mornings = (1...6).map { Fixture.date(2026, 12, $0, 9) }
+
+    private func station(_ id: String, _ title: String, _ genre: Genre, plays: [Date] = []) -> Listen {
+        var listen = Fixture.station(id, title, genre: genre, favorite: true)
+        listen.plays = plays
+        listen.lastStarted = plays.last
+        return listen
+    }
+
+    private func playlist(_ id: String, _ title: String, _ genre: Genre, plays: [Date] = []) -> Listen {
+        Fixture.playlist(id, title, genre: genre, favorite: true, plays: plays, lastStarted: plays.last)
+    }
+
+    /// A YouTube Music album (its container ID starts with 1004).
+    private func album(_ id: String, _ title: String, _ genre: Genre, plays: [Date] = []) -> Listen {
+        var listen = Listen(title: title, uri: "x-rincon-cpcontainer:1004006c\(id)?sid=284&flags=108&sn=32",
+                            metadata: "", artURL: nil)
+        listen.genre = genre
+        listen.isFavorite = true
+        listen.plays = plays
+        listen.lastStarted = plays.last
+        return listen
+    }
+
+    private lazy var jazzRadio = station("s7001", "Jazz Radio", .jazz, plays: mornings)
+    private lazy var rockRadio = station("s7002", "Rock Radio", .rock, plays: mornings)
+    private lazy var classicalRadio = station("s7003", "Classical Radio", .classical)
+    private lazy var jazzMix = playlist("pl70", "Jazz Mix", .jazz, plays: mornings)
+    private lazy var rockMix = playlist("pl71", "Rock Mix", .rock)
+    private lazy var classicalMix = playlist("pl72", "Classical Mix", .classical, plays: mornings)
+    private lazy var jazzAlbum = album("al70", "Kind of Blue", .jazz, plays: mornings)
+    private lazy var rockAlbum = album("al71", "Rumours", .rock)
+
+    private var everything: [Listen] {
+        [jazzRadio, rockRadio, classicalRadio, jazzMix, rockMix, classicalMix, jazzAlbum, rockAlbum]
+    }
+
+    /// In memory: LibraryStore() reads the saved library and upsert saves it, so clear the
+    /// file first. The sandbox puts the real one back afterwards.
+    private func store(_ listens: [Listen]) -> LibraryStore {
+        try? FileManager.default.removeItem(at: SandboxedState.libraryURL)
+        var store = LibraryStore()
+        XCTAssertTrue(store.listens.isEmpty, "starts empty")
+        for listen in listens { store.upsert(listen) }
+        return store
+    }
+
+    private func sections(_ library: LibraryStore, sources: Set<SourceFilter> = [], kinds: Set<KindFilter> = [],
+                          genres: Set<Genre> = []) -> HomeSections {
+        HomeSections.build(library: library, sources: sources, kinds: kinds, genres: genres, shuffleSeed: nil,
+                           now: now, disabledSources: [], disabledGenres: [])
+    }
+
+    private func favorites(_ shown: HomeSections) -> Set<String> {
+        Set(shown.favorites.flatMap(\.items).map(\.title))
+    }
+
+    /// Every Channel the home screen shows, from every section.
+    private func everyChannel(_ shown: HomeSections) -> [Listen] {
+        shown.suggested + shown.newChannels + shown.recent + shown.favorites.flatMap(\.items)
+    }
+
+    // MARK: Any pill within a row, every row across them (rule 5)
+
+    func testWithinARowAChannelMatchesAnyPickedPill() {
+        let library = store(everything)
+        XCTAssertEqual(favorites(sections(library, kinds: [.stations, .albums])),
+                       ["Jazz Radio", "Rock Radio", "Classical Radio", "Kind of Blue", "Rumours"])
+        XCTAssertEqual(favorites(sections(library, genres: [.jazz, .classical])),
+                       ["Jazz Radio", "Classical Radio", "Jazz Mix", "Classical Mix", "Kind of Blue"])
+        XCTAssertEqual(favorites(sections(library, sources: [.tuneIn, .youTubeMusic])), Set(everything.map(\.title)))
+    }
+
+    func testAcrossRowsAChannelMustMatchEveryRow() {
+        let library = store(everything)
+        XCTAssertEqual(favorites(sections(library, kinds: [.playlists, .albums], genres: [.rock])),
+                       ["Rock Mix", "Rumours"])
+        XCTAssertEqual(favorites(sections(library, sources: [.tuneIn], kinds: [.stations], genres: [.jazz, .rock])),
+                       ["Jazz Radio", "Rock Radio"])
+        XCTAssertEqual(favorites(sections(library, sources: [.youTubeMusic], genres: [.classical])), ["Classical Mix"])
+        XCTAssertTrue(sections(library, sources: [.tuneIn], kinds: [.albums]).isEmpty, "TuneIn has no albums")
+    }
+
+    func testEverySectionFollowsTheCombinedPick() {
+        let library = store(everything)
+        let kinds: Set<KindFilter> = [.stations, .playlists], genres: Set<Genre> = [.jazz, .classical]
+        let shown = sections(library, kinds: kinds, genres: genres)
+        XCTAssertFalse(shown.suggested.isEmpty, "the fixture has suggestions at 9 AM")
+        for listen in everyChannel(shown) {
+            XCTAssertTrue(kinds.contains(listen.kindFilter), "\(listen.title) is a station or playlist")
+            XCTAssertTrue(genres.contains(listen.effectiveGenre), "\(listen.title) is jazz or classical")
+        }
+        XCTAssertFalse(shown.suggested.contains { $0.title == "Kind of Blue" }, "the album is left out of Suggested")
+    }
+
+    func testNoPicksMeansEverything() {
+        let library = store(everything)
+        XCTAssertEqual(favorites(sections(library)), Set(everything.map(\.title)))
+        XCTAssertEqual(favorites(sections(library, sources: [.all], kinds: [.all])), Set(everything.map(\.title)),
+                       "All in a set is the same as nothing picked")
+    }
+
+    // MARK: Pills another row takes away (rule 6)
+
+    func testTheKindRowShowsOnlyKindsInThePickedSources() {
+        let library = store(everything)
+        XCTAssertEqual(sections(library, sources: [.tuneIn]).kinds, [.all, .stations])
+        XCTAssertEqual(sections(library, sources: [.youTubeMusic]).kinds, [.all, .playlists, .albums])
+        XCTAssertEqual(sections(library, sources: [.tuneIn, .youTubeMusic]).kinds, [.all, .stations, .playlists, .albums])
+    }
+
+    func testTheGenreRowShowsOnlyGenresInThePickedKinds() {
+        let library = store(everything)
+        XCTAssertEqual(Set(sections(library, kinds: [.albums]).genres), [.jazz, .rock])
+        XCTAssertEqual(Set(sections(library, kinds: [.albums, .playlists]).genres), [.jazz, .rock, .classical])
+    }
+
+    func testAPickedPillThatLeavesTheRowShowsNothingFromIt() {
+        // Albums is picked, then the Source row narrows to TuneIn: the Albums pill leaves the
+        // row, and once it's dropped the Kind row is back to All, which shows TuneIn's stations.
+        let library = store(everything)
+        let narrowed = sections(library, sources: [.tuneIn], kinds: [.albums])
+        XCTAssertFalse(narrowed.kinds.contains(.albums), "the Albums pill is gone")
+        let kept = FilterPick.keep(picked: [KindFilter.albums], shown: Array(narrowed.kinds.dropFirst()))
+        XCTAssertEqual(kept, [], "the row goes back to All")
+        XCTAssertEqual(favorites(sections(library, sources: [.tuneIn], kinds: kept)),
+                       ["Jazz Radio", "Rock Radio", "Classical Radio"])
+    }
+
+    func testKeepDropsPillsThatLeftTheRow() {
+        let shown: [KindFilter] = [.stations, .playlists, .albums]
+        XCTAssertEqual(FilterPick.keep(picked: [.stations, .albums], shown: [.stations, .playlists]), [.stations])
+        XCTAssertEqual(FilterPick.keep(picked: [.albums], shown: [.stations, .playlists]), [], "empty is All")
+        XCTAssertEqual(FilterPick.keep(picked: [.stations], shown: shown), [.stations], "nothing left, nothing changes")
+        XCTAssertEqual(FilterPick.keep(picked: Set<KindFilter>(), shown: shown), [], "All stays All")
+    }
+
+    func testPicksThatNowCoverTheWholeRowShowAll() {
+        // Stations and Playlists picked; Albums was the only other pill, and it disappears.
+        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.stations, .playlists], shown: [.stations, .playlists]), [])
+        XCTAssertEqual(FilterPick.keep(picked: [Genre.jazz, .rock, .classical], shown: [.jazz, .rock]), [],
+                       "a pick that left and picks that cover the rest")
+        XCTAssertEqual(FilterPick.keep(picked: [SourceFilter.tuneIn], shown: [.tuneIn]), [], "a row of one")
+    }
+
+    @MainActor
+    func testTurningASourceOffLeavesTheOtherPicksAlone() {
+        withModel(everything) { model in
+            UserDefaults.standard.set(FilterPick.encode(["TuneIn", "YouTube Music", "Spotify"]), forKey: "sourceFilter")
+            model.setSource("TuneIn", enabled: false)
+            XCTAssertEqual(model.currentFilters.sources, [.youTubeMusic, .spotify])
+            model.setSource("TuneIn", enabled: true)
+            XCTAssertEqual(model.currentFilters.sources, [.youTubeMusic, .spotify], "turning it back on doesn't re-pick it")
+            UserDefaults.standard.set("YouTube Music", forKey: "sourceFilter")
+            model.setSource("TuneIn", enabled: false)
+            XCTAssertEqual(model.currentFilters.sources, [.youTubeMusic], "turning off a source that wasn't picked changes nothing")
+            model.setSource("TuneIn", enabled: true)
+        }
+    }
+
+    @MainActor
+    func testTurningASourceOffInSettingsDropsItsPill() {
+        withModel(everything) { model in
+            UserDefaults.standard.set("TuneIn|YouTube Music", forKey: "sourceFilter")
+            model.setSource("TuneIn", enabled: false)
+            XCTAssertEqual(model.currentFilters.sources, [.youTubeMusic])
+            model.setSource("TuneIn", enabled: true)
+            UserDefaults.standard.set("TuneIn", forKey: "sourceFilter")
+            model.setSource("TuneIn", enabled: false)
+            XCTAssertEqual(model.currentFilters.sources, [], "an empty row goes back to All")
+            model.setSource("TuneIn", enabled: true)
+        }
+    }
+
+    @MainActor
+    func testTurningAGenreOffInSettingsDropsItsPill() {
+        withModel(everything) { model in
+            model.genreFilters = [.jazz, .rock]
+            model.setGenre(.rock, enabled: false)
+            XCTAssertEqual(model.genreFilters, [.jazz])
+            model.setGenre(.jazz, enabled: false)
+            XCTAssertEqual(model.genreFilters, [], "an empty row goes back to All")
+        }
+    }
+
+    // MARK: Kept across relaunches (rule 7: sources and kinds yes, genres no)
+
+    @MainActor
+    private func withModel(_ listens: [Listen], _ body: (AppModel) -> Void) {
+        let model = AppModel()
+        XCTAssertTrue(model.library.listens.isEmpty, "sandbox should start with an empty library")
+        for listen in listens { model.library.upsert(listen) }
+        model.groups = [officeAlone]
+        body(model)
+        model.nowPlaying = NowPlaying()   // keep the play-history timer from saving after the test
+    }
+
+    func testPicksRoundTripThroughTheirSavedForm() {
+        let kinds: Set<KindFilter> = [.stations, .albums]
+        let saved = FilterPick.encode(Set(kinds.map(\.rawValue)))
+        XCTAssertEqual(FilterPick.kinds(saved), kinds)
+        let sources: Set<SourceFilter> = [.tuneIn, .youTubeMusic]
+        XCTAssertEqual(FilterPick.sources(FilterPick.encode(Set(sources.map(\.rawValue)))), sources)
+    }
+
+    func testAnOlderSingleOrAllPickStillReadsBack() {
+        XCTAssertEqual(FilterPick.sources("TuneIn"), [.tuneIn], "what the app saved before multi-select")
+        XCTAssertEqual(FilterPick.kinds("Albums"), [.albums])
+        XCTAssertEqual(FilterPick.sources("All"), [])
+        XCTAssertEqual(FilterPick.kinds(""), [])
+    }
+
+    @MainActor
+    func testSourcesAndKindsAreKeptAcrossARelaunch() {
+        withModel(everything) { _ in
+            UserDefaults.standard.set(FilterPick.encode(["TuneIn", "YouTube Music"]), forKey: "sourceFilter")
+            UserDefaults.standard.set(FilterPick.encode(["Stations", "Albums"]), forKey: "kindFilter")
+        }
+        let relaunched = AppModel()
+        XCTAssertEqual(relaunched.currentFilters.sources, [.tuneIn, .youTubeMusic])
+        XCTAssertEqual(relaunched.currentFilters.kinds, [.stations, .albums])
+        relaunched.nowPlaying = NowPlaying()
+    }
+
+    @MainActor
+    func testASinglePickSavedByAnOlderVersionStillApplies() {
+        UserDefaults.standard.set("TuneIn", forKey: "sourceFilter")   // how builds before 448 saved it
+        UserDefaults.standard.set("Stations", forKey: "kindFilter")
+        withModel(everything) { model in
+            XCTAssertEqual(model.currentFilters.sources, [.tuneIn])
+            XCTAssertEqual(model.currentFilters.kinds, [.stations])
+            XCTAssertEqual(Set(model.favoritesInView.map(\.title)), ["Jazz Radio", "Rock Radio", "Classical Radio"])
+        }
+        UserDefaults.standard.set("All", forKey: "sourceFilter")
+        UserDefaults.standard.set("All", forKey: "kindFilter")
+        withModel(everything) { model in
+            XCTAssertEqual(model.favoritesInView.count, everything.count, "an older All is still All")
+        }
+    }
+
+    @MainActor
+    func testGenresAreNotKeptAcrossARelaunch() {
+        withModel(everything) { model in model.genreFilters = [.jazz, .rock] }
+        let relaunched = AppModel()
+        XCTAssertEqual(relaunched.genreFilters, [])
+        relaunched.nowPlaying = NowPlaying()
+    }
+
+    // MARK: Next, Previous and Suggestions follow the combined pick (rule 8)
+
+    private func nowPlaying(_ model: AppModel) -> Listen? { model.library.listen(model.nowPlaying.sourceURI) }
+
+    @MainActor
+    func testFavoritesInViewFollowTheCombinedPick() {
+        withModel(everything) { model in
+            UserDefaults.standard.set("Playlists|Albums", forKey: "kindFilter")
+            model.genreFilters = [.rock]
+            XCTAssertEqual(Set(model.favoritesInView.map(\.title)), ["Rock Mix", "Rumours"])
+        }
+    }
+
+    @MainActor
+    func testNextChannelStaysInsideTheCombinedPick() {
+        withModel(everything) { model in
+            UserDefaults.standard.set("Stations|Albums", forKey: "kindFilter")
+            model.genreFilters = [.jazz, .rock]
+            model.play(jazzRadio)
+            var visited: Set<String> = []
+            for _ in 0..<8 {
+                model.nextFavorite()
+                if let playing = nowPlaying(model) { visited.insert(playing.title) }
+            }
+            XCTAssertEqual(visited, ["Jazz Radio", "Rock Radio", "Kind of Blue", "Rumours"])
+        }
+    }
+
+    @MainActor
+    func testPreviousChannelStaysInsideTheCombinedPick() {
+        withModel(everything) { model in
+            UserDefaults.standard.set("YouTube Music", forKey: "sourceFilter")
+            model.genreFilters = [.classical, .jazz]
+            model.play(jazzMix)
+            var visited: Set<String> = []
+            for _ in 0..<8 {
+                model.previousFavorite()
+                if let playing = nowPlaying(model) { visited.insert(playing.title) }
+            }
+            XCTAssertEqual(visited, ["Jazz Mix", "Classical Mix", "Kind of Blue"])
+        }
+    }
+
+    @MainActor
+    func testNextKeepsThePickFromWhenTheChannelStarted() {
+        withModel(everything) { model in
+            UserDefaults.standard.set("Stations|Playlists", forKey: "kindFilter")
+            model.genreFilters = [.rock]
+            model.play(rockRadio)
+            UserDefaults.standard.set("Albums", forKey: "kindFilter")   // changed after the start
+            model.genreFilters = [.jazz]
+            var visited: Set<String> = []
+            for _ in 0..<4 {
+                model.nextFavorite()
+                if let playing = nowPlaying(model) { visited.insert(playing.title) }
+            }
+            XCTAssertEqual(visited, ["Rock Radio", "Rock Mix"])
+        }
+    }
+
+    @MainActor
+    func testHomeSuggestionsFollowTheCombinedPick() {
+        withModel(everything) { model in
+            model.genreFilters = [.jazz, .classical]
+            let shown = model.homeSections(sources: [.youTubeMusic], kinds: [.playlists], shuffleSeed: nil, now: now)
+            XCTAssertFalse(shown.suggested.isEmpty)
+            for listen in shown.suggested {
+                XCTAssertEqual(listen.kindFilter, .playlists, listen.title)
+                XCTAssertTrue([Genre.jazz, .classical].contains(listen.effectiveGenre), listen.title)
+            }
+        }
+    }
+
+    func testWidgetSuggestionsStartInsideTheCombinedPick() {
+        let library = store(everything)
+        let kinds: Set<KindFilter> = [.stations, .albums], genres: Set<Genre> = [.jazz]
+        let picks = library.widgetSuggestions(sources: [], kinds: kinds, genres: genres, count: 4, now: now)
+        XCTAssertGreaterThanOrEqual(picks.count, 2)
+        let firstHalf = picks.prefix(2)
+        XCTAssertFalse(firstHalf.isEmpty)
+        for listen in firstHalf {
+            XCTAssertTrue(kinds.contains(listen.kindFilter) && listen.effectiveGenre == .jazz,
+                          "\(listen.title) is a jazz station or album")
+        }
+    }
+}
+#endif
