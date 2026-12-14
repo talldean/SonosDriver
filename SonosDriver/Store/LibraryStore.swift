@@ -107,6 +107,23 @@ struct LibraryStore {
         source == .all ? self : LibraryStore(listens: listens.filter { $0.service == source.rawValue })
     }
 
+    /// Several sources at once (any of them); empty means all (Dean, Dec 14).
+    func filtered(by sources: Set<SourceFilter>) -> LibraryStore {
+        let names = Set(sources.filter { $0 != .all }.map(\.rawValue))
+        return names.isEmpty ? self : LibraryStore(listens: listens.filter { names.contains($0.service) })
+    }
+
+    /// Several kinds at once; empty means all.
+    func filtered(by kinds: Set<KindFilter>) -> LibraryStore {
+        let picked = kinds.subtracting([.all])
+        return picked.isEmpty ? self : LibraryStore(listens: listens.filter { picked.contains($0.kindFilter) })
+    }
+
+    /// Several genres at once; empty means all.
+    func filtered(by genres: Set<Genre>) -> LibraryStore {
+        genres.isEmpty ? self : LibraryStore(listens: listens.filter { genres.contains($0.effectiveGenre) })
+    }
+
     /// Same idea for the Kind chips (TODO 18).
     func filtered(by kind: KindFilter) -> LibraryStore {
         kind == .all ? self : LibraryStore(listens: listens.filter { $0.kindFilter == kind })
@@ -669,7 +686,8 @@ struct LibraryStore {
     /// Leaves out the first three items in Recent, so nothing shows up twice on screen.
     /// - limit: how many at most. fill: top up with favorites until there are that many (the wide
     ///   widget wants a full grid); otherwise the top-up only happens when history gives fewer than four.
-    func suggested(now: Date = Date(), genre: Genre? = nil, limit: Int = 8, fill: Bool = false) -> [Listen] {
+    func suggested(now: Date = Date(), genre: Genre? = nil, genres: Set<Genre> = [], limit: Int = 8, fill: Bool = false) -> [Listen] {
+        let picked = genre.map { genres.union([$0]) } ?? genres
         let cal = Calendar.current
         let nowMinutes = Double(cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now))
         let isWeekend = cal.isDateInWeekend(now)
@@ -691,7 +709,7 @@ struct LibraryStore {
         }
 
         // Other (Christmas music, say) is only suggested when that genre is the one picked.
-        let pool = listens.filter { genre == nil ? $0.effectiveGenre != .other : $0.effectiveGenre == genre }
+        let pool = listens.filter { picked.isEmpty ? $0.effectiveGenre != .other : picked.contains($0.effectiveGenre) }
         let scored = pool.filter { !inRecent.contains($0.uri) }
             .map { ($0, score($0)) }
             .filter { $0.1 > 0.05 }
@@ -711,11 +729,16 @@ struct LibraryStore {
     /// rest go wider (you may have forgotten the filter is on). With no filter they're simply
     /// the top suggestions.
     func widgetSuggestions(source: SourceFilter, kind: KindFilter = .all, genre: Genre?, count: Int, now: Date = Date()) -> [Listen] {
+        widgetSuggestions(sources: [source], kinds: [kind], genres: genre.map { [$0] } ?? [], count: count, now: now)
+    }
+
+    func widgetSuggestions(sources: Set<SourceFilter>, kinds: Set<KindFilter>, genres: Set<Genre>, count: Int, now: Date = Date()) -> [Listen] {
+        let sources = sources.subtracting([.all]), kinds = kinds.subtracting([.all])
         // More than the usual eight (the wide widget, 2.44): ask for that many and fill the list.
         let limit = max(8, count), fill = count > 8
         let wide = suggested(now: now, limit: limit, fill: fill)
-        guard source != .all || kind != .all || genre != nil else { return Array(wide.prefix(count)) }
-        let narrow = filtered(by: source).filtered(by: kind).filtered(by: genre).suggested(now: now, genre: genre, limit: limit, fill: fill)
+        guard !sources.isEmpty || !kinds.isEmpty || !genres.isEmpty else { return Array(wide.prefix(count)) }
+        let narrow = filtered(by: sources).filtered(by: kinds).filtered(by: genres).suggested(now: now, genres: genres, limit: limit, fill: fill)
         var picks = Array(narrow.prefix((count + 1) / 2))
         // The wider half; then, if that still leaves gaps, more from inside the filter.
         for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {
