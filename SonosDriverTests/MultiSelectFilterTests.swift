@@ -187,10 +187,60 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
         XCTAssertEqual(sections(library, sources: [.tuneIn, .youTubeMusic]).kinds, [.all, .stations, .playlists, .albums])
     }
 
-    func testTheGenreRowShowsOnlyGenresInThePickedKinds() {
+    // MARK: Genre, then Source, then Kind (build 462)
+
+    func testPickingAKindDoesntChangeTheGenreRow() {
         let library = store(everything)
-        XCTAssertEqual(Set(sections(library, kinds: [.albums]).genres), [.jazz, .rock])
-        XCTAssertEqual(Set(sections(library, kinds: [.albums, .playlists]).genres), [.jazz, .rock, .classical])
+        let every = Set(sections(library).genres)
+        XCTAssertEqual(every, [.jazz, .rock, .classical])
+        XCTAssertEqual(Set(sections(library, kinds: [.albums]).genres), every, "albums are only jazz and rock, but every genre stays")
+        XCTAssertEqual(Set(sections(library, kinds: [.stations, .albums]).genres), every)
+    }
+
+    func testTheGenreRowListsGenresInThePickedSources() {
+        let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock),
+                             playlist("pl7102", "Classical Mix", .classical)])
+        XCTAssertEqual(sections(library, sources: [.tuneIn]).genres, [.jazz])
+        XCTAssertEqual(Set(sections(library, sources: [.youTubeMusic]).genres), [.rock, .classical])
+        XCTAssertEqual(Set(sections(library, sources: [.tuneIn, .youTubeMusic]).genres), [.jazz, .rock, .classical])
+    }
+
+    func testTheKindRowListsKindsLeftAfterGenreAndSource() {
+        let library = store(everything)
+        // Classical is a station and a playlist, no album.
+        XCTAssertEqual(sections(library, genres: [.classical]).kinds, [.all, .stations, .playlists])
+        XCTAssertEqual(sections(library, genres: [.jazz, .rock]).kinds, [.all, .stations, .playlists, .albums])
+        XCTAssertEqual(sections(library, sources: [.youTubeMusic], genres: [.rock]).kinds, [.all, .playlists, .albums])
+    }
+
+    func testTheKindRowHidesWhenOneKindIsLeft() {
+        // TODO 20 (Dean): the row hides with one kind left and shows with two or more.
+        let library = store(everything)
+        let oneKind = sections(library, sources: [.youTubeMusic], genres: [.classical])
+        XCTAssertEqual(oneKind.kinds, [.all, .playlists], "only Classical Mix is left")
+        XCTAssertLessThanOrEqual(oneKind.kinds.count, 2, "so the row hides")
+        XCTAssertEqual(sections(library, sources: [.tuneIn], genres: [.jazz]).kinds, [.all, .stations], "TuneIn is only stations")
+        XCTAssertGreaterThan(sections(library, sources: [.youTubeMusic], genres: [.jazz]).kinds.count, 2,
+                             "Jazz Mix and Kind of Blue are two kinds, so the row shows")
+    }
+
+    func testAKindPickDropsWhenAGenrePickTakesItAway() {
+        // Albums picked, then Classical picked above it: no classical albums, so Albums drops
+        // and the Kind row is back to All.
+        let library = store(everything)
+        let after = sections(library, kinds: [.albums], genres: [.classical])
+        XCTAssertFalse(after.kinds.contains(.albums))
+        XCTAssertEqual(FilterPick.keep(picked: [KindFilter.albums], shown: Array(after.kinds.dropFirst())), [])
+        let mixed = FilterPick.keep(picked: [KindFilter.albums, .stations], shown: Array(after.kinds.dropFirst()))
+        XCTAssertEqual(mixed, [.stations], "a pick that's still listed stays")
+        XCTAssertEqual(favorites(sections(library, kinds: [], genres: [.classical])), ["Classical Radio", "Classical Mix"])
+    }
+
+    func testAGenrePickDropsWhenASourcePickTakesItAway() {
+        let library = store([station("s7101", "Jazz Radio", .jazz), playlist("pl7101", "Rock Mix", .rock)])
+        let after = sections(library, sources: [.tuneIn], genres: [.rock])
+        XCTAssertFalse(after.genres.contains(.rock))
+        XCTAssertEqual(FilterPick.keep(picked: [Genre.rock], shown: after.genres), [], "back to All")
     }
 
     func testAPickedPillThatLeavesTheRowShowsNothingFromIt() {
