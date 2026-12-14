@@ -416,5 +416,21 @@ final class MultiSelectFilterTests: PretendSonosTestCase {
                           "\(listen.title) is a jazz station or album")
         }
     }
+
+    func testANarrowPickWhoseChannelsAreAllRecentStillLeadsTheWidget() {
+        // Build 454: the only jazz stations and albums are Jazz Radio and Kind of Blue, and both
+        // are among the three most recent. The widget's first half still shows them.
+        let library = store(everything)
+        let picks = library.widgetSuggestions(sources: [], kinds: [.stations, .albums], genres: [.jazz], count: 4, now: now)
+        XCTAssertEqual(Set(picks.prefix(2).map(\.title)), ["Jazz Radio", "Kind of Blue"])
+    }
+
+    func testHomeSuggestedStillLeavesOutRecentChannels() {
+        // Home's Suggested row is unchanged: with that same pick it has nothing left to offer,
+        // because Recent already shows both.
+        let shown = sections(store(everything), kinds: [.stations, .albums], genres: [.jazz])
+        XCTAssertEqual(Set(shown.recent.map(\.title)), ["Jazz Radio", "Kind of Blue"])
+        XCTAssertTrue(shown.suggested.isEmpty, "\(shown.suggested.map(\.title))")
+    }
 }
 #endif
