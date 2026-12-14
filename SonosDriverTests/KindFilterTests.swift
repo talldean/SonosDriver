@@ -189,12 +189,20 @@ final class KindFilterTests: PretendSonosTestCase {
         XCTAssertEqual(Set(all.favorites.flatMap(\.items).map(\.kindFilter)), [.stations, .playlists, .albums])
     }
 
-    func testGenreChipsListOnlyGenresInTheKind() {
+    func testPickingAKindLeavesTheGenreChipsAlone() {
+        // Build 462: Genre sits above Kind, so picking a kind doesn't change which genres show.
         let library = everyKind()
-        XCTAssertEqual(Set(sections(library, kind: .stations).genres), [.jazz, .rock])
-        XCTAssertEqual(Set(sections(library, kind: .playlists).genres), [.jazz, .rock])
-        XCTAssertEqual(sections(library, kind: .albums).genres, [.classical])
-        XCTAssertEqual(Set(sections(library).genres), [.jazz, .rock, .classical])
+        let every: Set<Genre> = [.jazz, .rock, .classical]
+        XCTAssertEqual(Set(sections(library).genres), every)
+        for kind in [KindFilter.stations, .playlists, .albums] {
+            XCTAssertEqual(Set(sections(library, kind: kind).genres), every, "\(kind)")
+        }
+    }
+
+    func testTheKindChipsFollowThePickedGenre() {
+        let library = everyKind()
+        XCTAssertEqual(sections(library, genre: .classical).kinds, [.all, .albums], "only albums are classical")
+        XCTAssertEqual(sections(library, genre: .jazz).kinds, [.all, .stations, .playlists])
     }
 
     func testKindAndGenreTogether() {
