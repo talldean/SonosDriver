@@ -686,7 +686,10 @@ struct LibraryStore {
     /// Leaves out the first three items in Recent, so nothing shows up twice on screen.
     /// - limit: how many at most. fill: top up with favorites until there are that many (the wide
     ///   widget wants a full grid); otherwise the top-up only happens when history gives fewer than four.
-    func suggested(now: Date = Date(), genre: Genre? = nil, genres: Set<Genre> = [], limit: Int = 8, fill: Bool = false) -> [Listen] {
+    /// - recentIfEmpty: when skipping Recent leaves nothing, let Recent back in (Dean, Dec 14: the
+    ///   widget's filtered half shouldn't come up empty). The home screen doesn't need it: its Recent row is right there.
+    func suggested(now: Date = Date(), genre: Genre? = nil, genres: Set<Genre> = [], limit: Int = 8, fill: Bool = false,
+                   recentIfEmpty: Bool = false) -> [Listen] {
         let picked = genre.map { genres.union([$0]) } ?? genres
         let cal = Calendar.current
         let nowMinutes = Double(cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now))
@@ -720,7 +723,11 @@ struct LibraryStore {
         if scored.count >= (fill ? limit : 4) { return scored }
         let extras = pool.sorted { ($0.isFavorite ? 0 : 1, $0.title) < ($1.isFavorite ? 0 : 1, $1.title) }
             .filter { l in !inRecent.contains(l.uri) && !scored.contains { $0.uri == l.uri } }
-        return Array((scored + extras).prefix(limit))
+        let picks = Array((scored + extras).prefix(limit))
+        if picks.isEmpty && recentIfEmpty {
+            return Array(recent.prefix(3).filter { l in pool.contains { $0.uri == l.uri } }.prefix(limit))
+        }
+        return picks
     }
 
     /// Suggestions for the Large and Extra Large widgets (Dean, 2.29). Call it on the visible
@@ -738,7 +745,7 @@ struct LibraryStore {
         let limit = max(8, count), fill = count > 8
         let wide = suggested(now: now, limit: limit, fill: fill)
         guard !sources.isEmpty || !kinds.isEmpty || !genres.isEmpty else { return Array(wide.prefix(count)) }
-        let narrow = filtered(by: sources).filtered(by: kinds).filtered(by: genres).suggested(now: now, genres: genres, limit: limit, fill: fill)
+        let narrow = filtered(by: sources).filtered(by: kinds).filtered(by: genres).suggested(now: now, genres: genres, limit: limit, fill: fill, recentIfEmpty: true)
         var picks = Array(narrow.prefix((count + 1) / 2))
         // The wider half; then, if that still leaves gaps, more from inside the filter.
         for listen in wide + narrow where picks.count < count && !picks.contains(where: { $0.uri == listen.uri }) {
