@@ -10,6 +10,7 @@ smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTe
 # "-" means smoke is enough; "ALL" means run the whole suite.
 SonosDriver/AppInfo.swift : -
 README.md : -
+CLAUDE.md : -
 SonosDriver/Intents/ : SiriTests SiriPlayTests SiriSkipTests SiriStopTests KindFilterTests
 SonosDriver/Store/AppModel.swift : AppModelTests StartRoomTests PlayingChannelMemoTests PollSpeedTests RedrawAndSpeedTests TileRedrawTests PlayRecoveryTests OtherSystemsTests SiriPlayTests SiriSkipTests SiriStopTests SleepTimerTests HoldAndAudibleTests WhatsPlayingTextTests ErrorStateTests KindFilterTests MultiSelectFilterTests
 SonosDriver/Store/LibraryStore.swift : LibraryStoreTests LibrarySaveTests FavoritesImportNotesTests TuneInAccountTests KindFilterTests MultiSelectFilterTests TuneInUpsertTests
