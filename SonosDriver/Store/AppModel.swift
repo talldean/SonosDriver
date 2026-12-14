@@ -82,9 +82,9 @@ final class AppModel: ObservableObject {
     /// (a version number): there is then no version anyone can forget to bump.
     private struct HomeKey: Equatable {
         var library: Int
-        var source: SourceFilter
-        var kind: KindFilter
-        var genre: Genre?
+        var sources: Set<SourceFilter>
+        var kinds: Set<KindFilter>
+        var genres: Set<Genre>
         var disabledSources: Set<String>
         var disabledGenres: Set<Genre>
         var genreOrder: [Genre]
@@ -100,13 +100,19 @@ final class AppModel: ObservableObject {
     /// The home screen's sections for the picked source (the screen passes its own value) and
     /// the genre filter. Worked out once per change, not once per redraw. Not published.
     func homeSections(source: SourceFilter, kind: KindFilter = .all, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
-        let key = HomeKey(library: libraryVersion, source: source, kind: kind, genre: genreFilter,
+        homeSections(sources: [source], kinds: [kind], shuffleSeed: shuffleSeed, now: now)
+    }
+
+    /// The same with several picks per row (Dean, Dec 14); empty means All.
+    func homeSections(sources: Set<SourceFilter>, kinds: Set<KindFilter>, shuffleSeed: UInt64?, now: Date = Date()) -> HomeSections {
+        let sources = sources.subtracting([.all]), kinds = kinds.subtracting([.all])
+        let key = HomeKey(library: libraryVersion, sources: sources, kinds: kinds, genres: genreFilters,
                           disabledSources: LibraryStore.disabledSources, disabledGenres: LibraryStore.disabledGenres,
                           genreOrder: LibraryStore.genreOrder, sourceOrder: LibraryStore.sourceOrder,
                           shuffleSeed: shuffleSeed, timeSlot: Int(now.timeIntervalSince1970 / 300))
         if let memo = homeMemo, memo.key == key { return memo.sections }
         homeSectionBuilds += 1
-        let sections = HomeSections.build(library: library, source: source, kind: kind, genre: genreFilter, shuffleSeed: shuffleSeed,
+        let sections = HomeSections.build(library: library, sources: sources, kinds: kinds, genres: genreFilters, shuffleSeed: shuffleSeed,
                                           now: now, disabledSources: key.disabledSources, disabledGenres: key.disabledGenres)
         homeMemo = (key, sections)
         return sections
@@ -122,8 +128,9 @@ final class AppModel: ObservableObject {
         else {
             LibraryStore.disabledSources.insert(service)
             // Don't leave the home screen filtered to a source that's now hidden.
-            if UserDefaults.standard.string(forKey: "sourceFilter") == service {
-                UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
+            var picked = FilterPick.decode(UserDefaults.standard.string(forKey: "sourceFilter") ?? "")
+            if picked.remove(service) != nil {
+                UserDefaults.standard.set(picked.isEmpty ? SourceFilter.all.rawValue : FilterPick.encode(picked), forKey: "sourceFilter")
             }
         }
     }
@@ -137,7 +144,7 @@ final class AppModel: ObservableObject {
         if enabled { LibraryStore.disabledGenres.remove(genre) }
         else {
             LibraryStore.disabledGenres.insert(genre)
-            if genreFilter == genre { genreFilter = nil }   // back to all genres
+            if genreFilters.contains(genre) { genreFilters.remove(genre) }   // empty is back to all genres
         }
     }
     @Published var lastError: String?
@@ -407,7 +414,7 @@ final class AppModel: ObservableObject {
         selectedRoomName = UserDefaults.standard.string(forKey: Household.key("selectedRoomName")) ?? ""
         UserDefaults.standard.set(SourceFilter.all.rawValue, forKey: "sourceFilter")
         UserDefaults.standard.set(KindFilter.all.rawValue, forKey: "kindFilter")
-        genreFilter = nil
+        genreFilters = []
         playContext = nil
         lastStartedListen = nil
         pendingBind = nil
@@ -698,7 +705,7 @@ final class AppModel: ObservableObject {
     func syncWidgetSuggestions() {
         guard !AppInfo.isRunningTests else { return }
         let filters = currentFilters
-        let picks = visibleLibrary.widgetSuggestions(source: filters.source, kind: filters.kind, genre: filters.genre, count: WidgetSuggestions.wideCount + 2)
+        let picks = visibleLibrary.widgetSuggestions(sources: filters.sources, kinds: filters.kinds, genres: filters.genres, count: WidgetSuggestions.wideCount + 2)
             .filter { !$0.isArtist && !$0.isDiscontinued }
             .prefix(WidgetSuggestions.wideCount)
             .map { WidgetSuggestion(uri: $0.uri, title: $0.title, service: $0.service, art: $0.artURL) }
@@ -971,17 +978,34 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Genre chosen with the home screen chips (nil = All). Lives here so the
-    /// now-playing bar's favorite buttons can follow the same filter.
-    @Published var genreFilter: Genre? {
-        didSet { syncWidgetSuggestions() }   // the widgets' first half follows the filters
+    /// Genres picked with the home screen chips (empty = All; several at once since Dec 14).
+    /// Lives here so the now-playing bar's favorite buttons can follow the same filter.
+    @Published var genreFilters: Set<Genre> = [] {
+        didSet { if genreFilters != oldValue { syncWidgetSuggestions() } }   // the widgets' first half follows the filters
     }
 
-    /// The Source and genre filters at a moment in time.
+    /// One genre, for older callers: nil when All or several are picked; setting it picks just that one.
+    var genreFilter: Genre? {
+        get { genreFilters.count == 1 ? genreFilters.first : nil }
+        set { genreFilters = newValue.map { [$0] } ?? [] }
+    }
+
+    /// The Source, Kind and genre filters at a moment in time. Empty sets mean All.
     struct PlayContext: Hashable {
-        var source: SourceFilter
-        var kind: KindFilter = .all
-        var genre: Genre?
+        var sources: Set<SourceFilter> = []
+        var kinds: Set<KindFilter> = []
+        var genres: Set<Genre> = []
+
+        init(sources: Set<SourceFilter>, kinds: Set<KindFilter>, genres: Set<Genre>) {
+            self.sources = sources.subtracting([.all])
+            self.kinds = kinds.subtracting([.all])
+            self.genres = genres
+        }
+
+        /// One pick per row (All for none).
+        init(source: SourceFilter, kind: KindFilter = .all, genre: Genre?) {
+            self.init(sources: [source], kinds: [kind], genres: genre.map { [$0] } ?? [])
+        }
     }
 
     /// The filters that were on when the current channel was started from the app. Next and
@@ -991,9 +1015,9 @@ final class AppModel: ObservableObject {
 
     /// The filters on the home screen right now.
     var currentFilters: PlayContext {
-        let source = SourceFilter(rawValue: UserDefaults.standard.string(forKey: "sourceFilter") ?? "") ?? .all
-        let kind = KindFilter(rawValue: UserDefaults.standard.string(forKey: "kindFilter") ?? "") ?? .all
-        return PlayContext(source: source, kind: kind, genre: genreFilter)
+        PlayContext(sources: FilterPick.sources(UserDefaults.standard.string(forKey: "sourceFilter") ?? ""),
+                    kinds: FilterPick.kinds(UserDefaults.standard.string(forKey: "kindFilter") ?? ""),
+                    genres: genreFilters)
     }
 
     /// Favorites in home screen order for the given filters.
@@ -1004,7 +1028,7 @@ final class AppModel: ObservableObject {
                                disabledGenres: LibraryStore.disabledGenres, genreOrder: LibraryStore.genreOrder)
         if favoritesMemo.key != key { favoritesMemo = (key, [:]) }
         if let known = favoritesMemo.lists[context] { return known }
-        let list = visibleLibrary.filtered(by: context.source).filtered(by: context.kind).filtered(by: context.genre).favoritesByGenre.flatMap(\.1)
+        let list = visibleLibrary.filtered(by: context.sources).filtered(by: context.kinds).filtered(by: context.genres).favoritesByGenre.flatMap(\.1)
         favoritesMemo.lists[context] = list
         return list
     }

@@ -33,18 +33,25 @@ struct HomeSections: Equatable {
     /// disagree with what the caller remembers it by.
     static func build(library: LibraryStore, source: SourceFilter, kind: KindFilter = .all, genre: Genre?, shuffleSeed: UInt64?,
                       now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
+        build(library: library, sources: [source], kinds: [kind], genres: genre.map { [$0] } ?? [], shuffleSeed: shuffleSeed,
+              now: now, disabledSources: disabledSources, disabledGenres: disabledGenres)
+    }
+
+    /// Several picks per row (Dean, Dec 14): any of a row's picks, and every row. Empty = All.
+    static func build(library: LibraryStore, sources: Set<SourceFilter>, kinds: Set<KindFilter>, genres: Set<Genre>, shuffleSeed: UInt64?,
+                      now: Date, disabledSources: Set<String>, disabledGenres: Set<Genre>) -> HomeSections {
         var sections = HomeSections()
         let visible = library.enabledOnly(disabled: disabledSources, disabledGenres: disabledGenres)
-        let bySource = visible.filtered(by: source)
-        let byKind = bySource.filtered(by: kind)
-        let shown = byKind.filtered(by: genre)
+        let bySource = visible.filtered(by: sources)
+        let byKind = bySource.filtered(by: kinds)
+        let shown = byKind.filtered(by: genres)
         sections.libraryIsEmpty = library.listens.isEmpty
         sections.sources = [.all] + visible.sourcesWithChannels(in: LibraryStore.sourceOrder)
         sections.kinds = [.all] + bySource.kindsWithChannels
         sections.genres = byKind.genres
         sections.isEmpty = shown.listens.isEmpty
         if !sections.isEmpty {
-            sections.suggested = shown.suggested(now: now, genre: genre)
+            sections.suggested = shown.suggested(now: now, genres: genres)
             sections.newChannels = shown.newChannels(now: now)
             sections.recent = shown.recent
             let rows = shuffleSeed.map { shown.favoritesByGenre(shuffledWith: $0) } ?? shown.favoritesByGenre
