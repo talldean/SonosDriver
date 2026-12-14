@@ -88,6 +88,10 @@ BUILD_NUMBER="$(git rev-list --count HEAD)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Couldn't read a version like 3.1 from AppInfo.version."
 BUILD_STRING="Version $VERSION (build $BUILD_NUMBER) · $CHANGE"
 echo "Build: $BUILD_STRING"
+source "$ROOT/Config/private-settings.sh"
+if [[ -z "$REPORT_PROBLEM_ADDRESS" ]]; then
+  red "Note: no REPORT_PROBLEM_ADDRESS in $PRIVATE_FILE, so Report a Problem will have no To address."
+fi
 
 # ---- Simulator ---------------------------------------------------------------
 # The everyday target (Dean, Dec 13): it never locks, so nothing waits. It can't find real
@@ -103,7 +107,7 @@ if [[ "${1:-}" == "--sim" ]]; then
         -configuration "$CONFIG" \
         -destination "platform=iOS Simulator,name=$SIM_NAME" \
         -derivedDataPath "$DERIVED" \
-        MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+        MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" "${PRIVATE_SETTINGS[@]}" \
         build >"$LOG" 2>&1; then
     if grep -qiE "Unable to find a destination" "$LOG"; then
       red "No simulator named \"$SIM_NAME\". The ones this Mac has:"
@@ -168,7 +172,7 @@ if ! xcodebuild \
       -destination "id=$UDID" \
       -derivedDataPath "$DERIVED" \
       -allowProvisioningUpdates \
-      MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+      MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" "${PRIVATE_SETTINGS[@]}" \
       build >"$LOG" 2>&1; then
   if grep -qiE "No Account|requires a development team|No profiles for|Signing for .* requires|provisioning profile|code ?sign" "$LOG"; then
     red "Signing isn't set up for this Mac yet."

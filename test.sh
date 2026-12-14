@@ -91,13 +91,14 @@ else
 fi
 [[ -n "$LIST_ONLY" ]] && exit 0
 
+source "$ROOT/Config/private-settings.sh"
 mkdir -p "$ROOT/build"
 COMMIT="$(git rev-parse HEAD)"
 START=$(date +%s)
 if xcodebuild test \
       -project "$PROJECT" -scheme "$SCHEME" \
       -destination "platform=iOS Simulator,name=$SIM_NAME" \
-      -derivedDataPath "$DERIVED" \
+      -derivedDataPath "$DERIVED" "${PRIVATE_SETTINGS[@]}" \
       ${ONLY[@]+"${ONLY[@]}"} >"$LOG" 2>&1; then
   echo "$COMMIT" > "$MARK"
   green "Tests passed on $(git rev-parse --short HEAD) in $(( $(date +%s) - START )) s. $(grep -E 'Executed [0-9]+ tests' "$LOG" | tail -1 | sed 's/^ *//')"
