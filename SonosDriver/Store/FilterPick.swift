@@ -16,6 +16,14 @@ enum FilterPick {
         return next
     }
 
+    /// What a row keeps when its pills change: picks no longer shown are dropped, and picks that
+    /// cover every pill shown mean All (so All lights up, not every pill).
+    static func keep<T: Hashable>(picked: Set<T>, shown: [T]) -> Set<T> {
+        let kept = picked.intersection(shown)
+        if !shown.isEmpty, Set(shown).isSubset(of: kept) { return [] }
+        return kept
+    }
+
     /// Stored as names joined with "|" (an older single name, or "All", still reads back).
     static func decode(_ text: String) -> Set<String> {
         Set(text.split(separator: "|").map(String.init).filter { !$0.isEmpty && $0 != "All" })
