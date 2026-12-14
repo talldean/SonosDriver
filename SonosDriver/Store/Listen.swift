@@ -373,10 +373,18 @@ enum TuneIn {
         }
         guard listen.service == "TuneIn" || listen.uri.contains("sid=333"),
               let id = guideID(in: listen.uri) else { return listen }
-        var station = TuneIn.station(guideID: id, title: listen.title, subtitle: listen.subtitle, artURL: listen.artURL)
-        station.isFavorite = listen.isFavorite
-        station.genre = listen.genre
-        return station
+        // Only the link and what goes with it change; plays, dates and learned genres are kept
+        // (Test, Dec 14: a new station used to lose its play history here).
+        let station = TuneIn.station(guideID: id, title: listen.title, subtitle: listen.subtitle, artURL: listen.artURL)
+        var kept = listen
+        kept.uri = station.uri
+        kept.metadata = station.metadata
+        kept.kind = station.kind
+        kept.service = station.service
+        kept.title = station.title
+        kept.subtitle = station.subtitle
+        kept.artURL = station.artURL
+        return kept
     }
 
     struct SearchResult: Identifiable {
