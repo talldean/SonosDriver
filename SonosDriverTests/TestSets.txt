@@ -2,7 +2,7 @@
 # Test owns this file. Names are test FILES in SonosDriverTests/, without ".swift".
 #
 # smoke: runs on every deploy. Keep it quick (well under a minute).
-smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTests SpeakerCommandTests AppModelTests HomeSectionsTests HouseholdTests SiriTests
+smoke: ScreenSmokeTests MessagesTests XMLParsingTests ListenTests LibraryStoreTests SpeakerCommandTests AppModelTests HomeSectionsTests HouseholdTests SiriTests WidgetViewSmokeTests
 #
 # A changed source file runs the test files on its line, as well as smoke. A line matches
 # when the changed path starts with the text before the colon. A changed test file always
@@ -43,8 +43,8 @@ Config/ : ReportProblemTests
 Shared/AppGroup.swift : AppGroupTests
 Shared/ChannelMemory.swift : AppModelTests WhatsPlayingTextTests ListenTests OtherSystemsTests
 Shared/GeneratedArtwork.swift : DisplayNameTests WidgetSampleTests
-Shared/SleepIndicator.swift : SleepTimerTests
-Shared/NowPlayingActivity.swift : HoldAndAudibleTests LockScreenWakeTests
+Shared/SleepIndicator.swift : SleepTimerTests WidgetViewSmokeTests
+Shared/NowPlayingActivity.swift : HoldAndAudibleTests LockScreenWakeTests WidgetViewSmokeTests
 Shared/Colors.swift : -
 SonosDriver/Store/DeviceInfo.swift : PlayLogTests
 SonosDriver/Store/Appearance.swift : -
@@ -53,8 +53,10 @@ Shared/Household.swift : HouseholdTests OtherSystemsTests
 Shared/GroupPresets.swift : HoldAndAudibleTests ICloudSyncTests SpeakerCommandTests SiriPlayTests HouseholdTests
 Shared/PlayingText.swift : WhatsPlayingTextTests
 Shared/Sonos/ : XMLParsingTests SpeakerCommandTests DisplayNameTests OtherSystemsTests SiriPlayTests
-Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests WidgetNoOtherRoomsTests
-SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests WidgetNoOtherRoomsTests
+Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests WidgetNoOtherRoomsTests WidgetViewSmokeTests
+SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests WidgetNoOtherRoomsTests WidgetViewSmokeTests
+Shared/NowPlayingWidgetView.swift : WidgetViewSmokeTests WidgetSampleTests
+Shared/LockScreenNowPlayingView.swift : WidgetViewSmokeTests
 SonosDriverTests/PretendSonos.swift : SiriPlayTests SiriSkipTests SiriStopTests SpeakerCommandTests OtherSystemsTests
 SonosDriverTests/SiriPlayTests.swift : SiriPlayTests SiriSkipTests SiriStopTests
 SonosDriverTests/TestSupport.swift : ALL
