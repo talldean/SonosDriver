@@ -23,8 +23,7 @@ struct NowPlayingWidgetConfiguration: WidgetConfigurationIntent {
 
 enum WidgetSonos {
     /// Finds the room to show and reads what it's playing.
-    /// `big`: the Large and Extra Large widgets, which also list the other rooms and show the
-    /// cover at a larger size.
+    /// `big`: the Large and Extra Large widgets, which show suggestions and the cover at a larger size.
     static func snapshot(room wanted: String?, big: Bool = false) async -> WidgetNowPlaying {
         guard let host = await SonosDiscovery.discover(timeout: 3).first else {
             return WidgetNowPlaying(problem: "No Sonos speakers found")
@@ -59,7 +58,7 @@ enum WidgetSonos {
         defaults.set(choices.filter(\.isPlaying).map(\.id), forKey: "widgetLastPlaying")
         var np = await nowPlaying(host: chosen.host, room: chosen.coord, artSide: big ? 360 : 120)
         np.room = chosen.name
-        // Suggestions from the app, when the two can share (App Groups); they take the rooms' place.
+        // Suggestions from the app, when the two can share (App Groups).
         // Every big widget loads the wide widget's full set (2.44): they share one saved copy per
         // speaker, so a shorter list from one would blank the other's grid after a button press.
         let picks = big ? Array(WidgetSuggestions.load().prefix(WidgetSuggestions.wideCount)) : []
@@ -88,21 +87,6 @@ enum WidgetSonos {
         }
         for (index, channel) in alike.enumerated() {
             np.similar.append(WidgetSuggestionTile(uri: channel.uri, title: channel.title, image: covers[picks.count + index]))
-        }
-        // The other rooms go where suggestions leave space (2.48): none at all, or too few to
-        // fill the wide widget's right side.
-        if big, picks.count < WidgetSuggestions.wideCount {
-            // Up to four other rooms, playing ones first: name, what's on, and whether it's playing.
-            let rest = groups.indices.filter { $0 != index }.sorted { playing[$0] && !playing[$1] }.prefix(4)
-            for i in rest {
-                let client = SOAPClient(host: groups[i].host)
-                let position = try? await client.call(.avTransport, "GetPositionInfo", [("InstanceID", "0")])
-                let media = try? await client.call(.avTransport, "GetMediaInfo", [("InstanceID", "0")])
-                var text = WidgetNowPlaying()
-                text.setText(position: position ?? [:], media: media ?? [:], room: groups[i].coord)
-                np.others.append(WidgetRoom(host: groups[i].host, name: groups[i].name,
-                                            title: text.title == "Nothing playing" ? "" : text.title, isPlaying: playing[i]))
-            }
         }
         return np
     }
@@ -260,7 +244,7 @@ struct NowPlayingWidget: Widget {
                 .widgetURL(NowPlayingLiveActivity.openAppURL)
         }
         .configurationDisplayName("Now Playing")
-        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume. The larger sizes add Suggested Listens or your other rooms.")
+        .description("What's playing on Sonos, with play/pause, skip, shuffle, repeat, and volume. The larger sizes add Suggested Listens.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
@@ -310,14 +294,14 @@ private struct NowPlayingWidgetView: View {
     }
 
     /// The right half: the suggestions after the first row's four, in rows of four.
-    /// Never filler (Dean, 2.48): only the rows that have something, the other rooms below
-    /// when that leaves space, and one line of help when there'd be nothing at all.
+    /// Never filler (Dean, 2.48): only the rows that have something, and one line of help when
+    /// there'd be nothing at all. No Other Rooms list (Dean, Dec 15: removed).
     @ViewBuilder
     private var moreSuggestions: some View {
         let more = Array(state.suggestions.dropFirst(WidgetSuggestions.count).prefix(WidgetSuggestions.moreCount))
         let rows = (more.count + 3) / 4
         if more.isEmpty {
-            if !state.others.isEmpty { otherRooms(upTo: 4) } else { addChannelsHint }
+            addChannelsHint
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("More Suggested Listens")
@@ -335,18 +319,15 @@ private struct NowPlayingWidgetView: View {
                         }
                     }
                     // Three rows share the height (covers shrink a little to fit); one or two
-                    // keep their natural size and leave the space below for the other rooms.
+                    // keep their natural size.
                     .frame(maxHeight: rows == 3 ? .infinity : nil, alignment: .top)
-                }
-                if rows < 3, !state.others.isEmpty {
-                    otherRooms(upTo: rows == 1 ? 4 : 2).padding(.top, 6)
                 }
                 if rows < 3 { Spacer(minLength: 0) }
             }
         }
     }
 
-    /// Shown where suggestions and other rooms would both be missing (wording approved by Dean, 2.48).
+    /// Shown where there are no suggestions (wording approved by Dean, 2.48).
     @ViewBuilder
     private var addChannelsHint: some View {
         if state.problem == nil {
@@ -382,8 +363,7 @@ private struct NowPlayingWidgetView: View {
 
     // MARK: Large and Extra Large (2.27)
 
-    /// Large: a big cover with the title beside it, volume, the full row of buttons, and up to
-    /// three other rooms with their own play/pause.
+    /// Large: a big cover with the title beside it, volume, the full row of buttons, and suggestions.
     private var large: some View { largeLayout(similar: false) }
 
     /// - similar: the wide widget, whose row of four is Similar Listens when the widget knows
@@ -409,8 +389,6 @@ private struct NowPlayingWidgetView: View {
                 tilesRow("Similar Listens", state.similar)
             } else if !state.suggestions.isEmpty {
                 suggestionsRow
-            } else if !state.others.isEmpty {
-                otherRooms(upTo: 3)
             } else {
                 addChannelsHint
             }
@@ -420,7 +398,7 @@ private struct NowPlayingWidgetView: View {
     }
 
     /// Extra Large (iPad): the cover fills the left side; the right side has the title, volume,
-    /// buttons, and up to four other rooms.
+    /// buttons, and suggestions.
     private var extraLarge: some View {
         HStack(alignment: .top, spacing: 16) {
             Link(destination: NowPlayingLiveActivity.openAppURL) {
@@ -439,8 +417,6 @@ private struct NowPlayingWidgetView: View {
                 }
                 if !state.suggestions.isEmpty {
                     suggestionsRow
-                } else if !state.others.isEmpty {
-                    otherRooms(upTo: 4)
                 } else {
                     addChannelsHint
                 }
@@ -498,37 +474,6 @@ private struct NowPlayingWidgetView: View {
                 // Fewer than four: empty slots keep the covers the usual size.
                 ForEach(0..<max(0, WidgetSuggestions.count - tiles.count), id: \.self) { _ in
                     Color.clear.frame(maxWidth: .infinity)
-                }
-            }
-        }
-    }
-
-    /// The system's other rooms: what each is playing, with a play/pause button that talks
-    /// straight to that room's speaker.
-    private func otherRooms(upTo count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Other Rooms")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.55))
-            ForEach(Array(state.others.prefix(count))) { room in
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(room.name)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                        Text(room.title.isEmpty ? "Nothing playing" : room.title)
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.6))
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Button(intent: WidgetControlIntent(.playPause, host: room.host)) {
-                        Image(systemName: room.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.footnote)
-                            .frame(width: 36, height: 28)
-                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
                 }
             }
         }

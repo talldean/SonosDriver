@@ -1,6 +1,6 @@
 # Sonos Driver
 
-**Stable: 3.1** (Dec 13, 2026; tag `v3.1`). 3.1 is the same app as `stable-3.07`. Earlier stables were tagged `stable-1.16`, `stable-2.25`, `stable-2.94` and `stable-3.07`. Version numbers: MAJOR.MINOR changes only on a stable release; the build number is the commit count on main.
+**Stable: 3.2** (Dec 14, 2026; tag `v3.2`): filters with several picks per row (Genre, Source, Kind), and Mixcloud. Earlier stables: 3.1 (Dec 13, the same app as `stable-3.07`), and the tags `stable-1.16`, `stable-1.77`, `stable-2.25`, `stable-2.94` and `stable-3.07`. Version numbers: MAJOR.MINOR changes only on a stable release; the build number is the commit count on main.
 
 This is a personal iOS app (SwiftUI, iOS 17+) that controls the Sonos speakers on your home Wi‑Fi directly, with no cloud account. It is built for more control of your favorites; loading them from the Sonos, automatically categorizing into genres, while making suggestions-of-favorites based on whatever data it can find.  
 

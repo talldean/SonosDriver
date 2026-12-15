@@ -6,15 +6,6 @@ import UIKit
 
 // MARK: What the widget shows
 
-/// Another room on the system, for the Large and Extra Large widgets' "Other Rooms" list (2.27).
-struct WidgetRoom: Codable, Identifiable, Equatable {
-    var host: String       // the group's main speaker, which its play/pause button talks to
-    var name: String
-    var title: String      // what it's playing; empty when nothing is loaded
-    var isPlaying: Bool
-    var id: String { host }
-}
-
 /// A suggested Channel as the widget draws it: the app's suggestion plus its downloaded cover.
 struct WidgetSuggestionTile: Identifiable {
     var uri: String
@@ -37,8 +28,7 @@ struct WidgetNowPlaying {
     var problem: String?     // shown instead of a title when the speakers can't be reached
     var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
     var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
-    var others: [WidgetRoom] = []   // the other rooms; filled only for the Large and Extra Large widgets
-    var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; shown instead of the rooms
+    var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; for the Large and Extra Large widgets
     /// Channels like the one playing, for the wide Extra Large widget (2.46). Empty when the
     /// widget can't tell which Channel is playing.
     var similar: [WidgetSuggestionTile] = []
@@ -115,7 +105,7 @@ enum WidgetCache {
         var heldUntil: Date?
         var canSkipForward: Bool?   // 1.98; missing in what older builds saved
         var sleepEndsAt: Date?      // 2.10
-        var others: [WidgetRoom]?   // 2.27
+        // 2.27's "others" (Other Rooms, removed Dec 15) may still be in an old cache; decoding skips it.
         var suggestions: [StoredTile]?   // 2.29
         var similar: [StoredTile]?       // 2.46
     }
@@ -134,7 +124,6 @@ enum WidgetCache {
                             isPlaying: np.isPlaying, isQueue: np.isQueue, isMuted: np.isMuted, volume: np.volume,
                             artwork: np.artwork?.jpegData(compressionQuality: 0.8), heldUntil: heldUntil,
                             canSkipForward: np.canSkipForward, sleepEndsAt: np.sleepEndsAt,
-                            others: np.others.isEmpty ? nil : np.others,
                             suggestions: np.suggestions.isEmpty ? nil : np.suggestions.map {
                                 StoredTile(uri: $0.uri, title: $0.title, art: $0.image?.jpegData(compressionQuality: 0.8))
                             },
@@ -153,7 +142,6 @@ enum WidgetCache {
                                   artwork: s.artwork.flatMap(UIImage.init(data:)))
         np.canSkipForward = s.canSkipForward ?? s.isQueue
         np.sleepEndsAt = s.sleepEndsAt
-        np.others = s.others ?? []
         np.suggestions = (s.suggestions ?? []).map {
             WidgetSuggestionTile(uri: $0.uri, title: $0.title, image: $0.art.flatMap(UIImage.init(data:)))
         }
