@@ -6,8 +6,24 @@ import XCTest
 
 /// TODO 18 (build 482): a light smoke set for the widgets and the Lock Screen. Each view is
 /// drawn once for each state that matters, and the button choices are checked by name.
-@MainActor
 final class WidgetViewSmokeTests: XCTestCase {
+    // Drawing a widget must never write widgetCache.* keys into the app's own UserDefaults.
+    private var scratch: UserDefaults!
+    private let suite = "WidgetViewSmokeTests"
+
+    override func setUp() {
+        super.setUp()
+        scratch = UserDefaults(suiteName: suite)
+        scratch.removePersistentDomain(forName: suite)
+        WidgetCache.defaults = scratch
+    }
+
+    override func tearDown() {
+        scratch.removePersistentDomain(forName: suite)
+        WidgetCache.defaults = .standard
+        super.tearDown()
+    }
+
     // MARK: States
 
     private var playingPlaylist: WidgetNowPlaying { WidgetSample.made() }
@@ -47,6 +63,7 @@ final class WidgetViewSmokeTests: XCTestCase {
 
     // MARK: Drawing
 
+    @MainActor
     private func draw<V: View>(_ view: V, width: CGFloat, height: CGFloat, _ what: String) {
         let renderer = ImageRenderer(content: view.frame(width: width, height: height))
         renderer.scale = 1
@@ -57,6 +74,7 @@ final class WidgetViewSmokeTests: XCTestCase {
         (.systemSmall, 170, 170), (.systemMedium, 364, 170), (.systemLarge, 364, 382), (.systemExtraLarge, 715, 382),
     ]
 
+    @MainActor
     func testTheWidgetDrawsAtEverySizeForEveryState() {
         let states: [(String, WidgetNowPlaying)] = [
             ("playing", playingPlaylist), ("paused", paused), ("nothing playing", nothingPlaying), ("a problem", problem),
@@ -69,6 +87,7 @@ final class WidgetViewSmokeTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testTheWideExtraLargeWidgetDraws() {
         for (name, state) in [("playing", playingPlaylist), ("paused", paused), ("nothing playing", nothingPlaying), ("a problem", problem)] {
             draw(NowPlayingWidgetView(family: .systemExtraLarge, state: state, wide: true), width: 715, height: 382, "wide \(name)")
@@ -82,6 +101,7 @@ final class WidgetViewSmokeTests: XCTestCase {
                                           sleepEndsAt: sleeping ? Date().addingTimeInterval(1800) : nil)
     }
 
+    @MainActor
     func testTheLockScreenDraws() {
         let states: [(String, NowPlayingAttributes.ContentState)] = [
             ("playing", lockScreen(playing: true)), ("paused", lockScreen(playing: false)),
@@ -90,6 +110,16 @@ final class WidgetViewSmokeTests: XCTestCase {
         for (name, state) in states {
             draw(LockScreenNowPlaying(state: state), width: 364, height: 160, "Lock Screen \(name)")
         }
+    }
+
+    @MainActor
+    func testDrawingWritesNothingToTheAppsOwnDefaults() {
+        let before = Set(UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("widgetCache.") })
+        for (family, width, height) in sizes {
+            draw(NowPlayingWidgetView(family: family, state: playingPlaylist), width: width, height: height, "\(family)")
+        }
+        let after = Set(UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("widgetCache.") })
+        XCTAssertEqual(after, before, "no widgetCache keys added to the app's UserDefaults")
     }
 
     // MARK: The top-right corner
