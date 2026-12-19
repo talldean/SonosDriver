@@ -14,6 +14,28 @@ struct NowPlayingWidgetView: View {
     var wide = false
 
     var body: some View {
+        if let offline = state.offline {
+            // The speakers can't be reached: the last look, grayed and dimmed, buttons off, with the
+            // reason on top (Dean, Dec 19). A tap still opens the app.
+            layout
+                .saturation(0)
+                .opacity(0.4)
+                .disabled(true)
+                .overlay(alignment: .top) {
+                    Text(offline)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.6), in: Capsule())
+                }
+        } else {
+            layout
+        }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
         if wide {
             wideLayout
         } else {
