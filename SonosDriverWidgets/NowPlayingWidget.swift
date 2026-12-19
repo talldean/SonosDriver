@@ -54,16 +54,8 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
         if let held = WidgetCache.held(forRoom: configuration.room) {
             return Timeline(entries: [NowPlayingEntry(date: .now, state: held.state)], policy: .after(held.until))
         }
-        var state = await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family))
-        if state.problem == nil, !state.host.isEmpty {
-            WidgetCache.setHost(state.host, forRoom: configuration.room)
-            WidgetCache.save(state)
-        } else if let problem = state.problem, var last = WidgetCache.lastSeen(forRoom: configuration.room) {
-            // Away from the speakers (another Wi-Fi, or none): keep the last full look, dimmed,
-            // rather than a big empty widget (Dean, Dec 19).
-            last.offline = problem
-            state = last
-        }
+        let fresh = await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family))
+        let state = WidgetCache.shown(after: fresh, forRoom: configuration.room)   // dimmed last look when away (Dec 19)
         // Look again in 15 minutes, or just after a sleep timer runs out, whichever comes first.
         var next = Date.now.addingTimeInterval(15 * 60)
         if let ends = state.sleepEndsAt, ends > .now { next = min(next, ends.addingTimeInterval(5)) }
