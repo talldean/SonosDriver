@@ -161,6 +161,9 @@ enum WidgetCache {
     @discardableResult
     static func recordPress(_ action: WidgetAction, host: String, now: Date = Date()) -> WidgetNowPlaying? {
         let shown = load(host: host)?.0
+        // Away from the speakers the press can't land, so don't save a predicted look (it would
+        // show at full brightness and stay as the last look).
+        if isOffline(host: host) { return shown }
         if let predicted = shown?.predicted(after: action) {
             save(predicted, heldUntil: now.addingTimeInterval(hold))
         } else if let shown {
@@ -171,9 +174,33 @@ enum WidgetCache {
 
     /// While a press is being held: what to show and until when. Nil once the hold is over.
     static func held(forRoom room: String?, now: Date = Date()) -> (state: WidgetNowPlaying, until: Date)? {
-        guard let host = host(forRoom: room), let cached = load(host: host),
+        guard let host = host(forRoom: room), !isOffline(host: host), let cached = load(host: host),
               let until = cached.heldUntil, until > now else { return nil }
         return (cached.0, until)
+    }
+
+    /// What the widget shows after a read of the speakers (Dec 19, Dean):
+    /// - a good read: that read, saved as the room's last look;
+    /// - a failed read with a last look for the room: that look, marked `offline` with the problem's words;
+    /// - a failed read and nothing remembered: the plain problem view.
+    /// While offline, button presses save nothing and nothing is held; a good read clears that.
+    static func shown(after fresh: WidgetNowPlaying, forRoom room: String?) -> WidgetNowPlaying {
+        if fresh.problem == nil, !fresh.host.isEmpty {
+            setOffline(false, host: fresh.host)
+            setHost(fresh.host, forRoom: room)
+            save(fresh)
+            return fresh
+        }
+        guard let problem = fresh.problem, var last = lastSeen(forRoom: room) else { return fresh }
+        setOffline(true, host: last.host)
+        last.offline = problem
+        return last
+    }
+
+    /// Whether the last read of this speaker failed (set and cleared by `shown(after:forRoom:)`).
+    static func isOffline(host: String) -> Bool { defaults.bool(forKey: "widgetOffline." + host) }
+    static func setOffline(_ offline: Bool, host: String) {
+        if offline { defaults.set(true, forKey: "widgetOffline." + host) } else { defaults.removeObject(forKey: "widgetOffline." + host) }
     }
 
     /// What the widget last showed for this room, for when the speakers can't be reached (Dec 19).
