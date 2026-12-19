@@ -55,7 +55,7 @@ struct NowPlayingProvider: AppIntentTimelineProvider {
             return Timeline(entries: [NowPlayingEntry(date: .now, state: held.state)], policy: .after(held.until))
         }
         var state = await WidgetSonos.snapshot(room: configuration.room, big: Self.isBig(context.family))
-        if !state.host.isEmpty {
+        if state.problem == nil, !state.host.isEmpty {
             WidgetCache.setHost(state.host, forRoom: configuration.room)
             WidgetCache.save(state)
         } else if let problem = state.problem, var last = WidgetCache.lastSeen(forRoom: configuration.room) {

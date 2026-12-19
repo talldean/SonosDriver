@@ -24,6 +24,8 @@ struct NowPlayingWidgetView: View {
                 .overlay(alignment: .top) {
                     Text(offline)
                         .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
