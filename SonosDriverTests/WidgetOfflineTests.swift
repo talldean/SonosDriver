@@ -90,6 +90,99 @@ final class WidgetOfflineTests: XCTestCase {
         XCTAssertEqual(WidgetCache.lastSeen(forRoom: "Kitchen")?.title, "Late Night Jazz")
     }
 
+    // MARK: Choosing what to show (build 490: WidgetCache.shown(after:forRoom:))
+
+    private func failed(_ words: String = "No Sonos speakers found") -> WidgetNowPlaying {
+        var np = WidgetNowPlaying()
+        np.problem = words
+        return np
+    }
+
+    func testAGoodReadIsShownAsItIsAndRemembered() {
+        let fresh = kitchen()
+        let shownNow = WidgetCache.shown(after: fresh, forRoom: "Kitchen")
+        XCTAssertEqual(shownNow.title, "Jazz Radio")
+        XCTAssertNil(shownNow.offline)
+        XCTAssertNil(shownNow.problem)
+        XCTAssertEqual(WidgetCache.host(forRoom: "Kitchen"), "10.0.0.11")
+        XCTAssertEqual(WidgetCache.lastSeen(forRoom: "Kitchen")?.title, "Jazz Radio")
+    }
+
+    func testAFailedReadShowsTheLastLookDimmedWithWhy() {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        let away = WidgetCache.shown(after: failed(), forRoom: "Kitchen")
+        XCTAssertEqual(away.title, "Jazz Radio", "the last look")
+        XCTAssertEqual(away.offline, "No Sonos speakers found", "with the reason on top")
+        XCTAssertNil(away.problem, "not the old problem view")
+        XCTAssertEqual(away.suggestions.map(\.title), ["Rock Radio"])
+    }
+
+    func testAFailedReadForARoomNeverShownIsTheOldProblemView() {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        let den = WidgetCache.shown(after: failed(), forRoom: "Den")
+        XCTAssertEqual(den.problem, "No Sonos speakers found")
+        XCTAssertNil(den.offline)
+        XCTAssertTrue(den.title.isEmpty || den.title != "Jazz Radio", "nothing borrowed from another room")
+    }
+
+    func testAFailedReadWithNothingEverShownIsTheOldProblemView() {
+        let first = WidgetCache.shown(after: failed(), forRoom: nil)
+        XCTAssertEqual(first.problem, "No Sonos speakers found")
+        XCTAssertNil(first.offline)
+    }
+
+    func testTheSpeakersComingBackReturnsToTheNormalLook() {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        _ = WidgetCache.shown(after: failed(), forRoom: "Kitchen")
+        var back = kitchen()
+        back.title = "Late Night Jazz"
+        let normal = WidgetCache.shown(after: back, forRoom: "Kitchen")
+        XCTAssertNil(normal.offline)
+        XCTAssertEqual(normal.title, "Late Night Jazz")
+        XCTAssertFalse(WidgetCache.isOffline(host: "10.0.0.11"))
+    }
+
+    func testASpeakerFoundButSilentAlsoGetsTheDimmedLook() {
+        // A read that reached a speaker address but got no answer: a host and a problem.
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        var silent = failed("The Kitchen speaker isn't answering")
+        silent.host = "10.0.0.99"
+        let away = WidgetCache.shown(after: silent, forRoom: "Kitchen")
+        XCTAssertEqual(away.title, "Jazz Radio")
+        XCTAssertEqual(away.offline, "The Kitchen speaker isn't answering")
+        XCTAssertEqual(WidgetCache.host(forRoom: "Kitchen"), "10.0.0.11", "the silent speaker isn't saved as the room's host")
+    }
+
+    func testRepeatedFailuresKeepTheSameLastLook() {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        for _ in 0..<3 { _ = WidgetCache.shown(after: failed(), forRoom: "Kitchen") }
+        XCTAssertEqual(WidgetCache.shown(after: failed(), forRoom: "Kitchen").title, "Jazz Radio")
+        XCTAssertNil(WidgetCache.lastSeen(forRoom: "Kitchen")?.offline)
+    }
+
+    // MARK: Presses while offline
+
+    func testAPressWhileOfflineSavesNothingAndHoldsNothing() throws {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        _ = WidgetCache.shown(after: failed(), forRoom: "Kitchen")
+        let now = Date()
+        let before = try XCTUnwrap(WidgetCache.lastSeen(forRoom: "Kitchen"))
+        WidgetCache.recordPress(.playPause, host: "10.0.0.11", now: now)
+        XCTAssertNil(WidgetCache.held(forRoom: "Kitchen", now: now), "no held look, so the dimmed look stays")
+        let after = try XCTUnwrap(WidgetCache.lastSeen(forRoom: "Kitchen"))
+        XCTAssertEqual(after.isPlaying, before.isPlaying, "play/pause didn't change the remembered look")
+        XCTAssertEqual(WidgetCache.shown(after: failed(), forRoom: "Kitchen").offline, "No Sonos speakers found")
+    }
+
+    func testPressesWorkAgainOnceTheSpeakersAreBack() {
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        _ = WidgetCache.shown(after: failed(), forRoom: "Kitchen")
+        _ = WidgetCache.shown(after: kitchen(), forRoom: "Kitchen")
+        let now = Date()
+        WidgetCache.recordPress(.playPause, host: "10.0.0.11", now: now)
+        XCTAssertEqual(WidgetCache.held(forRoom: "Kitchen", now: now)?.state.isPlaying, false, "the press is predicted and held again")
+    }
+
     // MARK: Drawing the dimmed look
 
     @MainActor

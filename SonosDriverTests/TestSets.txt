@@ -53,9 +53,9 @@ Shared/Household.swift : HouseholdTests OtherSystemsTests
 Shared/GroupPresets.swift : HoldAndAudibleTests ICloudSyncTests SpeakerCommandTests SiriPlayTests HouseholdTests
 Shared/PlayingText.swift : WhatsPlayingTextTests
 Shared/Sonos/ : XMLParsingTests SpeakerCommandTests DisplayNameTests OtherSystemsTests SiriPlayTests
-Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests WidgetNoOtherRoomsTests WidgetViewSmokeTests
-SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests WidgetNoOtherRoomsTests WidgetViewSmokeTests
-Shared/NowPlayingWidgetView.swift : WidgetViewSmokeTests WidgetSampleTests
+Shared/Widget : WidgetCatalogTests WidgetSampleTests HoldAndAudibleTests XMLParsingTests WidgetNoOtherRoomsTests WidgetViewSmokeTests WidgetOfflineTests
+SonosDriverWidgets/ : WidgetCatalogTests WidgetSampleTests WhatsPlayingTextTests WidgetNoOtherRoomsTests WidgetViewSmokeTests WidgetOfflineTests
+Shared/NowPlayingWidgetView.swift : WidgetViewSmokeTests WidgetSampleTests WidgetOfflineTests
 Shared/LockScreenNowPlayingView.swift : WidgetViewSmokeTests
 SonosDriverTests/PretendSonos.swift : SiriPlayTests SiriSkipTests SiriStopTests SpeakerCommandTests OtherSystemsTests
 SonosDriverTests/SiriPlayTests.swift : SiriPlayTests SiriSkipTests SiriStopTests
