@@ -129,6 +129,11 @@ enum WidgetSonos {
 // MARK: Buttons
 
 /// Runs in the widget: sends the command straight to the room's speaker, then the widget reloads.
+/// It compiles into the app too (Shared), but iOS runs a plain AppIntent "in the same process as
+/// the widget extension" (Apple, Adding interactivity to widgets and Live Activities), so it keeps
+/// the extension's WidgetCache. Never give it openAppWhenRun, or AudioPlaybackIntent,
+/// ForegroundContinuableIntent, LiveActivityIntent or PushToTalkTransmissionIntent: any of those
+/// moves it into the app's process.
 struct WidgetControlIntent: AppIntent {
     static var title: LocalizedStringResource = "Control Sonos Room"
     static var isDiscoverable: Bool = false

@@ -26,6 +26,10 @@ struct WidgetNowPlaying {
     var isMuted = false
     var artwork: UIImage?
     var problem: String?     // shown instead of a title when the speakers can't be reached
+    /// Set when the speakers can't be reached but the widget remembers what it last showed: why
+    /// (the problem's words). The view shows that last look dimmed, with this line on it, instead of
+    /// a big empty widget (Dean, Dec 19). Never saved in the cache.
+    var offline: String?
     var canSkipForward = false   // next track: playlists, and stations that allow a skip (Pandora)
     var sleepEndsAt: Date?       // when the room's sleep timer runs out; nil when none is set
     var suggestions: [WidgetSuggestionTile] = []   // from the app, when the shared store works; for the Large and Extra Large widgets
@@ -170,6 +174,12 @@ enum WidgetCache {
         guard let host = host(forRoom: room), let cached = load(host: host),
               let until = cached.heldUntil, until > now else { return nil }
         return (cached.0, until)
+    }
+
+    /// What the widget last showed for this room, for when the speakers can't be reached (Dec 19).
+    static func lastSeen(forRoom room: String?) -> WidgetNowPlaying? {
+        guard let host = host(forRoom: room) else { return nil }
+        return load(host: host)?.0
     }
 
     /// Which speaker each widget (by its pinned room, "" when none) showed last.

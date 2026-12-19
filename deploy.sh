@@ -78,6 +78,13 @@ if [[ -z "${NO_PULL:-}" ]]; then
   if ! git pull --ff-only; then
     die "git pull failed. If you have local edits, commit or stash them (git stash), or run with NO_PULL=1."
   fi
+  # The private notes repo next to this one holds the private settings (Dec 15); keep it current too.
+  for notes in "$ROOT/../sonosdriver-notes" "$ROOT/../SonosDriver-notes"; do
+    if [[ -d "$notes/.git" ]]; then
+      git -C "$notes" pull --ff-only -q || red "Couldn't update $notes (carrying on with what's there)."
+      break
+    fi
+  done
 fi
 
 # Version numbers (Dean, Dec 13): the version (3.1) changes only on a stable release and lives in
