@@ -176,13 +176,13 @@ enum WidgetCache {
         return (cached.0, until)
     }
 
-    /// Which speaker each widget (by its pinned room, "" when none) showed last.
     /// What the widget last showed for this room, for when the speakers can't be reached (Dec 19).
     static func lastSeen(forRoom room: String?) -> WidgetNowPlaying? {
         guard let host = host(forRoom: room) else { return nil }
         return load(host: host)?.0
     }
 
+    /// Which speaker each widget (by its pinned room, "" when none) showed last.
     static func host(forRoom room: String?) -> String? { defaults.string(forKey: "widgetHost." + (room ?? "")) }
     static func setHost(_ host: String, forRoom room: String?) { defaults.set(host, forKey: "widgetHost." + (room ?? "")) }
 }
